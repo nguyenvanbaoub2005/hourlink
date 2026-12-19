@@ -2,16 +2,21 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@theme';
-import type { AssignmentEntity, AssignmentSubmissionEntity } from '@domain/entities/Assignment';
+import type {
+  AssignmentCriterionEntity,
+  AssignmentEntity,
+  AssignmentSubmissionEntity,
+} from '@domain/entities/Assignment';
 import { formatScore, getGradeMeta, roundTwo } from '@utils/assignmentGrading';
 
 interface Props {
   assignment: AssignmentEntity;
   submission: AssignmentSubmissionEntity;
+  criteria?: AssignmentCriterionEntity[];
   previousScore?: number | null;
 }
 
-export default function ScoreSummaryCard({ assignment, submission, previousScore }: Props) {
+export default function ScoreSummaryCard({ assignment, submission, criteria, previousScore }: Props) {
   const { colors, isDark } = useTheme();
   if (submission.score === undefined || submission.score === null) return null;
 
@@ -26,6 +31,29 @@ export default function ScoreSummaryCard({ assignment, submission, previousScore
     submission.rawScore !== undefined &&
     submission.rawScore !== null &&
     Math.abs((assignment.maxScore || 10) - 10) > 0.001;
+
+  const orderedCriterionScores = React.useMemo(() => {
+    const rawScores = submission.criterionScores ?? [];
+    if (rawScores.length <= 1 || !criteria?.length) return rawScores;
+    const orderById = new Map<string, number>();
+    const orderByName = new Map<string, number>();
+    criteria.forEach((c, idx) => {
+      const order = c.orderIndex ?? idx + 1;
+      orderById.set(c.id, order);
+      orderByName.set(c.name, order);
+    });
+    return [...rawScores].sort((a, b) => {
+      const oa =
+        (a.criterionId ? orderById.get(a.criterionId) : undefined) ??
+        orderByName.get(a.criterionName) ??
+        Number.MAX_SAFE_INTEGER;
+      const ob =
+        (b.criterionId ? orderById.get(b.criterionId) : undefined) ??
+        orderByName.get(b.criterionName) ??
+        Number.MAX_SAFE_INTEGER;
+      return oa - ob;
+    });
+  }, [submission.criterionScores, criteria]);
 
   return (
     <View style={[styles.card, { backgroundColor: isDark ? meta.darkBg : meta.bg, borderColor: meta.color }]}>
@@ -80,12 +108,35 @@ export default function ScoreSummaryCard({ assignment, submission, previousScore
       </View>
 
       {/* Breakdown từng mục barem (nếu có) */}
-      {submission.criterionScores && submission.criterionScores.length > 0 && (
+      {orderedCriterionScores.length > 0 && (
         <View style={[styles.breakdownWrap, { backgroundColor: colors.surfaceCard }]}>
           <Text style={[styles.breakdownTitle, { color: colors.onSurface }]}>Chi tiết từng mục điểm</Text>
-          {submission.criterionScores.map((cs) => {
+          {orderedCriterionScores.map((cs) => {
             const pct = cs.criterionMaxScore > 0 ? Math.min(100, (cs.score / cs.criterionMaxScore) * 100) : 0;
-            return (
+            const orderedCriterionScores = React.useMemo(() => {
+    const rawScores = submission.criterionScores ?? [];
+    if (rawScores.length <= 1 || !criteria?.length) return rawScores;
+    const orderById = new Map<string, number>();
+    const orderByName = new Map<string, number>();
+    criteria.forEach((c, idx) => {
+      const order = c.orderIndex ?? idx + 1;
+      orderById.set(c.id, order);
+      orderByName.set(c.name, order);
+    });
+    return [...rawScores].sort((a, b) => {
+      const oa =
+        (a.criterionId ? orderById.get(a.criterionId) : undefined) ??
+        orderByName.get(a.criterionName) ??
+        Number.MAX_SAFE_INTEGER;
+      const ob =
+        (b.criterionId ? orderById.get(b.criterionId) : undefined) ??
+        orderByName.get(b.criterionName) ??
+        Number.MAX_SAFE_INTEGER;
+      return oa - ob;
+    });
+  }, [submission.criterionScores, criteria]);
+
+  return (
               <View key={cs.id || cs.criterionName} style={styles.critItem}>
                 <View style={styles.critRow}>
                   <Text style={[styles.critName, { color: colors.onSurface }]} numberOfLines={1}>

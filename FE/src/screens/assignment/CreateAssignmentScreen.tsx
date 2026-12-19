@@ -308,7 +308,7 @@ export default function CreateAssignmentScreen() {
           type: 'success',
           title: 'Đã cập nhật bài tập',
           message: 'Thông tin bài tập đã được lưu thành công.',
-          onConfirm: () => router.back(),
+          onConfirm: () => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any)),
         });
       } else {
         const created = await container.assignmentRepository.create(selectedAppointmentId, payload);
@@ -336,7 +336,10 @@ export default function CreateAssignmentScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+          hitSlop={10}
+        >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.onSurface }]}>

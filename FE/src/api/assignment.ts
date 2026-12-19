@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import api from './axiosInstance';
 import type { ApiResponse } from '@types';
 import type {
@@ -71,7 +72,8 @@ const AssignmentApi = {
       `/assignments/appointment/${appointmentId}/attachments`,
       formData,
       {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        // Trên Web để trình duyệt tự gắn Content-Type kèm multipart boundary; trên native giữ multipart/form-data
+        headers: Platform.OS === 'web' ? undefined : { 'Content-Type': 'multipart/form-data' },
         // Video/âm thanh tới 50MB qua mạng di động cần timeout rộng hơn mức 15s mặc định
         timeout: 180000,
       }

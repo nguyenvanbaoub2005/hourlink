@@ -236,13 +236,24 @@ export function resolveAttachmentKind(att: {
 }
 
 /**
- * Xây dựng URL xem tài liệu trong WebView:
- * - iOS WKWebView hiển thị trực tiếp PDF/DOC/DOCX/PPT/PPTX rất mượt mà không cần trung gian.
+ * Xây dựng URL xem tài liệu trong app:
+ * - iOS WKWebView hiển thị trực tiếp PDF/DOC/DOCX/PPT/PPTX mượt không cần trung gian.
+ * - Web hiển thị trực tiếp PDF trong iframe trình duyệt, còn Office bọc qua Google Docs Viewer.
  * - Android WebView không tự render PDF/Office trực tiếp nên bọc qua Google Docs Viewer.
  */
-export function buildInAppDocumentPreviewUrl(url: string, platformOS: string): string {
+export function buildInAppDocumentPreviewUrl(
+  url: string,
+  platformOS: string,
+  fileName?: string
+): string {
   if (platformOS === 'ios') {
     return url;
+  }
+  if (platformOS === 'web') {
+    const ext = getFileExtension(fileName) || getFileExtension(url);
+    if (ext === 'pdf') {
+      return url;
+    }
   }
   return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
 }
@@ -293,4 +304,51 @@ export function validateAttachmentBeforeUpload(params: {
     }
   }
   return null;
+}
+
+// ─── Lọc & đếm bài tập theo tab trạng thái (khớp BE resolveTabStatuses) ─────
+
+export type AssignmentRoleTab = 'LEARNER' | 'MENTOR';
+
+export function matchesAssignmentTab(
+  status: AssignmentStatus,
+  role: AssignmentRoleTab,
+  tab: string
+): boolean {
+  const normalized = (tab || 'ALL').trim().toUpperCase();
+  if (!normalized || normalized === 'ALL') return true;
+
+  if (role === 'MENTOR') {
+    if (normalized === 'TO_GRADE') return status === 'SUBMITTED';
+    if (normalized === 'ACTIVE') return status === 'ASSIGNED' || status === 'NEEDS_REVISION';
+    if (normalized === 'DONE') return status === 'PASSED' || status === 'FAILED';
+  } else {
+    if (normalized === 'TODO') return status === 'ASSIGNED' || status === 'NEEDS_REVISION';
+    if (normalized === 'WAITING') return status === 'SUBMITTED';
+    if (normalized === 'DONE') return status === 'PASSED' || status === 'FAILED';
+  }
+  return status === normalized;
+}
+
+export function countAssignmentsByTab(
+  items: ReadonlyArray<{ status: AssignmentStatus }>,
+  role: AssignmentRoleTab
+): Record<string, number> {
+  const tabIds =
+    role === 'MENTOR'
+      ? ['TO_GRADE', 'ACTIVE', 'DONE', 'ALL']
+      : ['TODO', 'WAITING', 'DONE', 'ALL'];
+
+  const counts: Record<string, number> = {};
+  for (const id of tabIds) {
+    counts[id] = 0;
+  }
+  for (const item of items) {
+    for (const id of tabIds) {
+      if (matchesAssignmentTab(item.status, role, id)) {
+        counts[id] += 1;
+      }
+    }
+  }
+  return counts;
 }

@@ -53,6 +53,51 @@ function InAppMediaPlayer({
   name: string;
   isAudio: boolean;
 }) {
+  if (Platform.OS === 'web') {
+    if (isAudio) {
+      return (
+        <View style={styles.audioWrapper}>
+          <View style={styles.audioArtwork}>
+            <Ionicons name="musical-notes" size={56} color="#38BDF8" />
+          </View>
+          <Text style={styles.audioTitle} numberOfLines={2}>
+            {name}
+          </Text>
+          <Text style={styles.audioHint}>Đang phát trực tiếp trong trình duyệt</Text>
+          {React.createElement('audio', {
+            src: url,
+            controls: true,
+            autoPlay: true,
+            style: { width: '100%', marginTop: 4 },
+          })}
+        </View>
+      );
+    }
+    return (
+      <View style={styles.videoWrapper}>
+        {React.createElement('video', {
+          src: url,
+          controls: true,
+          autoPlay: true,
+          playsInline: true,
+          style: { width: '100%', height: '100%', maxHeight: '100%', objectFit: 'contain', backgroundColor: '#000' },
+        })}
+      </View>
+    );
+  }
+
+  return <NativeMediaPlayer url={url} name={name} isAudio={isAudio} />;
+}
+
+function NativeMediaPlayer({
+  url,
+  name,
+  isAudio,
+}: {
+  url: string;
+  name: string;
+  isAudio: boolean;
+}) {
   const player = useVideoPlayer(url, (p) => {
     p.loop = false;
     p.play();
@@ -223,11 +268,27 @@ export default function AttachmentPreviewModal({
                     <Text style={styles.fallbackBtnText}>Tải về / Mở trình duyệt</Text>
                   </TouchableOpacity>
                 </View>
+              ) : Platform.OS === 'web' ? (
+                <>
+                  {React.createElement('iframe', {
+                    key: current.url,
+                    src: buildInAppDocumentPreviewUrl(current.url, 'web', current.name),
+                    title: current.name,
+                    onLoad: () => setLoading(false),
+                    style: { width: '100%', height: '100%', border: 'none', backgroundColor: '#FFFFFF' },
+                  })}
+                  {loading && (
+                    <View pointerEvents="none" style={styles.webLoadingOverlay}>
+                      <ActivityIndicator size="large" color={colors.primary} />
+                      <Text style={styles.webLoadingText}>Đang mở tài liệu trong ứng dụng...</Text>
+                    </View>
+                  )}
+                </>
               ) : (
                 <>
                   <WebView
                     key={`${current.url}-${Platform.OS}`}
-                    source={{ uri: buildInAppDocumentPreviewUrl(current.url, Platform.OS) }}
+                    source={{ uri: buildInAppDocumentPreviewUrl(current.url, Platform.OS, current.name) }}
                     style={styles.webView}
                     startInLoadingState
                     scalesPageToFit

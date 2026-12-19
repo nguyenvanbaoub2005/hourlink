@@ -54,17 +54,33 @@ export default function AttachmentPickerSection({
   const uploading = uploadingLabel !== null;
   const remaining = MAX_ASSIGNMENT_FILES - attachments.length;
 
-  const uploadSingle = async (uri: string, name: string, mimeType: string, size?: number) => {
+  const uploadSingle = async (
+    uri: string,
+    name: string,
+    mimeType: string,
+    size?: number,
+    webFile?: File
+  ) => {
     const validationErr = validateAttachmentBeforeUpload({ name, mimeType, size });
     if (validationErr) {
       throw new Error(validationErr);
     }
     const formData = new FormData();
-    formData.append('file', {
-      uri: Platform.OS === 'ios' ? uri.replace('file://', '') : uri,
-      name,
-      type: mimeType,
-    } as any);
+    if (Platform.OS === 'web') {
+      if (webFile) {
+        formData.append('file', webFile, name);
+      } else {
+        const resp = await fetch(uri);
+        const blob = await resp.blob();
+        formData.append('file', blob, name);
+      }
+    } else {
+      formData.append('file', {
+        uri: Platform.OS === 'ios' ? uri.replace('file://', '') : uri,
+        name,
+        type: mimeType,
+      } as any);
+    }
     return container.assignmentRepository.uploadAttachment(appointmentId, formData);
   };
 
@@ -108,7 +124,13 @@ export default function AttachmentPickerSection({
         setUploadingLabel(`Đang tải ảnh ${i + 1}/${batch.length}...`);
         const name = asset.fileName || `image_${Date.now()}_${i}.jpg`;
         const mime = asset.mimeType || 'image/jpeg';
-        const res = await uploadSingle(asset.uri, name, mime, asset.fileSize);
+        const res = await uploadSingle(
+          asset.uri,
+          name,
+          mime,
+          asset.fileSize,
+          (asset as any).file
+        );
         uploaded.push(res);
       }
       if (uploaded.length > 0) {
@@ -191,7 +213,8 @@ export default function AttachmentPickerSection({
         asset.uri,
         asset.name || `file_${Date.now()}`,
         asset.mimeType || 'application/octet-stream',
-        asset.size
+        asset.size,
+        (asset as any).file
       );
       onChange([...attachments, res]);
     } catch (err: any) {

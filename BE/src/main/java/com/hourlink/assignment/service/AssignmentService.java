@@ -1031,9 +1031,24 @@ public class AssignmentService {
         if (!submissions.isEmpty() && assignment.getGradingMode() == GradingMode.CRITERIA_SUM) {
             List<UUID> subIds = submissions.stream().map(AssignmentSubmission::getId).filter(Objects::nonNull).toList();
             if (!subIds.isEmpty()) {
+                Map<UUID, Integer> criterionOrder = criteria.stream()
+                        .filter(c -> c.getId() != null)
+                        .collect(Collectors.toMap(
+                                AssignmentCriterion::getId,
+                                AssignmentCriterion::getOrderIndex,
+                                (first, second) -> first));
+                Comparator<SubmissionCriterionScore> byCriterionOrder = Comparator.comparingInt(
+                        s -> s.getCriterion() != null && s.getCriterion().getId() != null
+                                ? criterionOrder.getOrDefault(s.getCriterion().getId(), Integer.MAX_VALUE)
+                                : Integer.MAX_VALUE);
                 scoresBySubId = criterionScoreRepository.findAllBySubmission_IdInOrderByCreatedAtAsc(subIds)
                         .stream()
-                        .collect(Collectors.groupingBy(s -> s.getSubmission().getId()));
+                        .collect(Collectors.groupingBy(
+                                s -> s.getSubmission().getId(),
+                                Collectors.collectingAndThen(Collectors.toList(), list -> {
+                                    list.sort(byCriterionOrder);
+                                    return list;
+                                })));
             }
         }
 

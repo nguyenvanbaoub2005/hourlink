@@ -129,7 +129,7 @@ export default function AssignmentDetailScreen() {
             type: 'success',
             title: 'Đã xóa bài tập',
             message: 'Bài tập đã được gỡ khỏi buổi học.',
-            onConfirm: () => router.back(),
+            onConfirm: () => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any)),
           });
         } catch (e: any) {
           showAppAlert({
@@ -414,7 +414,10 @@ export default function AssignmentDetailScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
         <View style={styles.center}>
           <Text style={{ color: colors.onSurfaceVariant }}>Không tìm thấy bài tập.</Text>
-          <TouchableOpacity style={{ marginTop: 12 }} onPress={() => router.back()}>
+          <TouchableOpacity
+            style={{ marginTop: 12 }}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+          >
             <Text style={{ color: colors.primary, fontWeight: '700' }}>Quay lại</Text>
           </TouchableOpacity>
         </View>
@@ -434,7 +437,10 @@ export default function AssignmentDetailScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+          hitSlop={10}
+        >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 8 }}>
@@ -595,6 +601,7 @@ export default function AssignmentDetailScreen() {
             <ScoreSummaryCard
               assignment={a}
               submission={latestSub}
+              criteria={detail.criteria}
               previousScore={previousSub?.score ?? null}
             />
             {detail.canRegrade && (
@@ -729,6 +736,7 @@ export default function AssignmentDetailScreen() {
                         <ScoreSummaryCard
                           assignment={a}
                           submission={sub}
+                          criteria={detail.criteria}
                           previousScore={prevOld?.score ?? null}
                         />
                       )}

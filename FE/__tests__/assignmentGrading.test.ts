@@ -1,8 +1,10 @@
 import {
   balanceBaremToTen,
   buildInAppDocumentPreviewUrl,
+  countAssignmentsByTab,
   formatScore,
   getGradeMeta,
+  matchesAssignmentTab,
   MAX_ASSIGNMENT_FILES,
   MAX_IMAGE_DOC_BYTES,
   MAX_MEDIA_BYTES,
@@ -93,12 +95,43 @@ describe('assignmentGrading utilities', () => {
     expect(resolveAttachmentKind({ name: 'clip.mp4', url: 'https://x.com/clip.mp4' })).toBe('VIDEO');
   });
 
-  test('buildInAppDocumentPreviewUrl uses direct URL on iOS and Google Docs Viewer on Android', () => {
-    const raw = 'https://res.cloudinary.com/demo/raw/upload/file_123.pdf';
-    expect(buildInAppDocumentPreviewUrl(raw, 'ios')).toBe(raw);
-    expect(buildInAppDocumentPreviewUrl(raw, 'android')).toBe(
-      `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(raw)}`
+  test('buildInAppDocumentPreviewUrl uses direct URL on iOS/Web PDF and Google Docs Viewer on Android/Web Office', () => {
+    const rawPdf = 'https://res.cloudinary.com/demo/raw/upload/file_123.pdf';
+    const rawDocx = 'https://res.cloudinary.com/demo/raw/upload/file_123.docx';
+    expect(buildInAppDocumentPreviewUrl(rawPdf, 'ios')).toBe(rawPdf);
+    expect(buildInAppDocumentPreviewUrl(rawPdf, 'web', 'De_Bai.pdf')).toBe(rawPdf);
+    expect(buildInAppDocumentPreviewUrl(rawDocx, 'web', 'Phieu.docx')).toBe(
+      `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(rawDocx)}`
     );
+    expect(buildInAppDocumentPreviewUrl(rawPdf, 'android')).toBe(
+      `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(rawPdf)}`
+    );
+  });
+
+  test('matchesAssignmentTab and countAssignmentsByTab match BE tab rules for Learner and Mentor', () => {
+    const sample = [
+      { status: 'ASSIGNED' as const },
+      { status: 'NEEDS_REVISION' as const },
+      { status: 'SUBMITTED' as const },
+      { status: 'PASSED' as const },
+      { status: 'FAILED' as const },
+    ];
+
+    expect(countAssignmentsByTab(sample, 'LEARNER')).toEqual({
+      TODO: 2,
+      WAITING: 1,
+      DONE: 2,
+      ALL: 5,
+    });
+    expect(countAssignmentsByTab(sample, 'MENTOR')).toEqual({
+      TO_GRADE: 1,
+      ACTIVE: 2,
+      DONE: 2,
+      ALL: 5,
+    });
+    expect(matchesAssignmentTab('NEEDS_REVISION', 'LEARNER', 'TODO')).toBe(true);
+    expect(matchesAssignmentTab('SUBMITTED', 'MENTOR', 'TO_GRADE')).toBe(true);
+    expect(matchesAssignmentTab('PASSED', 'MENTOR', 'ACTIVE')).toBe(false);
   });
 
   test('validateAttachmentBeforeUpload enforces 10MB image/doc, 50MB video/audio, and rejects unsupported types', () => {
