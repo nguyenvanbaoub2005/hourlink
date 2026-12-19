@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Modal, FlatList, Alert, ActivityIndicator
+  TextInput, Modal, FlatList, ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@constants/Colors';
@@ -12,6 +12,7 @@ import SkillApi from '@api/skill';
 import HelpRequestApi from '@api/helprequest';
 import AiMatchingApi from '@api/aimatching';
 import RegionPickerModal from '@components/RegionPickerModal';
+import { showAppAlert } from '@components/AppAlertModal';
 import { executeOfflineMutation, useNetwork } from '@offline';
 
 // ─── Types ─────────────────────────────────────────────────
@@ -175,7 +176,11 @@ export default function PostScreen() {
         }
         
         if (filledFields.length > 0) {
-          Alert.alert('AI Trợ lý', `Dựa vào mô tả của bạn, AI đã tự động điền:\n\n- ${filledFields.join('\n- ')}`);
+          showAppAlert({
+            type: 'info',
+            title: 'AI Trợ lý',
+            message: `Dựa vào mô tả của bạn, AI đã tự động điền:\n\n- ${filledFields.join('\n- ')}`,
+          });
         }
       }
     } catch (e) {
@@ -187,8 +192,14 @@ export default function PostScreen() {
 
   // ── Submit ─────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (!title.trim()) return Alert.alert('Thiếu thông tin', 'Vui lòng nhập tiêu đề / tên kỹ năng.');
-    if (!category)     return Alert.alert('Thiếu thông tin', 'Vui lòng chọn danh mục.');
+    if (!title.trim()) {
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng nhập tiêu đề / tên kỹ năng.' });
+      return;
+    }
+    if (!category) {
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng chọn danh mục.' });
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -204,7 +215,7 @@ export default function PostScreen() {
             region,
             categoryId:  category.id,
           });
-          Alert.alert('Thành công', 'Kỹ năng của bạn đã được cập nhật!');
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Kỹ năng của bạn đã được cập nhật!' });
         } else {
           await HelpRequestApi.updateRequest(editId, {
             title,
@@ -216,10 +227,13 @@ export default function PostScreen() {
             region,
             categoryId:  category.id,
           });
-          Alert.alert('Thành công', 'Yêu cầu hỗ trợ đã được cập nhật!');
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Yêu cầu hỗ trợ đã được cập nhật!' });
         }
       } else if (activeTab === 'shareSkill') {
-        if (!level) return Alert.alert('Thiếu thông tin', 'Vui lòng chọn trình độ.');
+        if (!level) {
+          showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng chọn trình độ.' });
+          return;
+        }
         await SkillApi.createSkill({
           name:        title,
           description,
@@ -230,7 +244,7 @@ export default function PostScreen() {
           region,
           categoryId:  category.id,
         });
-        Alert.alert('Thành công', 'Kỹ năng của bạn đã được đăng!');
+        showAppAlert({ type: 'success', title: 'Thành công', message: 'Kỹ năng của bạn đã được đăng!' });
       } else {
         const payload = {
           title,
@@ -252,9 +266,13 @@ export default function PostScreen() {
           onlineAction: () => HelpRequestApi.createRequest(payload),
         });
         if (result.isQueuedOffline) {
-          Alert.alert('Đã lưu ngoại tuyến', result.message);
+          showAppAlert({
+            type: 'offline',
+            title: 'Đã lưu ngoại tuyến',
+            message: result.message || 'Yêu cầu đã được lưu trong máy và sẽ tự đồng bộ khi có mạng.',
+          });
         } else {
-          Alert.alert('Thành công', 'Yêu cầu của bạn đã được đăng. AI sẽ tìm người phù hợp!');
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Yêu cầu của bạn đã được đăng. AI sẽ tìm người phù hợp!' });
         }
       }
 
@@ -265,7 +283,7 @@ export default function PostScreen() {
       router.back();
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.';
-      Alert.alert('Lỗi', msg);
+      showAppAlert({ type: 'error', title: 'Lỗi', message: msg });
     } finally {
       setSubmitting(false);
     }

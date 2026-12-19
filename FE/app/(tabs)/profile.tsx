@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, ActivityIndicator, RefreshControl, Alert
+  Image, ActivityIndicator, RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@constants/Colors';
 import { useTheme } from '@theme';
 import { ThemeSelectorModal } from '@components/ThemeSelectorModal';
+import { showAppAlert } from '@components/AppAlertModal';
 import UserApi from '@api/user';
 import SkillApi from '@api/skill';
 import HelpRequestApi from '@api/helprequest';
@@ -45,20 +46,21 @@ export default function ProfileScreen() {
       return;
     }
     if (isLogout) {
-      Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi HourLink?', [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Đăng xuất',
-          style: 'destructive',
-          onPress: async () => {
-            await logout();
-          },
+      showAppAlert({
+        type: 'logout',
+        title: 'Đăng xuất khỏi HourLink?',
+        message: 'Bạn sẽ cần đăng nhập lại để tiếp tục kết nối và nhận thông báo lịch hẹn.',
+        cancelText: 'Ở lại',
+        confirmText: 'Đăng xuất',
+        onConfirm: async () => {
+          await logout();
+          router.replace('/(auth)/login');
         },
-      ]);
+      });
       return;
     }
     if (label === 'Ví Time Credit') {
-      router.push('/(tabs)/wallet' as any);
+      router.push('/profile/wallet' as any);
       return;
     }
     if (label === 'Yêu cầu của tôi') {
@@ -109,7 +111,11 @@ export default function ProfileScreen() {
       router.push('/legal/terms' as any);
       return;
     }
-    Alert.alert('Thông báo', `Tính năng "${label}" đang được phát triển.`);
+    showAppAlert({
+      type: 'info',
+      title: 'Thông báo',
+      message: `Tính năng "${label}" đang được phát triển.`,
+    });
   };
 
   const fetchAll = async () => {

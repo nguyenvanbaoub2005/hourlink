@@ -59,7 +59,7 @@ export function notificationTarget(
   }
 
   if (type === 'WALLET_ADJUSTED') {
-    return { pathname: '/(tabs)/wallet' };
+    return { pathname: '/profile/wallet' };
   }
 
   if ([

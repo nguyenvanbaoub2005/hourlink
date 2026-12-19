@@ -241,7 +241,7 @@ export default function IndividualHomeScreen() {
             </View>
             <TouchableOpacity 
               style={styles.walletBtn}
-              onPress={() => router.push('/(tabs)/wallet' as any)}
+              onPress={() => router.push('/profile/wallet' as any)}
             >
               <Text style={styles.walletBtnText}>Ví tiền</Text>
               <Ionicons name="chevron-forward" size={16} color="#fff" />

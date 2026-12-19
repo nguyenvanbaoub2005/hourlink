@@ -1,7 +1,8 @@
-import { Alert, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing } from '@constants/Colors';
 import { ProfilePage, SettingsGroup, SettingsRow } from '@components/ProfilePage';
+import { showAppAlert } from '@components/AppAlertModal';
 import { useAuthStore } from '@store/authStore';
 
 export default function SettingsScreen() {
@@ -9,10 +10,17 @@ export default function SettingsScreen() {
   const logout = useAuthStore(state => state.logout);
 
   const confirmLogout = () => {
-    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi HourLink?', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Đăng xuất', style: 'destructive', onPress: () => void logout() },
-    ]);
+    showAppAlert({
+      type: 'logout',
+      title: 'Đăng xuất khỏi HourLink?',
+      message: 'Bạn sẽ cần đăng nhập lại để tiếp tục kết nối và nhận thông báo lịch hẹn.',
+      cancelText: 'Ở lại',
+      confirmText: 'Đăng xuất',
+      onConfirm: async () => {
+        await logout();
+        router.replace('/(auth)/login');
+      },
+    });
   };
 
   return (
