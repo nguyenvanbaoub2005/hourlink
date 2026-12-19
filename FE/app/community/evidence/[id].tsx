@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { safeGoBack } from '@utils/navigation';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import CommunityApi from '@api/community';
@@ -78,7 +79,7 @@ export default function ActivityEvidenceScreen() {
       setNote(participation.evidenceNote ?? '');
     } catch (error: any) {
       Alert.alert('Lỗi', error?.response?.data?.message ?? 'Không thể tải thông tin tham gia.');
-      router.back();
+      safeGoBack(router, '/(tabs)/home');
     } finally {
       setLoading(false);
     }
@@ -187,7 +188,7 @@ export default function ActivityEvidenceScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.iconButton}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Minh Chứng Tham Gia</Text>

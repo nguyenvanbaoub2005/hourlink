@@ -9,6 +9,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import UserApi from '@api/user';
 import type { UserResponse, ProfileUpdateRequest } from '@types';
 import RegionPickerModal from '@components/RegionPickerModal';
+import { safeGoBack } from '@utils/navigation';
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -90,7 +91,7 @@ export default function EditProfileScreen() {
     try {
       await UserApi.updateMyProfile(profile);
       Alert.alert('Thành công', 'Hồ sơ đã được cập nhật!', [
-        { text: 'OK', onPress: () => router.back() }
+        { text: 'OK', onPress: () => safeGoBack(router, '/(tabs)/profile') }
       ]);
     } catch (error) {
       Alert.alert('Lỗi', 'Có lỗi xảy ra khi cập nhật hồ sơ.');
@@ -110,7 +111,7 @@ export default function EditProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chỉnh sửa hồ sơ</Text>

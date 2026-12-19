@@ -13,6 +13,7 @@ import { useAuthStore } from '@store/authStore';
 import type { RatingResponse, BadgeResponse, UserResponse } from '@types';
 import Avatar from '@components/Avatar';
 import { getBadgeVisual } from '@utils/badgeVisual';
+import { safeGoBack } from '@utils/navigation';
 
 export default function ReputationScreen() {
   const router = useRouter();
@@ -190,7 +191,7 @@ export default function ReputationScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Đánh giá & Uy tín</Text>

@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { streamAiChat, type AiChatMessage } from '@api/aichat';
 import { useColors } from '@theme';
+import { safeGoBack } from '@utils/navigation';
 
 interface UiMessage extends AiChatMessage {
   id: string;
@@ -147,7 +148,7 @@ export default function AiAssistantScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
       <View style={[styles.header, { borderBottomColor: colors.outlineVariant }]}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/(tabs)/home')}
           accessibilityLabel="Quay lại"
           hitSlop={12}
         >

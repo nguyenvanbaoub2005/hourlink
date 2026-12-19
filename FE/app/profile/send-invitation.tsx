@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Spacing, Radius } from '@constants/Colors';
 import InvitationApi from '@api/invitation';
+import { safeGoBack } from '@utils/navigation';
 
 const FORMAT_OPTIONS = [
   { label: 'Trực tuyến', value: 'ONLINE', icon: 'videocam-outline' },
@@ -86,7 +87,7 @@ export default function SendInvitationScreen() {
               });
             }
           },
-          { text: 'OK', onPress: () => router.back() },
+          { text: 'OK', onPress: () => safeGoBack(router, '/profile/invitations') },
         ]
       );
     } catch (e: any) {
@@ -101,7 +102,7 @@ export default function SendInvitationScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/profile/invitations')} style={styles.navIcon}>
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gửi lời mời hỗ trợ</Text>

@@ -16,6 +16,7 @@ import {
   validatePassword,
   validatePhone,
 } from '@utils/validation';
+import { safeGoBack } from '@utils/navigation';
 
 type FormField = 'fullName' | 'email' | 'phone' | 'password' | 'confirmPassword';
 type FormErrors = Partial<Record<FormField, string>>;
@@ -138,7 +139,7 @@ export default function RegisterScreen() {
   };
 
   const goBack = () => {
-    router.back();
+    safeGoBack(router, '/(auth)/login');
   };
 
   // Nút vẫn bấm được khi chưa tick điều khoản để hiện thông báo giải thích lý do

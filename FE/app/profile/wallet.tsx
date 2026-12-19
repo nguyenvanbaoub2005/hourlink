@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useWalletStore } from '@store/walletStore';
 import { Radius, Spacing } from '@constants/Colors';
 import { useTheme } from '@theme';
+import { safeGoBack } from '@utils/navigation';
 import type { WalletTransaction, WalletTxType } from '@types';
 
 const TX_CONFIG: Record<WalletTxType, {
@@ -95,7 +96,7 @@ export default function WalletScreen() {
   const renderTopBar = () => (
     <View style={[styles.topBar, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
       <TouchableOpacity
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
+        onPress={() => safeGoBack(router, '/(tabs)/home')}
         style={styles.navIconBtn}
         hitSlop={8}
       >

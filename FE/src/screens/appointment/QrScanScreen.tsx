@@ -9,6 +9,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import AppointmentApi from '@api/appointment';
+import { safeGoBack } from '@utils/navigation';
 import type { AppointmentVerificationItem } from '@types';
 
 export default function QrScanScreen() {
@@ -64,15 +65,9 @@ export default function QrScanScreen() {
         allowEarlyStart: allowEarlyStartConfirmed,
       });
       Alert.alert('Thành công', 'Xác thực buổi hỗ trợ thành công! Trạng thái chuyển thành Đang diễn ra.', [
-        { 
-          text: 'Đồng ý', 
-          onPress: () => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/(tabs)/appointments' as any);
-            }
-          } 
+        {
+          text: 'Đồng ý',
+          onPress: () => safeGoBack(router, '/(tabs)/appointments'),
         }
       ]);
     } catch (err: any) {
@@ -97,8 +92,8 @@ export default function QrScanScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/appointments' as any)} 
+        <TouchableOpacity
+          onPress={() => safeGoBack(router, '/(tabs)/appointments')}
           style={styles.headerBack}
         >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />

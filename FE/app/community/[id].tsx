@@ -8,6 +8,7 @@ import CommunityApi from '@api/community';
 import type { ActivityResponse } from '@types';
 import { useAuthStore } from '@store/authStore';
 import { openCommunityChat } from '@utils/chatNav';
+import { safeGoBack } from '@utils/navigation';
 
 export default function ActivityDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -24,7 +25,7 @@ export default function ActivityDetailScreen() {
       setActivity(res.data?.data);
     } catch (e) {
       Alert.alert('Lỗi', 'Không thể tải chi tiết hoạt động.');
-      router.back();
+      safeGoBack(router, '/(tabs)/home');
     } finally {
       setLoading(false);
     }
@@ -97,7 +98,7 @@ export default function ActivityDetailScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi Tiết Hoạt Động</Text>

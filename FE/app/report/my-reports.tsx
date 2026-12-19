@@ -5,6 +5,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors, Spacing, Radius } from '@constants/Colors';
 import ReportApi from '@api/report';
 import ChatApi from '@api/chat';
+import { safeGoBack } from '@utils/navigation';
 import type { MessageReport, Report, TrackedReport } from '@types';
 
 export default function MyReportsScreen() {
@@ -125,7 +126,7 @@ export default function MyReportsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backBtn}>
           <Text style={styles.backText}>Quay lại</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Báo Cáo Của Tôi</Text>

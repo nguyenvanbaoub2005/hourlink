@@ -12,6 +12,7 @@ import { useNotificationStore } from '@store/notificationStore';
 import { saveNotificationsToLocal, getLocalNotifications } from '../src/offline';
 import Avatar from '@components/Avatar';
 import { notificationTarget } from '@utils/notificationNav';
+import { safeGoBack } from '@utils/navigation';
 import { useTheme } from '@theme';
 
 type NotifItem = {
@@ -221,7 +222,7 @@ export default function NotificationsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.navIcon}>
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 4 }}>

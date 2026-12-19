@@ -14,6 +14,7 @@ import AiMatchingApi from '@api/aimatching';
 import RegionPickerModal from '@components/RegionPickerModal';
 import { showAppAlert } from '@components/AppAlertModal';
 import { executeOfflineMutation, useNetwork } from '@offline';
+import { safeGoBack } from '@utils/navigation';
 
 // ─── Types ─────────────────────────────────────────────────
 type Category = { id: string; name: string };
@@ -280,7 +281,7 @@ export default function PostScreen() {
       setTitle(''); setDescription(''); setRegion('');
       setCategory(null); setFreeTime(''); setDesiredTime('');
       setLevel(''); setCurrentLevel('');
-      router.back();
+      safeGoBack(router, '/(tabs)/home');
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.';
       showAppAlert({ type: 'error', title: 'Lỗi', message: msg });
@@ -356,7 +357,7 @@ export default function PostScreen() {
       {/* Header */}
       <View style={[styles.header, { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface }]}>
         {editId ? (
-          <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12 }}>
+          <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={{ marginRight: 12 }}>
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
           </TouchableOpacity>
         ) : null}

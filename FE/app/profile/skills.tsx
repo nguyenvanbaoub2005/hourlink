@@ -5,6 +5,7 @@ import { Colors } from '@constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import SkillApi from '@api/skill';
+import { safeGoBack } from '@utils/navigation';
 
 export default function SkillsScreen() {
   const router = useRouter();
@@ -130,7 +131,7 @@ export default function SkillsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Kỹ năng chia sẻ</Text>

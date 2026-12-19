@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { container } from '../../di/container';
 import type { AiRecommendationEntity } from '../../domain/entities/AiRecommendation';
 import Avatar from '@components/Avatar';
+import { safeGoBack } from '@utils/navigation';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 
 export default function AiSuggestScreen() {
@@ -153,7 +154,7 @@ export default function AiSuggestScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerButton}
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/(tabs)/home')}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
@@ -186,7 +187,7 @@ export default function AiSuggestScreen() {
             <Ionicons name="refresh" size={17} color="#FFFFFF" />
             <Text style={styles.retryText}>Thử lại</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.secondaryButton} onPress={() => safeGoBack(router, '/(tabs)/home')}>
             <Text style={styles.secondaryButtonText}>Quay lại yêu cầu</Text>
           </TouchableOpacity>
         </View>
@@ -203,7 +204,7 @@ export default function AiSuggestScreen() {
             <Ionicons name="sparkles-outline" size={17} color="#FFFFFF" />
             <Text style={styles.retryText}>Tìm lại</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.secondaryButton} onPress={() => safeGoBack(router, '/(tabs)/home')}>
             <Text style={styles.secondaryButtonText}>Quay lại yêu cầu</Text>
           </TouchableOpacity>
         </View>

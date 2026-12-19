@@ -32,6 +32,7 @@ import CancelAppointmentModal from '@components/CancelAppointmentModal';
 import UserProfileSheet from '@components/UserProfileSheet';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import MapPickerModal from '@components/MapPickerModal';
+import { safeGoBack } from '@utils/navigation';
 import { useChatStore } from '@store/chatStore';
 import { useAuthStore } from '@store/authStore';
 import { initFirebaseAuth, isRealtimeReady, listenToMessages } from '@lib/firebase';
@@ -1313,7 +1314,7 @@ export default function ChatRoomScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* ── Header ─────────────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/chat')} style={styles.headerBtn}>
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
         </TouchableOpacity>
 

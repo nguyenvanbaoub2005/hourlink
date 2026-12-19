@@ -15,6 +15,7 @@ import CancelAppointmentModal from '@components/CancelAppointmentModal';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
+import { safeGoBack } from '@utils/navigation';
 import type { AppointmentItem, RatingResponse } from '@types';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: any }> = {
@@ -269,7 +270,7 @@ export default function AppointmentDetailScreen() {
       <SafeAreaView style={styles.centerContainer}>
         <Ionicons name="alert-circle-outline" size={64} color={Colors.textMuted} />
         <Text style={styles.errorTitle}>Không tìm thấy lịch hẹn</Text>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => safeGoBack(router, '/(tabs)/appointments')}>
           <Text style={styles.backBtnText}>Quay lại</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -292,7 +293,7 @@ export default function AppointmentDetailScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/appointments')} style={styles.headerBack}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi Tiết Lịch Hẹn</Text>

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@constants/Colors';
 import CommunityApi from '@api/community';
 import UserProfileSheet from '@components/UserProfileSheet';
+import { safeGoBack } from '@utils/navigation';
 import type { ActivityResponse, ParticipantResponse } from '@types';
 
 export default function ManageParticipantsScreen() {
@@ -227,7 +228,7 @@ export default function ManageParticipantsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/community/mine')} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Quản lý người tham gia</Text>

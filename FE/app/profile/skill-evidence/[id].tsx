@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { safeGoBack } from '@utils/navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkillApi, { type SkillAttachmentResponse } from '@api/skill';
 import { Colors, Radius, Spacing } from '@constants/Colors';
@@ -156,7 +157,7 @@ export default function PublicSkillEvidenceScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/profile/skills')}
           accessibilityRole="button"
           accessibilityLabel="Quay lại hồ sơ"
         >

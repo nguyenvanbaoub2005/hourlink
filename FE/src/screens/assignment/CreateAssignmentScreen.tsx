@@ -15,6 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { useAuthStore } from '@store/authStore';
+import { safeGoBack } from '@utils/navigation';
 import AppointmentApi from '@api/appointment';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import { showAppAlert } from '@components/AppAlertModal';
@@ -308,7 +309,7 @@ export default function CreateAssignmentScreen() {
           type: 'success',
           title: 'Đã cập nhật bài tập',
           message: 'Thông tin bài tập đã được lưu thành công.',
-          onConfirm: () => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any)),
+          onConfirm: () => safeGoBack(router, '/profile/assignments'),
         });
       } else {
         const created = await container.assignmentRepository.create(selectedAppointmentId, payload);
@@ -337,7 +338,7 @@ export default function CreateAssignmentScreen() {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
         <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+          onPress={() => safeGoBack(router, '/profile/assignments')}
           hitSlop={10}
         >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
