@@ -144,4 +144,17 @@ class PracticeCertificateServiceTest {
         AiPracticeTemplateResponse interview = service.generateSoftSkillTemplate("Luyện phỏng vấn & sửa CV");
         assertTrue(interview.getAssignmentTitle().contains("STAR"));
     }
+
+    @Test
+    void getByAppointment_rejectsStrangerWithAccessDenied() {
+        User stranger = User.builder().email("stranger@hourlink.vn").fullName("Người lạ").build();
+        stranger.setId(UUID.randomUUID());
+        authenticateAs(stranger);
+        when(appointmentRepository.findById(appointment.getId())).thenReturn(Optional.of(appointment));
+
+        com.hourlink.common.exception.AppException ex = assertThrows(
+                com.hourlink.common.exception.AppException.class,
+                () -> service.getByAppointment(appointment.getId()));
+        assertEquals(com.hourlink.common.exception.ErrorCode.ACCESS_DENIED, ex.getErrorCode());
+    }
 }
