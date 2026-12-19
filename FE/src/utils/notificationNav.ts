@@ -62,6 +62,17 @@ export function notificationTarget(
     return { pathname: '/(tabs)/wallet' };
   }
 
+  if ([
+    'ASSIGNMENT_ASSIGNED',
+    'ASSIGNMENT_SUBMITTED',
+    'ASSIGNMENT_GRADED',
+    'ASSIGNMENT_DEADLINE_EXTENDED',
+  ].includes(type)) {
+    return referenceId
+      ? { pathname: '/assignment/[id]', params: { id: referenceId } }
+      : { pathname: '/profile/assignments' };
+  }
+
   // Loại chưa hỗ trợ điều hướng riêng → về danh sách thông báo
   return { pathname: '/notifications' };
 }

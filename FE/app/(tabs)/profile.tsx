@@ -16,6 +16,7 @@ import NotificationApi from '@api/notification';
 import RatingApi from '@api/rating';
 import { useAuthStore } from '@store/authStore';
 import { useNotificationStore } from '@store/notificationStore';
+import { container } from '@di/container';
 import { useWalletStore } from '@store/walletStore';
 import type { UserResponse, BadgeResponse } from '@types';
 import { getBadgeVisual } from '@utils/badgeVisual';
@@ -36,6 +37,7 @@ export default function ProfileScreen() {
   const { wallet, fetchWallet } = useWalletStore();
   const { colors, isDark } = useTheme();
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [assignmentBadge, setAssignmentBadge] = useState(0);
 
   const handleMenuPress = (label: string, isLogout?: boolean) => {
     if (label === 'Giao diện & Dark Mode') {
@@ -73,6 +75,10 @@ export default function ProfileScreen() {
     }
     if (label === 'Huy hiệu của tôi') {
       router.push({ pathname: '/profile/reputation', params: { tab: 'BADGES' } } as any);
+      return;
+    }
+    if (label === 'Bài tập & Chấm điểm') {
+      router.push('/profile/assignments' as any);
       return;
     }
     if (label === 'Chứng nhận kỹ năng') {
@@ -130,6 +136,12 @@ export default function ProfileScreen() {
       const nRes = await NotificationApi.getUnreadCount();
       const count = nRes.data?.data?.count ?? 0;
       setUnreadCount(Number(count));
+    } catch {
+      // ignore silently
+    }
+    try {
+      const dash = await container.assignmentRepository.getDashboardSummary();
+      setAssignmentBadge(dash?.totalActionNeeded ?? 0);
     } catch {
       // ignore silently
     }
@@ -365,18 +377,24 @@ export default function ProfileScreen() {
 
           {/* Nhóm 1: Hoạt động & Uy tín */}
           {[
-            { icon: 'wallet-outline', color: '#059669', bg: '#D1FAE5', label: 'Ví Time Credit' },
-            { icon: 'book-outline', color: '#0284C7', bg: '#E0F2FE', label: 'Yêu cầu của tôi' },
-            { icon: 'star-outline', color: '#D97706', bg: '#FFEDD5', label: 'Đánh giá & Uy tín' },
-            { icon: 'ribbon-outline', color: '#7C3AED', bg: '#EDE9FE', label: 'Huy hiệu của tôi' },
-            { icon: 'school-outline', color: '#0D9488', bg: '#CCFBF1', label: 'Chứng nhận kỹ năng' },
-            { icon: 'people-outline', color: '#9333EA', bg: '#F3E8FF', label: 'Lời mời' },
+            { icon: 'wallet-outline', color: '#059669', bg: '#D1FAE5', label: 'Ví Time Credit', badge: 0 },
+            { icon: 'document-text-outline', color: '#2563EB', bg: '#DBEAFE', label: 'Bài tập & Chấm điểm', badge: assignmentBadge },
+            { icon: 'book-outline', color: '#0284C7', bg: '#E0F2FE', label: 'Yêu cầu của tôi', badge: 0 },
+            { icon: 'star-outline', color: '#D97706', bg: '#FFEDD5', label: 'Đánh giá & Uy tín', badge: 0 },
+            { icon: 'ribbon-outline', color: '#7C3AED', bg: '#EDE9FE', label: 'Huy hiệu của tôi', badge: 0 },
+            { icon: 'school-outline', color: '#0D9488', bg: '#CCFBF1', label: 'Chứng nhận kỹ năng', badge: 0 },
+            { icon: 'people-outline', color: '#9333EA', bg: '#F3E8FF', label: 'Lời mời', badge: 0 },
           ].map(item => (
             <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
               <View style={[styles.menuIconWrap, { backgroundColor: item.bg }]}>
                 <Ionicons name={item.icon as any} size={20} color={item.color} />
               </View>
               <Text style={[styles.menuLabel, { color: colors.onSurface }]}>{item.label}</Text>
+              {item.badge > 0 && (
+                <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center', marginRight: 6 }}>
+                  <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '800' }}>{item.badge > 99 ? '99+' : item.badge}</Text>
+                </View>
+              )}
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           ))}

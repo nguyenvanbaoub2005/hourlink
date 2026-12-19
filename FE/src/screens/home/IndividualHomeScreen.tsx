@@ -18,6 +18,8 @@ import Logo from '@components/Logo';
 import InvitationApi, { type InvitationResponse } from '@api/invitation';
 import Avatar from '@components/Avatar';
 import { formatDateTimeVi } from '@utils/dateTime';
+import { container } from '@di/container';
+import type { AssignmentDashboardSummaryEntity } from '@domain/entities/Assignment';
 import {
   saveHelpRequestsToLocal,
   getLocalHelpRequests,
@@ -57,6 +59,7 @@ export default function IndividualHomeScreen() {
   const [myRequests, setMyRequests] = useState<HelpRequestItem[]>([]);
   const [upcomingAppointments, setUpcomingAppointments] = useState<AppointmentItem[]>([]);
   const [pendingInvitations, setPendingInvitations] = useState<InvitationResponse[]>([]);
+  const [assignmentSummary, setAssignmentSummary] = useState<AssignmentDashboardSummaryEntity | null>(null);
   const [firstName, setFirstName] = useState<string>('Bạn');
   const [refreshing, setRefreshing] = useState(false);
   const { wallet, fetchWallet } = useWalletStore();
@@ -110,6 +113,14 @@ export default function IndividualHomeScreen() {
     try {
       const unreadRes = await ChatApi.getUnreadCount();
       setChatUnread(unreadRes.data?.data ?? 0);
+    } catch {
+      // bỏ qua
+    }
+
+    // Tóm tắt bài tập & chấm điểm (ẩn lỗi êm khi offline)
+    try {
+      const dash = await container.assignmentRepository.getDashboardSummary();
+      setAssignmentSummary(dash);
     } catch {
       // bỏ qua
     }
@@ -278,6 +289,72 @@ export default function IndividualHomeScreen() {
             <Text style={[styles.actionSub, { color: colors.onSurfaceVariant }]}>Đặt yêu cầu giúp đỡ</Text>
           </PressableScale>
         </View>
+
+        {/* ── Bài tập & Chấm điểm shortcut ───────────────────────────────── */}
+        <PressableScale
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            marginTop: 12,
+            marginBottom: 4,
+            padding: 13,
+            borderRadius: 16,
+            borderWidth: 1,
+            backgroundColor: colors.surfaceCard,
+            borderColor: colors.outlineVariant,
+          }}
+          onPress={() =>
+            router.push({
+              pathname: '/profile/assignments',
+              params:
+                (assignmentSummary?.mentorToGradeCount ?? 0) > 0 && (assignmentSummary?.learnerTodoCount ?? 0) === 0
+                  ? { role: 'MENTOR', tab: 'TO_GRADE' }
+                  : { role: 'LEARNER', tab: 'TODO' },
+            } as any)
+          }
+        >
+          <View
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              backgroundColor: isDark ? 'rgba(37,99,235,0.2)' : '#DBEAFE',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="document-text-outline" size={22} color="#2563EB" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14.5, fontWeight: '700', color: colors.onSurface }}>
+              Bài tập & Chấm điểm
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.onSurfaceVariant, marginTop: 2 }}>
+              {assignmentSummary && assignmentSummary.totalActionNeeded > 0
+                ? `${assignmentSummary.learnerTodoCount} bài cần làm · ${assignmentSummary.mentorToGradeCount} bài chờ chấm`
+                : 'Xem bài tập được giao, nộp bài và chấm điểm'}
+            </Text>
+          </View>
+          {(assignmentSummary?.totalActionNeeded ?? 0) > 0 && (
+            <View
+              style={{
+                minWidth: 24,
+                height: 24,
+                borderRadius: 12,
+                paddingHorizontal: 7,
+                backgroundColor: '#2563EB',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
+                {assignmentSummary!.totalActionNeeded > 99 ? '99+' : assignmentSummary!.totalActionNeeded}
+              </Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </PressableScale>
       </FadeInView>
 
       {/* ── Lời mời mới ────────────────────────────────────────────────── */}
