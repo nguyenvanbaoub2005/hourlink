@@ -68,7 +68,14 @@ api.interceptors.response.use(
 
       try {
         const refreshToken = await secureStorage.getItemAsync(REFRESH_KEY);
-        if (!refreshToken) throw new Error('No refresh token');
+        if (!refreshToken) {
+          // Chưa đăng nhập / vừa đăng xuất: không có gì để làm mới. Trả lại chính lỗi 401
+          // gốc (thay vì ném "No refresh token") để màn hình xử lý êm, không spam log.
+          processQueue(error, null);
+          await secureStorage.deleteItemAsync(TOKEN_KEY);
+          onUnauthorized?.();
+          return Promise.reject(error);
+        }
 
         const { data } = await axios.post(`${Config.API_URL}/auth/refresh`, {
           token: refreshToken,

@@ -527,7 +527,8 @@ export default function IndividualHomeScreen() {
                     pressed && styles.activeRequestCardPressed,
                   ]}
                   onPress={() => openRequestDetail(req.id)}
-                  accessibilityRole="button"
+                  // Không đặt accessibilityRole="button" ở thẻ ngoài: bên trong còn nút "AI gợi ý",
+                  // trên Web sẽ sinh <button> lồng <button> gây lỗi hydration.
                   accessibilityLabel={`Xem chi tiết yêu cầu ${req.title}`}
                 >
                   <View style={styles.activeRequestCardTop}>

@@ -73,7 +73,7 @@ export default function CommunityHomeScreen() {
           ? `/community/evidence/${item.id}` as any
           : `/community/${item.id}` as any
       )}
-      accessibilityRole="button"
+      // Thẻ ngoài chứa nút nhắn tin / theo dõi → không gán role="button" để tránh <button> lồng <button> trên Web
       accessibilityLabel={item.registered
         ? `Mở minh chứng cho hoạt động ${item.title}`
         : `Xem hoạt động ${item.title}`}
