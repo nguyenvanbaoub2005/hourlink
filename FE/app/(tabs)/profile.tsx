@@ -282,16 +282,16 @@ export default function ProfileScreen() {
           <View style={styles.chipWrap}>
             {visibleSkills.length > 0 ? (
               visibleSkills.map(skill => (
-                <View key={skill.id} style={styles.chipBlue}>
-                  <Text style={styles.chipBlueText}>{skill.name}</Text>
+                <View key={skill.id} style={[styles.chipBlue, isDark && { backgroundColor: 'rgba(59,130,246,0.2)' }]}>
+                  <Text style={[styles.chipBlueText, isDark && { color: '#93C5FD' }]}>{skill.name}</Text>
                 </View>
               ))
             ) : (
               <TouchableOpacity
-                style={styles.emptyChipHint}
+                style={[styles.emptyChipHint, isDark && { borderColor: colors.outline, backgroundColor: colors.surfaceVariant }]}
                 onPress={() => router.push('/(tabs)/post' as any)}
               >
-                <Text style={styles.emptyChipText}>+ Thêm kỹ năng</Text>
+                <Text style={[styles.emptyChipText, isDark && { color: colors.primary }]}>+ Thêm kỹ năng</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -300,18 +300,18 @@ export default function ProfileScreen() {
           <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
             <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Muốn học</Text>
             <TouchableOpacity onPress={() => router.push('/profile/help-requests' as any)}>
-              <Text style={styles.actionLink}>Quản lý</Text>
+              <Text style={[styles.actionLink, isDark && { color: colors.primary }]}>Quản lý</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.chipWrap}>
             {activeRequests.length > 0 ? (
               activeRequests.map(req => (
-                <View key={req.id} style={styles.chipOrange}>
-                  <Text style={styles.chipOrangeText}>{req.title || req.categoryName || 'Khác'}</Text>
+                <View key={req.id} style={[styles.chipOrange, isDark && { backgroundColor: 'rgba(249,115,22,0.2)' }]}>
+                  <Text style={[styles.chipOrangeText, isDark && { color: '#FDBA74' }]}>{req.title || req.categoryName || 'Khác'}</Text>
                 </View>
               ))
             ) : (
-              <Text style={styles.emptyHint}>Chưa có dữ liệu</Text>
+              <Text style={[styles.emptyHint, { color: colors.textMuted }]}>Chưa có dữ liệu</Text>
             )}
           </View>
 
@@ -323,7 +323,7 @@ export default function ProfileScreen() {
               onPress={() => router.push({ pathname: '/profile/reputation', params: { tab: 'BADGES' } } as any)}
             >
               <Ionicons name="ribbon-outline" size={15} color={colors.secondary} />
-              <Text style={styles.actionLink}>Xem tất cả</Text>
+              <Text style={[styles.actionLink, isDark && { color: colors.primary }]}>Xem tất cả</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.badgeRow}>
@@ -331,8 +331,8 @@ export default function ProfileScreen() {
               badges.slice(0, 3).map(b => {
                 const visual = getBadgeVisual(b.code);
                 return (
-                  <View key={b.id} style={[styles.badgeCard, { backgroundColor: colors.surface, borderColor: colors.outline }]}>
-                    <View style={[styles.badgeIcon, { backgroundColor: visual.background }]}>
+                  <View key={b.id} style={[styles.badgeCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
+                    <View style={[styles.badgeIcon, { backgroundColor: isDark ? `${visual.color}28` : visual.background }]}>
                       <Ionicons name={visual.icon} size={24} color={visual.color} />
                     </View>
                     <Text style={[styles.badgeLabel, { color: colors.onSurfaceVariant }]} numberOfLines={2}>{b.name}</Text>
@@ -340,7 +340,7 @@ export default function ProfileScreen() {
                 );
               })
             ) : (
-              <Text style={styles.emptyHint}>Chưa có huy hiệu nào</Text>
+              <Text style={[styles.emptyHint, { color: colors.textMuted }]}>Chưa có huy hiệu nào</Text>
             )}
           </View>
         </View>
@@ -385,8 +385,8 @@ export default function ProfileScreen() {
             { icon: 'school-outline', color: '#0D9488', bg: '#CCFBF1', label: 'Chứng nhận kỹ năng', badge: 0 },
             { icon: 'people-outline', color: '#9333EA', bg: '#F3E8FF', label: 'Lời mời', badge: 0 },
           ].map(item => (
-            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
-              <View style={[styles.menuIconWrap, { backgroundColor: item.bg }]}>
+            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceCard : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
+              <View style={[styles.menuIconWrap, { backgroundColor: isDark ? `${item.color}26` : item.bg }]}>
                 <Ionicons name={item.icon as any} size={20} color={item.color} />
               </View>
               <Text style={[styles.menuLabel, { color: colors.onSurface }]}>{item.label}</Text>
@@ -403,13 +403,13 @@ export default function ProfileScreen() {
 
           {/* Nhóm 2: Cài đặt tài khoản & Giao diện */}
           {[
-            { icon: 'moon-outline', color: '#8B5CF6', bg: isDark ? '#312E81' : '#EDE9FE', label: 'Giao diện & Dark Mode' },
+            { icon: 'moon-outline', color: '#8B5CF6', bg: '#EDE9FE', label: 'Giao diện & Dark Mode' },
             { icon: 'notifications-outline', color: '#EA580C', bg: '#FFEDD5', label: 'Thông báo' },
             { icon: 'lock-closed-outline', color: '#2563EB', bg: '#E0F2FE', label: 'Bảo mật' },
             { icon: 'eye-off-outline', color: '#64748B', bg: '#F1F5F9', label: 'Quyền riêng tư' },
           ].map(item => (
-            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
-              <View style={[styles.menuIconWrap, { backgroundColor: item.bg }]}>
+            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceCard : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
+              <View style={[styles.menuIconWrap, { backgroundColor: isDark ? `${item.color}26` : item.bg }]}>
                 <Ionicons name={item.icon as any} size={20} color={item.color} />
               </View>
               <Text style={[styles.menuLabel, { color: colors.onSurface }]}>{item.label}</Text>
@@ -425,8 +425,8 @@ export default function ProfileScreen() {
             { icon: 'document-text-outline', color: '#64748B', bg: '#F1F5F9', label: 'Điều khoản dịch vụ' },
             { icon: 'alert-circle-outline', color: '#DC2626', bg: '#FEE2E2', label: 'Báo cáo của tôi' },
           ].map(item => (
-            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
-              <View style={[styles.menuIconWrap, { backgroundColor: item.bg }]}>
+            <TouchableOpacity key={item.label} style={[styles.menuItem, { backgroundColor: isDark ? colors.surfaceCard : '#F8FAFC', borderColor: colors.outline }]} onPress={() => handleMenuPress(item.label)}>
+              <View style={[styles.menuIconWrap, { backgroundColor: isDark ? `${item.color}26` : item.bg }]}>
                 <Ionicons name={item.icon as any} size={20} color={item.color} />
               </View>
               <Text style={[styles.menuLabel, { color: colors.onSurface }]}>{item.label}</Text>
@@ -437,12 +437,12 @@ export default function ProfileScreen() {
           <View style={[styles.menuDivider, { backgroundColor: colors.outline }]} />
 
           {/* Đăng xuất */}
-          <TouchableOpacity style={[styles.menuItem, { backgroundColor: isDark ? '#451A1A' : '#FEF2F2', borderColor: isDark ? '#7F1D1D' : '#FEE2E2' }]} onPress={() => handleMenuPress('Đăng xuất', true)}>
-            <View style={[styles.menuIconWrap, { backgroundColor: '#FEE2E2' }]}>
-              <Ionicons name="log-out-outline" size={20} color="#DC2626" />
+          <TouchableOpacity style={[styles.menuItem, { backgroundColor: isDark ? 'rgba(239,68,68,0.14)' : '#FEF2F2', borderColor: isDark ? 'rgba(248,113,113,0.35)' : '#FEE2E2' }]} onPress={() => handleMenuPress('Đăng xuất', true)}>
+            <View style={[styles.menuIconWrap, { backgroundColor: isDark ? 'rgba(239,68,68,0.22)' : '#FEE2E2' }]}>
+              <Ionicons name="log-out-outline" size={20} color={isDark ? '#FCA5A5' : '#DC2626'} />
             </View>
-            <Text style={[styles.menuLabel, { color: '#DC2626', fontWeight: 'bold' }]}>Đăng xuất</Text>
-            <Ionicons name="chevron-forward" size={18} color="#FCA5A5" />
+            <Text style={[styles.menuLabel, { color: isDark ? '#FCA5A5' : '#DC2626', fontWeight: 'bold' }]}>Đăng xuất</Text>
+            <Ionicons name="chevron-forward" size={18} color={isDark ? '#FCA5A5' : '#EF4444'} />
           </TouchableOpacity>
         </View>
       </ScrollView>

@@ -165,6 +165,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   optionItem: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     padding: Spacing.md,

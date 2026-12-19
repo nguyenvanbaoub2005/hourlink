@@ -272,14 +272,24 @@ export default function PostScreen() {
   };
 
   // ── Reusable dropdown row ──────────────────────────────
+  const inputThemeStyle = {
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.outline,
+    color: colors.onSurface,
+  };
+  const labelThemeStyle = { color: colors.onSurface };
+
   const PickerRow = ({ label, value, onPress }: { label: string; value: string; onPress: () => void }) => (
     <>
-      <Text style={styles.label}>{label}</Text>
-      <TouchableOpacity style={styles.picker} onPress={onPress}>
-        <Text style={[styles.pickerText, !value && { color: Colors.textMuted }]}>
+      <Text style={[styles.label, labelThemeStyle]}>{label}</Text>
+      <TouchableOpacity
+        style={[styles.picker, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+        onPress={onPress}
+      >
+        <Text style={[styles.pickerText, { color: value ? colors.onSurface : colors.textMuted }]}>
           {value || `Chọn ${label.toLowerCase()}`}
         </Text>
-        <Ionicons name="chevron-down" size={20} color={Colors.textMuted} />
+        <Ionicons name="chevron-down" size={20} color={colors.onSurfaceVariant} />
       </TouchableOpacity>
     </>
   );
@@ -295,9 +305,9 @@ export default function PostScreen() {
   }) => (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.sheetHandle} />
-        <Text style={styles.sheetTitle}>{modalTitle}</Text>
+      <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
+        <View style={[styles.sheetHandle, { backgroundColor: colors.outlineVariant }]} />
+        <Text style={[styles.sheetTitle, { color: colors.onSurface }]}>{modalTitle}</Text>
         <FlatList
           data={data}
           keyExtractor={keyExtractor}
@@ -305,10 +315,16 @@ export default function PostScreen() {
             const lbl = labelExtractor(item);
             const isSelected = selected === keyExtractor(item) || selected === lbl;
             return (
-              <TouchableOpacity style={[styles.sheetItem, isSelected && styles.sheetItemActive]}
-                onPress={() => { onSelect(item); onClose(); }}>
-                <Text style={[styles.sheetItemText, isSelected && { color: Colors.primary, fontWeight: 'bold' }]}>{lbl}</Text>
-                {isSelected && <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />}
+              <TouchableOpacity
+                style={[
+                  styles.sheetItem,
+                  { borderBottomColor: colors.outline },
+                  isSelected && { backgroundColor: isDark ? colors.primaryContainer : '#ECFDF5', borderRadius: 8, paddingHorizontal: 8 },
+                ]}
+                onPress={() => { onSelect(item); onClose(); }}
+              >
+                <Text style={[styles.sheetItemText, { color: colors.onSurface }, isSelected && { color: isDark ? colors.onPrimaryContainer : colors.primary, fontWeight: 'bold' }]}>{lbl}</Text>
+                {isSelected && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
               </TouchableOpacity>
             );
           }}
@@ -320,7 +336,7 @@ export default function PostScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { flexDirection: 'row', alignItems: 'center' }]}>
+      <View style={[styles.header, { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface }]}>
         {editId ? (
           <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12 }}>
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
@@ -333,13 +349,14 @@ export default function PostScreen() {
 
       {/* Tab Switch */}
       {!editId && (
-        <View style={[styles.tabBar, { backgroundColor: isDark ? colors.surfaceVariant : '#F1F5F9' }]}>
+        <View style={[styles.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
           {(['needHelp', 'shareSkill'] as const).map(tab => (
             <TouchableOpacity
               key={tab}
               style={[
                 styles.tab,
-                activeTab === tab && [styles.tabActive, { backgroundColor: colors.surfaceCard }]
+                { backgroundColor: isDark ? colors.surfaceVariant : '#F1F5F9' },
+                activeTab === tab && { backgroundColor: colors.surfaceCard, borderColor: colors.primary },
               ]}
               onPress={() => setActiveTab(tab)}
             >
@@ -351,7 +368,7 @@ export default function PostScreen() {
               <Text style={[
                 styles.tabText,
                 { color: colors.onSurfaceVariant },
-                activeTab === tab && [styles.tabTextActive, { color: colors.primary }]
+                activeTab === tab && { color: colors.primary, fontWeight: '700' },
               ]}>
                 {tab === 'needHelp' ? 'Cần hỗ trợ' : 'Chia sẻ kỹ năng'}
               </Text>
@@ -363,12 +380,13 @@ export default function PostScreen() {
       <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
 
         {/* Description */}
-        <Text style={styles.label}>Mô tả chi tiết</Text>
+        <Text style={[styles.label, labelThemeStyle]}>Mô tả chi tiết</Text>
         <TextInput
-          style={[styles.input, styles.textarea]}
+          style={[styles.input, styles.textarea, inputThemeStyle]}
           placeholder={activeTab === 'needHelp'
             ? 'Mô tả vấn đề bạn đang gặp phải...\nVD: Tôi đã biết Java cơ bản nhưng chưa biết cách làm đăng nhập JWT.'
             : 'Mô tả nội dung, phương pháp dạy...\nVD: Biến & kiểu dữ liệu, OOP cơ bản, vòng lặp...'}
+          placeholderTextColor={colors.textMuted}
           value={description} onChangeText={setDescription}
           onBlur={handleDescriptionBlur}
           multiline numberOfLines={4}
@@ -376,38 +394,38 @@ export default function PostScreen() {
 
         {/* Category */}
         {loadingCats ? (
-          <ActivityIndicator color={Colors.primary} style={{ marginVertical: 12 }} />
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
         ) : (
           <View>
             <PickerRow label="Danh mục" value={category?.name ?? ''} onPress={() => setShowCatModal(true)} />
             {isPredictingCat && (
               <View style={styles.aiStatusRow}>
-                <ActivityIndicator size="small" color={Colors.primary} />
-                <Text style={styles.aiStatusText}>AI đang phân tích danh mục...</Text>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={[styles.aiStatusText, { color: colors.primary }]}>AI đang phân tích danh mục...</Text>
               </View>
             )}
           </View>
         )}
 
         {/* Title */}
-        <Text style={styles.label}>{activeTab === 'needHelp' ? 'Tiêu đề' : 'Tên kỹ năng'}</Text>
+        <Text style={[styles.label, labelThemeStyle]}>{activeTab === 'needHelp' ? 'Tiêu đề' : 'Tên kỹ năng'}</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, inputThemeStyle]}
           placeholder={activeTab === 'needHelp' ? 'VD: Hướng dẫn Spring Boot JWT' : 'VD: Dạy tiếng Nhật N3'}
+          placeholderTextColor={colors.textMuted}
           value={title} onChangeText={setTitle}
         />
-
-
 
         {/* Skill-only: Level + FreeTime */}
         {activeTab === 'shareSkill' && (
           <>
             <PickerRow label="Trình độ" value={LEVELS.find(l => l.value === level)?.label ?? ''} onPress={() => setShowLevelModal(true)} />
 
-            <Text style={styles.label}>Thời gian rảnh</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Thời gian rảnh</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Tối thứ Bảy, Chủ Nhật sau 18:00"
+              placeholderTextColor={colors.textMuted}
               value={freeTime} onChangeText={setFreeTime}
             />
           </>
@@ -416,17 +434,19 @@ export default function PostScreen() {
         {/* HelpRequest-only: CurrentLevel + DesiredTime */}
         {activeTab === 'needHelp' && (
           <>
-            <Text style={styles.label}>Mức độ hiện tại của bạn</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Mức độ hiện tại của bạn</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Đã biết Java cơ bản, chưa làm API"
+              placeholderTextColor={colors.textMuted}
               value={currentLevel} onChangeText={setCurrentLevel}
             />
 
-            <Text style={styles.label}>Thời gian mong muốn</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Thời gian mong muốn</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Cuối tuần buổi tối, linh động"
+              placeholderTextColor={colors.textMuted}
               value={desiredTime} onChangeText={setDesiredTime}
             />
           </>
@@ -435,67 +455,89 @@ export default function PostScreen() {
         {/* Duration + Credit */}
         <View style={styles.row}>
           <View style={{ flex: 1, marginRight: 8 }}>
-            <Text style={styles.label}>Thời lượng</Text>
-            <TouchableOpacity style={styles.picker} onPress={() => setShowDurModal(true)}>
-              <Text style={styles.pickerText}>{selectedDur.label}</Text>
-              <Ionicons name="chevron-down" size={20} color={Colors.textMuted} />
+            <Text style={[styles.label, labelThemeStyle]}>Thời lượng</Text>
+            <TouchableOpacity
+              style={[styles.picker, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+              onPress={() => setShowDurModal(true)}
+            >
+              <Text style={[styles.pickerText, { color: colors.onSurface }]}>{selectedDur.label}</Text>
+              <Ionicons name="chevron-down" size={20} color={colors.onSurfaceVariant} />
             </TouchableOpacity>
           </View>
           <View style={{ flex: 1, marginLeft: 8 }}>
-            <Text style={styles.label}>Time Credit</Text>
-            <View style={[styles.picker, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+            <Text style={[styles.label, labelThemeStyle]}>Time Credit</Text>
+            <View
+              style={[
+                styles.picker,
+                {
+                  backgroundColor: isDark ? 'rgba(245,158,11,0.14)' : '#FFFBEB',
+                  borderColor: isDark ? 'rgba(251,191,36,0.4)' : '#FDE68A',
+                },
+              ]}
+            >
               <View style={styles.creditValueRow}>
-                <Ionicons name="time-outline" size={17} color={Colors.accent} />
-                <Text style={[styles.pickerText, { color: Colors.accent, fontWeight: 'bold' }]}>{selectedDur.credit} TC</Text>
+                <Ionicons name="time-outline" size={17} color={isDark ? '#FBBF24' : '#B45309'} />
+                <Text style={[styles.pickerText, { color: isDark ? '#FBBF24' : '#B45309', fontWeight: 'bold' }]}>{selectedDur.credit} TC</Text>
               </View>
-              <Text style={{ fontSize: 11, color: Colors.textMuted }}>tự động</Text>
+              <Text style={{ fontSize: 11, color: isDark ? '#FDE68A' : '#92400E' }}>tự động</Text>
             </View>
           </View>
         </View>
 
         {/* Format */}
-        <Text style={styles.label}>Hình thức</Text>
+        <Text style={[styles.label, labelThemeStyle]}>Hình thức</Text>
         <View style={styles.formatRow}>
-          {Object.keys(FORMAT_MAP).map(f => (
-            <TouchableOpacity
-              key={f}
-              style={[styles.formatBtn, format === f && (activeTab === 'needHelp' ? styles.formatBtnActiveHelp : styles.formatBtnActiveSkill)]}
-              onPress={() => setFormat(f)}
-            >
-              <Text style={[styles.formatBtnText, format === f && { color: '#fff', fontWeight: 'bold' }]}>{f}</Text>
-            </TouchableOpacity>
-          ))}
+          {Object.keys(FORMAT_MAP).map(f => {
+            const selectedFmt = format === f;
+            const activeBg = activeTab === 'needHelp' ? colors.primary : '#0284C7';
+            const activeFg = activeTab === 'needHelp' ? colors.onPrimary : '#FFFFFF';
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[
+                  styles.formatBtn,
+                  { backgroundColor: colors.surfaceCard, borderColor: colors.outline },
+                  selectedFmt && { backgroundColor: activeBg, borderColor: activeBg },
+                ]}
+                onPress={() => setFormat(f)}
+              >
+                <Text style={[styles.formatBtnText, { color: selectedFmt ? activeFg : colors.onSurfaceVariant, fontWeight: selectedFmt ? '700' : '500' }]}>
+                  {f}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Region */}
-        <Text style={styles.label}>Khu vực</Text>
-        <RegionPickerModal 
-          value={region} 
-          onSelect={setRegion} 
+        <Text style={[styles.label, labelThemeStyle]}>Khu vực</Text>
+        <RegionPickerModal
+          value={region}
+          onSelect={setRegion}
         />
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
       {/* Footer */}
-      <View style={styles.footer}>
+      <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.outline }]}>
         <TouchableOpacity
           style={[styles.submitBtn,
-            activeTab === 'needHelp' ? { backgroundColor: Colors.primary } : { backgroundColor: '#38bdf8' },
+            activeTab === 'needHelp' ? { backgroundColor: colors.primary } : { backgroundColor: '#0284C7' },
             submitting && { opacity: 0.6 }
           ]}
           onPress={handleSubmit}
           disabled={submitting}
         >
           {submitting
-            ? <ActivityIndicator color="#fff" />
+            ? <ActivityIndicator color={activeTab === 'needHelp' ? colors.onPrimary : '#fff'} />
             : <View style={styles.submitContent}>
                 <Ionicons
                   name={editId ? 'save-outline' : activeTab === 'needHelp' ? 'search-outline' : 'add-circle-outline'}
                   size={19}
-                  color="#fff"
+                  color={activeTab === 'needHelp' ? colors.onPrimary : '#fff'}
                 />
-                <Text style={styles.submitBtnText}>
+                <Text style={[styles.submitBtnText, { color: activeTab === 'needHelp' ? colors.onPrimary : '#fff' }]}>
                   {editId ? 'Lưu thay đổi' : activeTab === 'needHelp' ? 'Đăng yêu cầu · AI tìm người' : 'Đăng kỹ năng'}
                 </Text>
               </View>

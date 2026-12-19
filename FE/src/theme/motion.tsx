@@ -46,6 +46,8 @@ interface PressableScaleProps extends PressableProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 export const PressableScale: React.FC<PressableScaleProps> = ({
   children,
   activeScale = 0.96,
@@ -61,7 +63,7 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
   }));
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPressIn={(e) => {
         scale.value = withSpring(activeScale, M3Spring.standard);
         onPressIn?.(e);
@@ -70,13 +72,11 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
         scale.value = withSpring(1, M3Spring.standard);
         onPressOut?.(e);
       }}
-      style={style}
+      style={[style, animatedStyle]}
       {...rest}
     >
-      <Animated.View style={animatedStyle}>
-        {children}
-      </Animated.View>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 };
 

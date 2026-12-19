@@ -28,6 +28,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle: { backgroundColor: colors.background },
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.outlineVariant,
@@ -35,9 +36,9 @@ export default function TabsLayout() {
           height: 60,
           paddingBottom: 8,
         },
-        tabBarActiveTintColor:   colors.primary,
+        tabBarActiveTintColor:   isDark ? colors.primary : '#047857',
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       }}
     >
       <Tabs.Screen
@@ -77,7 +78,7 @@ export default function TabsLayout() {
               shadowRadius: 4,
               elevation: 4
             }}>
-              <Ionicons name="add" size={32} color="#fff" />
+              <Ionicons name="add" size={32} color={colors.onPrimary} />
             </View>
           ),
           tabBarLabelStyle: { marginTop: 0 }

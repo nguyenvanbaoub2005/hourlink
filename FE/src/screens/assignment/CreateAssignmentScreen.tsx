@@ -348,9 +348,9 @@ export default function CreateAssignmentScreen() {
           disabled={saving || loadingInit}
         >
           {saving ? (
-            <ActivityIndicator size="small" color="#FFF" />
+            <ActivityIndicator size="small" color={colors.onPrimary} />
           ) : (
-            <Text style={styles.saveHeaderBtnText}>{isEditMode ? 'Lưu' : 'Giao bài'}</Text>
+            <Text style={[styles.saveHeaderBtnText, { color: colors.onPrimary }]}>{isEditMode ? 'Lưu' : 'Giao bài'}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -460,7 +460,7 @@ export default function CreateAssignmentScreen() {
                     ]}
                     onPress={() => setAssignmentType(t)}
                   >
-                    <Text style={[styles.choiceChipText, { color: active ? '#FFF' : colors.onSurface }]}>
+                    <Text style={[styles.choiceChipText, { color: active ? colors.onPrimary : colors.onSurface }]}>
                       {ASSIGNMENT_TYPE_LABEL[t]}
                     </Text>
                   </TouchableOpacity>
@@ -475,7 +475,11 @@ export default function CreateAssignmentScreen() {
                   Tính vào tiến độ và điểm trung bình của buổi học
                 </Text>
               </View>
-              <Switch value={required} onValueChange={setRequired} trackColor={{ true: colors.primary }} />
+              <Switch
+                value={required}
+                onValueChange={setRequired}
+                trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: colors.primary }}
+              />
             </View>
 
             <Text style={[styles.fieldLabel, { color: colors.onSurfaceVariant, marginTop: 10 }]}>
@@ -523,7 +527,7 @@ export default function CreateAssignmentScreen() {
                     );
                   }
                 }}
-                trackColor={{ true: colors.primary }}
+                trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: colors.primary }}
               />
             </View>
 
@@ -562,7 +566,7 @@ export default function CreateAssignmentScreen() {
                   <Switch
                     value={allowLateSubmission}
                     onValueChange={setAllowLateSubmission}
-                    trackColor={{ true: colors.primary }}
+                    trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: colors.primary }}
                   />
                 </View>
               </View>
@@ -586,7 +590,7 @@ export default function CreateAssignmentScreen() {
                     ]}
                     onPress={() => setMaxAttempts(opt.value)}
                   >
-                    <Text style={[styles.choiceChipText, { color: active ? '#FFF' : colors.onSurface }]}>
+                    <Text style={[styles.choiceChipText, { color: active ? colors.onPrimary : colors.onSurface }]}>
                       {opt.label}
                     </Text>
                   </TouchableOpacity>
@@ -651,7 +655,7 @@ export default function CreateAssignmentScreen() {
                         ]}
                         onPress={() => setMaxScoreText(s)}
                       >
-                        <Text style={[styles.scalePillText, { color: active ? '#FFF' : colors.onSurface }]}>
+                        <Text style={[styles.scalePillText, { color: active ? colors.onSecondary : colors.onSurface }]}>
                           Thang {s}
                         </Text>
                       </TouchableOpacity>
@@ -670,7 +674,11 @@ export default function CreateAssignmentScreen() {
                   Bật để chấm chi tiết theo 2–6 mục thay vì 1 điểm tổng
                 </Text>
               </View>
-              <Switch value={useBarem} onValueChange={setUseBarem} trackColor={{ true: colors.primary }} />
+              <Switch
+                value={useBarem}
+                onValueChange={setUseBarem}
+                trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: colors.primary }}
+              />
             </View>
 
             {useBarem && (
@@ -689,11 +697,11 @@ export default function CreateAssignmentScreen() {
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator size="small" color="#FFF" />
+              <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
               <>
-                <Ionicons name="paper-plane-outline" size={18} color="#FFF" />
-                <Text style={styles.primarySubmitText}>
+                <Ionicons name="paper-plane-outline" size={18} color={colors.onPrimary} />
+                <Text style={[styles.primarySubmitText, { color: colors.onPrimary }]}>
                   {isEditMode ? 'Lưu thay đổi' : 'Giao bài tập ngay'}
                 </Text>
               </>

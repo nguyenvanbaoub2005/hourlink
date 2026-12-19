@@ -195,8 +195,8 @@ export default function AssignmentsScreen() {
           style={[styles.createHeaderBtn, { backgroundColor: colors.primary }]}
           onPress={() => router.push('/assignment/create' as any)}
         >
-          <Ionicons name="add" size={20} color="#FFF" />
-          <Text style={styles.createHeaderBtnText}>Giao bài</Text>
+          <Ionicons name="add" size={20} color={colors.onPrimary} />
+          <Text style={[styles.createHeaderBtnText, { color: colors.onPrimary }]}>Giao bài</Text>
         </TouchableOpacity>
       </View>
 
@@ -220,7 +220,7 @@ export default function AssignmentsScreen() {
             </Text>
             {(summary?.learnerTodoCount ?? 0) > 0 && (
               <View style={[styles.countPill, { backgroundColor: colors.primary }]}>
-                <Text style={styles.countPillText}>{summary?.learnerTodoCount}</Text>
+                <Text style={[styles.countPillText, { color: colors.onPrimary }]}>{summary?.learnerTodoCount}</Text>
               </View>
             )}
           </TouchableOpacity>
