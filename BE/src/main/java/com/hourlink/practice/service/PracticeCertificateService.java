@@ -44,6 +44,16 @@ public class PracticeCertificateService {
     }
 
     public PracticeAssessmentResponse getByAppointment(UUID appointmentId) {
+        User currentUser = getCurrentUser();
+        Appointment appt = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.APPOINTMENT_NOT_FOUND));
+
+        boolean isParticipant = appt.getProvider().getId().equals(currentUser.getId())
+                || appt.getReceiver().getId().equals(currentUser.getId());
+        if (!isParticipant) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+
         return practiceRepository.findByAppointment_Id(appointmentId)
                 .map(this::toResponse)
                 .orElse(null);
