@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import PracticeApi, { type PracticeAssessmentResponse } from '@api/practice';
+import { safeGoBack } from '@utils/navigation';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 
 export default function CertificatesScreen() {
@@ -81,7 +82,7 @@ export default function CertificatesScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#0F172A" />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 8 }}>

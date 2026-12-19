@@ -10,6 +10,7 @@ import { Colors, Spacing, Radius } from '@constants/Colors';
 import InvitationApi, { type InvitationResponse as InvitationType } from '@api/invitation';
 import AppointmentApi from '@api/appointment';
 import { openChatFromInvitation } from '@utils/chatNav';
+import { safeGoBack } from '@utils/navigation';
 import { formatDateTimeVi, formatLocalDateInput, getNextAppointmentSlot } from '@utils/dateTime';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import UserProfileSheet from '@components/UserProfileSheet';
@@ -611,7 +612,7 @@ export default function InvitationsScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.navIcon}>
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lời mời hỗ trợ</Text>

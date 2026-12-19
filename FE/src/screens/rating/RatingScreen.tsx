@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { safeGoBack } from '@utils/navigation';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import RatingApi from '@api/rating';
 import Avatar from '@components/Avatar';
@@ -197,7 +198,7 @@ export default function RatingScreen() {
           </Text>
           <TouchableOpacity
             style={styles.doneBtn}
-            onPress={() => router.back()}
+            onPress={() => safeGoBack(router, '/(tabs)/appointments')}
           >
             <Text style={styles.doneBtnText}>Xong</Text>
           </TouchableOpacity>
@@ -211,7 +212,7 @@ export default function RatingScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/appointments')} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Đánh giá buổi hỗ trợ</Text>

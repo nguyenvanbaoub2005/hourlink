@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import CommunityApi from '@api/community';
+import { safeGoBack } from '@utils/navigation';
 import Avatar from '@components/Avatar';
 import UserProfileSheet from '@components/UserProfileSheet';
 import { Colors, Radius, Spacing } from '@constants/Colors';
@@ -70,7 +71,7 @@ export default function FollowedOrganizationsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.headerButton}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Tổ Chức Đang Theo Dõi</Text>

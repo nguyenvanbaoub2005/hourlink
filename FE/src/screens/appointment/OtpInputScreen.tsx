@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import AppointmentApi from '@api/appointment';
+import { safeGoBack } from '@utils/navigation';
 import type { AppointmentVerificationItem } from '@types';
 
 export default function OtpInputScreen() {
@@ -59,7 +60,7 @@ export default function OtpInputScreen() {
         allowEarlyStart: allowEarlyStartConfirmed,
       });
       Alert.alert('Thành công', 'Xác thực OTP thành công! Buổi hỗ trợ chính thức bắt đầu.', [
-        { text: 'Đồng ý', onPress: () => router.back() }
+        { text: 'Đồng ý', onPress: () => safeGoBack(router, '/(tabs)/appointments') }
       ]);
     } catch (err: any) {
       Alert.alert('Xác thực thất bại', err?.response?.data?.message || 'Mã OTP không đúng hoặc đã hết hạn.');
@@ -72,7 +73,7 @@ export default function OtpInputScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/appointments')} style={styles.headerBack}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Xác Thực Buổi Hỗ Trợ (OTP)</Text>

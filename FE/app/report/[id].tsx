@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import ReportApi from '@api/report';
 import ChatApi from '@api/chat';
+import { safeGoBack } from '@utils/navigation';
 import type { MessageReport, Report, TrackedReport } from '@types';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -64,7 +65,7 @@ export default function ReportDetailScreen() {
     return (
       <SafeAreaView style={styles.center}>
         <Text style={styles.muted}>Không tìm thấy báo cáo.</Text>
-        <TouchableOpacity onPress={() => router.back()}><Text style={styles.link}>Quay lại</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/report/my-reports')}><Text style={styles.link}>Quay lại</Text></TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -72,7 +73,7 @@ export default function ReportDetailScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/report/my-reports')}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
         <Text style={styles.headerTitle}>Chi Tiết Báo Cáo</Text>
         <View style={{ width: 24 }} />
       </View>

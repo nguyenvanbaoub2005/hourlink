@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import { useWalletStore } from '@store/walletStore';
+import { safeGoBack } from '@utils/navigation';
 import type { WalletTxType } from '@types';
 
 const TX_CONFIG: Record<WalletTxType, { label: string; icon: any; color: string; bg: string }> = {
@@ -37,7 +38,7 @@ export default function WalletDetailScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => safeGoBack(router, '/profile/wallet')} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Chi tiết giao dịch</Text>
@@ -62,7 +63,7 @@ export default function WalletDetailScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/profile/wallet')} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi tiết giao dịch</Text>

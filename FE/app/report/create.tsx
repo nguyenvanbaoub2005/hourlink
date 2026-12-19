@@ -5,6 +5,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@constants/Colors';
 import ReportApi, { ReportRequest } from '@api/report';
+import { safeGoBack } from '@utils/navigation';
 
 const REASONS = [
   { value: 'SPAM', label: 'Spam hoặc quảng cáo rác' },
@@ -62,7 +63,7 @@ export default function CreateReportScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
           <Text style={styles.backText}>Đóng</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gửi Báo Cáo</Text>

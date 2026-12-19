@@ -11,6 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@constants/Colors';
 import SkillApi from '@api/skill';
+import { safeGoBack } from '@utils/navigation';
 import {
   analyzeEvidenceImageOnDevice,
   type OnDeviceEvidenceAnalysis,
@@ -234,7 +235,7 @@ export default function SkillAttachmentsScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/profile/skills')} style={styles.navIcon}>
           <Ionicons name="chevron-back" size={26} color="#0F172A" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>

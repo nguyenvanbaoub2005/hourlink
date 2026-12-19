@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import CommunityApi from '@api/community';
+import { safeGoBack } from '@utils/navigation';
 import type { CreateActivityRequest } from '@types';
 
 type PickerField = 'startDate' | 'startTime' | 'endDate' | 'endTime' | null;
@@ -51,7 +52,7 @@ export default function CreateActivityScreen() {
         setStartDate(start.date); setStartTime(start.time);
         setEndDate(end.date); setEndTime(end.time);
       })
-      .catch(() => { Alert.alert('Lỗi', 'Không thể tải hoạt động cần sửa.'); router.back(); })
+      .catch(() => { Alert.alert('Lỗi', 'Không thể tải hoạt động cần sửa.'); safeGoBack(router, '/community/mine'); })
       .finally(() => setLoading(false));
   }, [editId]);
 
@@ -95,7 +96,7 @@ export default function CreateActivityScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/community/mine')}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
         <Text style={styles.headerTitle}>{editId ? 'Sửa Hoạt Động' : 'Tạo Hoạt Động'}</Text><View style={{ width: 24 }} />
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

@@ -5,6 +5,7 @@ import { Colors } from '@constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
+import { safeGoBack } from '@utils/navigation';
 
 type RequestAction = 'close' | 'delete';
 
@@ -217,7 +218,7 @@ export default function HelpRequestsScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.navIcon}>
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Yêu cầu cần hỗ trợ</Text>

@@ -14,6 +14,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { useNetwork } from '../../offline/NetworkContext';
+import { safeGoBack } from '@utils/navigation';
 import type {
   AssignmentDashboardSummaryEntity,
   AssignmentEntity,
@@ -192,7 +193,7 @@ export default function AssignmentsScreen() {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
         <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home' as any))}
+          onPress={() => safeGoBack(router, '/(tabs)/home')}
           hitSlop={10}
         >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />

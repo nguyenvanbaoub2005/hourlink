@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { safeGoBack } from '@utils/navigation';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
@@ -129,7 +130,7 @@ export default function AssignmentDetailScreen() {
             type: 'success',
             title: 'Đã xóa bài tập',
             message: 'Bài tập đã được gỡ khỏi buổi học.',
-            onConfirm: () => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any)),
+            onConfirm: () => safeGoBack(router, '/profile/assignments'),
           });
         } catch (e: any) {
           showAppAlert({
@@ -416,7 +417,7 @@ export default function AssignmentDetailScreen() {
           <Text style={{ color: colors.onSurfaceVariant }}>Không tìm thấy bài tập.</Text>
           <TouchableOpacity
             style={{ marginTop: 12 }}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+            onPress={() => safeGoBack(router, '/profile/assignments')}
           >
             <Text style={{ color: colors.primary, fontWeight: '700' }}>Quay lại</Text>
           </TouchableOpacity>
@@ -438,7 +439,7 @@ export default function AssignmentDetailScreen() {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
         <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile/assignments' as any))}
+          onPress={() => safeGoBack(router, '/profile/assignments')}
           hitSlop={10}
         >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />

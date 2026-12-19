@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '@constants/Colors';
+import { safeGoBack } from '@utils/navigation';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -48,7 +49,7 @@ export function ProfilePage({
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerButton}
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/(tabs)/profile')}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >

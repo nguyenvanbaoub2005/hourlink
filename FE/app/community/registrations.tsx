@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '@constants/Colors';
+import { safeGoBack } from '@utils/navigation';
 import CommunityApi from '@api/community';
 import type { ParticipantResponse } from '@types';
 
@@ -82,7 +83,7 @@ export default function MyRegistrationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-back" size={24} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')}><Ionicons name="arrow-back" size={24} /></TouchableOpacity>
         <Text style={styles.title}>Hoạt Động Đã Đăng Ký</Text>
         <View style={{ width: 24 }} />
       </View>

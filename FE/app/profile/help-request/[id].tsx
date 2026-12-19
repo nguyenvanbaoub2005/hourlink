@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
+import { safeGoBack } from '@utils/navigation';
 import { Colors, Radius, Spacing } from '@constants/Colors';
 import { formatDateTimeVi } from '@utils/dateTime';
 
@@ -184,7 +185,7 @@ export default function HelpRequestDetailScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerButton}
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/profile/help-requests')}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >

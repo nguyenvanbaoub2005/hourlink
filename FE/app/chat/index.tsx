@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ChatApi from '@api/chat';
 import Avatar from '@components/Avatar';
 import { useChatStore } from '@store/chatStore';
+import { safeGoBack } from '@utils/navigation';
 import { initFirebaseAuth, isRealtimeReady } from '@lib/firebase';
 import { Colors } from '@constants/Colors';
 import { formatConversationTime } from '@utils/chatFormat';
@@ -169,7 +170,7 @@ export default function ConversationListScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* ── Header ─────────────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Tin nhắn</Text>
