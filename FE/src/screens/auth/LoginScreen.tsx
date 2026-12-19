@@ -7,9 +7,9 @@ import { useRouter } from 'expo-router';
 import AuthApi from '@api/auth';
 import { useAuthStore } from '@store/authStore';
 import Logo from '@components/Logo';
-import { Alert } from 'react-native';
+import { showAppAlert } from '@components/AppAlertModal';
 import UserApi from '@api/user';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import { TOKEN_KEY, REFRESH_KEY } from '@api/axiosInstance';
 import { signInWithFirebaseOAuth } from '@lib/firebase';
 export default function LoginScreen() {
@@ -36,7 +36,7 @@ export default function LoginScreen() {
     if (!socialModalProvider || loading) return;
     const cleanEmail = socialEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      Alert.alert('Lỗi', 'Vui lòng nhập email tài khoản hợp lệ');
+      showAppAlert({ type: 'warning', title: 'Lỗi', message: 'Vui lòng nhập email tài khoản hợp lệ' });
       return;
     }
 
@@ -55,18 +55,19 @@ export default function LoginScreen() {
       });
 
       const { token, refreshToken } = response.data.data;
-      await SecureStore.setItemAsync(TOKEN_KEY, token);
-      await SecureStore.setItemAsync(REFRESH_KEY, refreshToken);
+      await secureStorage.setItemAsync(TOKEN_KEY, token);
+      await secureStorage.setItemAsync(REFRESH_KEY, refreshToken);
 
       const userRes = await UserApi.getMyProfile();
       await setAuth(userRes.data.data, token, refreshToken);
       setSocialModalProvider(null);
       router.replace('/(tabs)/home');
     } catch (error: any) {
-      Alert.alert(
-        'Đăng nhập Firebase BaaS thất bại',
-        error?.response?.data?.message || 'Không thể kết nối máy chủ, vui lòng thử lại',
-      );
+      showAppAlert({
+        type: 'error',
+        title: 'Đăng nhập Firebase BaaS thất bại',
+        message: error?.response?.data?.message || 'Không thể kết nối máy chủ, vui lòng thử lại',
+      });
     } finally {
       setLoading(false);
     }
@@ -77,12 +78,12 @@ export default function LoginScreen() {
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      Alert.alert('Lỗi', 'Vui lòng nhập email và mật khẩu');
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng nhập email và mật khẩu' });
       return;
     }
     // BE hiện chỉ hỗ trợ đăng nhập bằng email (LoginRequest validate @Email)
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      Alert.alert('Lỗi', 'Email không đúng định dạng');
+      showAppAlert({ type: 'warning', title: 'Email chưa hợp lệ', message: 'Email không đúng định dạng' });
       return;
     }
 
@@ -92,9 +93,9 @@ export default function LoginScreen() {
 
       const { token, refreshToken } = response.data.data;
 
-      // Lưu tạm token vào SecureStore để axiosInstance lấy ra dùng cho request getMyProfile
-      await SecureStore.setItemAsync(TOKEN_KEY, token);
-      await SecureStore.setItemAsync(REFRESH_KEY, refreshToken);
+      // Lưu tạm token để axiosInstance lấy ra dùng cho request getMyProfile
+      await secureStorage.setItemAsync(TOKEN_KEY, token);
+      await secureStorage.setItemAsync(REFRESH_KEY, refreshToken);
 
       // Fetch hồ sơ thật từ BE
       const userRes = await UserApi.getMyProfile();
@@ -104,10 +105,11 @@ export default function LoginScreen() {
 
       router.replace('/(tabs)/home');
     } catch (error: any) {
-      Alert.alert(
-        'Đăng nhập thất bại',
-        error.response?.data?.message || 'Không thể kết nối máy chủ, vui lòng thử lại'
-      );
+      showAppAlert({
+        type: 'error',
+        title: 'Đăng nhập thất bại',
+        message: error?.response?.data?.message || error?.message || 'Không thể kết nối máy chủ, vui lòng thử lại',
+      });
     } finally {
       setLoading(false);
     }
@@ -161,6 +163,8 @@ export default function LoginScreen() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
               />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
                 <Feather name={showPassword ? "eye" : "eye-off"} size={20} color={Colors.textMuted} />

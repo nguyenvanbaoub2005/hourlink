@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import Config from '@constants/Config';
 
 // ─── Keys lưu token ──────────────────────────────────────────
@@ -15,7 +15,7 @@ const api: AxiosInstance = axios.create({
 // ─── Request interceptor: gắn Bearer token ───────────────────
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
-    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    const token = await secureStorage.getItemAsync(TOKEN_KEY);
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -67,7 +67,7 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+        const refreshToken = await secureStorage.getItemAsync(REFRESH_KEY);
         if (!refreshToken) throw new Error('No refresh token');
 
         const { data } = await axios.post(`${Config.API_URL}/auth/refresh`, {
@@ -78,9 +78,9 @@ api.interceptors.response.use(
         // PHẢI lưu cả cặp token mới, nếu không lần refresh sau sẽ fail
         const newToken = data.data.token;
         const newRefreshToken = data.data.refreshToken;
-        await SecureStore.setItemAsync(TOKEN_KEY, newToken);
+        await secureStorage.setItemAsync(TOKEN_KEY, newToken);
         if (newRefreshToken) {
-          await SecureStore.setItemAsync(REFRESH_KEY, newRefreshToken);
+          await secureStorage.setItemAsync(REFRESH_KEY, newRefreshToken);
         }
         processQueue(null, newToken);
 
@@ -91,8 +91,8 @@ api.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError as AxiosError, null);
         // Xóa token cũ và báo authStore reset state → layout tự redirect về login
-        await SecureStore.deleteItemAsync(TOKEN_KEY);
-        await SecureStore.deleteItemAsync(REFRESH_KEY);
+        await secureStorage.deleteItemAsync(TOKEN_KEY);
+        await secureStorage.deleteItemAsync(REFRESH_KEY);
         onUnauthorized?.();
         return Promise.reject(refreshError);
       } finally {
