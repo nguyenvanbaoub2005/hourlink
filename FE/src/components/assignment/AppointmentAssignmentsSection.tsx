@@ -193,7 +193,7 @@ export default function AppointmentAssignmentsSection({
       )}
 
       {/* Ghi chú thời hạn 14 ngày nếu buổi hẹn đã COMPLETED và vẫn còn hạn giao */}
-      {isMentor && summary?.canAssignNew && summary.assignWindowEndsAt && (
+      {isMentor && summary?.canAssignNew && !!summary.assignWindowEndsAt && (
         <Text style={[styles.windowHint, { color: colors.textMuted }]}>
           Có thể giao thêm bài mới đến {new Date(summary.assignWindowEndsAt).toLocaleDateString('vi-VN')} (trong 14 ngày sau buổi học).
         </Text>

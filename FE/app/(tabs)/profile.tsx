@@ -346,9 +346,9 @@ export default function ProfileScreen() {
         </View>
 
         {/* Nghề nghiệp & Ngôn ngữ */}
-        {(profile.occupation || profile.languages) && (
+        {Boolean(profile.occupation?.trim() || profile.languages?.trim()) && (
           <View style={styles.section}>
-            {profile.occupation && (
+            {Boolean(profile.occupation?.trim()) && (
               <>
                 <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Nghề nghiệp</Text>
                 <View style={styles.chipWrap}>
@@ -358,7 +358,7 @@ export default function ProfileScreen() {
                 </View>
               </>
             )}
-            {profile.languages && (
+            {Boolean(profile.languages?.trim()) && (
               <>
                 <Text style={[styles.sectionTitle, { color: colors.onSurface, marginTop: Spacing.md }]}>Ngôn ngữ</Text>
                 <View style={styles.chipWrap}>

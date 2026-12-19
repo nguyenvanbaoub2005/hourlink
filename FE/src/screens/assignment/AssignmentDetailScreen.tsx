@@ -590,7 +590,7 @@ export default function AssignmentDetailScreen() {
         </View>
 
         {/* Kết quả chấm mới nhất (nếu đã chấm) */}
-        {latestSub && latestSub.gradedAt && !regrading && (
+        {Boolean(latestSub?.gradedAt) && !regrading && latestSub && (
           <View>
             <ScoreSummaryCard
               assignment={a}
@@ -725,7 +725,7 @@ export default function AssignmentDetailScreen() {
                   return (
                     <View key={sub.id}>
                       {renderSubmissionContent(sub)}
-                      {sub.gradedAt && (
+                      {Boolean(sub.gradedAt) && (
                         <ScoreSummaryCard
                           assignment={a}
                           submission={sub}
