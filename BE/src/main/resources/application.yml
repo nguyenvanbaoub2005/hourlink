@@ -82,3 +82,7 @@ logging:
 gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-2.0-flash}
+
+# Bài tập & Chấm điểm — thời hạn cho phép giao bài mới sau khi buổi hẹn COMPLETED
+assignment:
+  post-completion-assign-window-days: ${ASSIGNMENT_POST_COMPLETION_DAYS:14}
