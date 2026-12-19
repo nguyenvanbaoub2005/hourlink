@@ -37,7 +37,7 @@ public class Notification extends BaseEntity {
     User actor;
 
     /** Loại thông báo */
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = NotificationTypeConverter.class)
     @Column(name = "type", nullable = false, length = 60, columnDefinition = "VARCHAR(60)")
     NotificationType type;
 
