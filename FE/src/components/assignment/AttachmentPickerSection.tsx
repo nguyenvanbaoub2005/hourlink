@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -15,10 +15,14 @@ import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { showAppAlert } from '@components/AppAlertModal';
 import type { AssignmentAttachment } from '@domain/entities/Assignment';
-import { formatFileSize } from '@utils/assignmentGrading';
-
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
+import {
+  formatFileSize,
+  MAX_ASSIGNMENT_FILES,
+  resolveAttachmentKind,
+  validateAttachmentBeforeUpload,
+  type AttachmentKind,
+} from '@utils/assignmentGrading';
+import AttachmentPreviewModal from './AttachmentPreviewModal';
 
 interface Props {
   appointmentId: string;
@@ -27,6 +31,16 @@ interface Props {
   label?: string;
 }
 
+const KIND_ICON: Record<AttachmentKind, { name: keyof typeof Ionicons.glyphMap; color: string }> = {
+  IMAGE: { name: 'image-outline', color: '#0EA5E9' },
+  VIDEO: { name: 'videocam-outline', color: '#7C3AED' },
+  AUDIO: { name: 'musical-notes-outline', color: '#059669' },
+  PDF: { name: 'document-text-outline', color: '#DC2626' },
+  OFFICE: { name: 'document-outline', color: '#2563EB' },
+  ARCHIVE: { name: 'archive-outline', color: '#D97706' },
+  DOCUMENT: { name: 'document-attach-outline', color: '#475569' },
+};
+
 export default function AttachmentPickerSection({
   appointmentId,
   attachments,
@@ -34,13 +48,16 @@ export default function AttachmentPickerSection({
   label = 'Tệp đính kèm',
 }: Props) {
   const { colors, isDark } = useTheme();
-  const [uploading, setUploading] = useState(false);
+  const [uploadingLabel, setUploadingLabel] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
-  const remaining = MAX_FILES - attachments.length;
+  const uploading = uploadingLabel !== null;
+  const remaining = MAX_ASSIGNMENT_FILES - attachments.length;
 
   const uploadSingle = async (uri: string, name: string, mimeType: string, size?: number) => {
-    if (size && size > MAX_FILE_BYTES) {
-      throw new Error(`Tệp "${name}" vượt quá giới hạn 15MB.`);
+    const validationErr = validateAttachmentBeforeUpload({ name, mimeType, size });
+    if (validationErr) {
+      throw new Error(validationErr);
     }
     const formData = new FormData();
     formData.append('file', {
@@ -51,33 +68,45 @@ export default function AttachmentPickerSection({
     return container.assignmentRepository.uploadAttachment(appointmentId, formData);
   };
 
-  const handlePickImages = async () => {
-    if (remaining <= 0) {
-      showAppAlert({ type: 'info', title: 'Đã đủ tệp', message: `Chỉ được đính kèm tối đa ${MAX_FILES} tệp.` });
-      return;
-    }
+  const ensureMediaPermission = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       showAppAlert({
         type: 'warning',
-        title: 'Cần quyền truy cập ảnh',
-        message: 'Vui lòng cấp quyền thư viện ảnh trong cài đặt điện thoại để tải ảnh đính kèm.',
+        title: 'Cần quyền thư viện',
+        message: 'Vui lòng cấp quyền truy cập thư viện ảnh/video trong cài đặt thiết bị để đính kèm.',
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const handlePickImages = async () => {
+    if (remaining <= 0) {
+      showAppAlert({
+        type: 'info',
+        title: 'Đã đủ tệp',
+        message: `Chỉ được đính kèm tối đa ${MAX_ASSIGNMENT_FILES} tệp.`,
       });
       return;
     }
+    if (!(await ensureMediaPermission())) return;
+
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsMultipleSelection: true,
       selectionLimit: remaining,
       quality: 0.85,
     });
     if (result.canceled || !result.assets?.length) return;
 
-    setUploading(true);
+    const batch = result.assets.slice(0, remaining);
     const uploaded: AssignmentAttachment[] = [];
     try {
-      for (const asset of result.assets.slice(0, remaining)) {
-        const name = asset.fileName || `image_${Date.now()}.jpg`;
+      for (let i = 0; i < batch.length; i++) {
+        const asset = batch[i];
+        setUploadingLabel(`Đang tải ảnh ${i + 1}/${batch.length}...`);
+        const name = asset.fileName || `image_${Date.now()}_${i}.jpg`;
         const mime = asset.mimeType || 'image/jpeg';
         const res = await uploadSingle(asset.uri, name, mime, asset.fileSize);
         uploaded.push(res);
@@ -90,15 +119,52 @@ export default function AttachmentPickerSection({
         onChange([...attachments, ...uploaded]);
       }
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.';
-      showAppAlert({ type: 'error', title: 'Lỗi tải tệp', message: msg });
+      showAppAlert({ type: 'error', title: 'Lỗi tải ảnh', message: msg });
     } finally {
-      setUploading(false);
+      setUploadingLabel(null);
+    }
+  };
+
+  const handlePickVideo = async () => {
+    if (remaining <= 0) {
+      showAppAlert({
+        type: 'info',
+        title: 'Đã đủ tệp',
+        message: `Chỉ được đính kèm tối đa ${MAX_ASSIGNMENT_FILES} tệp.`,
+      });
+      return;
+    }
+    if (!(await ensureMediaPermission())) return;
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      allowsMultipleSelection: false,
+      videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+
+    const asset = result.assets[0];
+    setUploadingLabel('Đang tải video lên (có thể mất vài chục giây)...');
+    try {
+      const name = asset.fileName || `video_${Date.now()}.mp4`;
+      const mime = asset.mimeType || (name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
+      const res = await uploadSingle(asset.uri, name, mime, asset.fileSize);
+      onChange([...attachments, res]);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Không thể tải video lên. Vui lòng thử lại.';
+      showAppAlert({ type: 'error', title: 'Lỗi tải video', message: msg });
+    } finally {
+      setUploadingLabel(null);
     }
   };
 
   const handlePickDocument = async () => {
     if (remaining <= 0) {
-      showAppAlert({ type: 'info', title: 'Đã đủ tệp', message: `Chỉ được đính kèm tối đa ${MAX_FILES} tệp.` });
+      showAppAlert({
+        type: 'info',
+        title: 'Đã đủ tệp',
+        message: `Chỉ được đính kèm tối đa ${MAX_ASSIGNMENT_FILES} tệp.`,
+      });
       return;
     }
     const result = await DocumentPicker.getDocumentAsync({
@@ -109,6 +175,9 @@ export default function AttachmentPickerSection({
         'application/vnd.ms-powerpoint',
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'application/zip',
+        'application/x-zip-compressed',
+        'audio/*',
+        'video/*',
         'image/*',
       ],
       copyToCacheDirectory: true,
@@ -116,7 +185,7 @@ export default function AttachmentPickerSection({
     if (result.canceled || !result.assets?.[0]) return;
 
     const asset = result.assets[0];
-    setUploading(true);
+    setUploadingLabel('Đang tải tệp lên...');
     try {
       const res = await uploadSingle(
         asset.uri,
@@ -129,7 +198,7 @@ export default function AttachmentPickerSection({
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải tệp lên. Vui lòng thử lại.';
       showAppAlert({ type: 'error', title: 'Lỗi tải tệp', message: msg });
     } finally {
-      setUploading(false);
+      setUploadingLabel(null);
     }
   };
 
@@ -141,41 +210,75 @@ export default function AttachmentPickerSection({
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
         <Text style={[styles.label, { color: colors.onSurface }]}>
-          {label} ({attachments.length}/{MAX_FILES})
+          {label} ({attachments.length}/{MAX_ASSIGNMENT_FILES})
         </Text>
-        <Text style={[styles.hint, { color: colors.textMuted }]}>Ảnh, PDF, Word, PPT, ZIP ≤ 15MB</Text>
       </View>
+      <Text style={[styles.hint, { color: colors.textMuted }]}>
+        Ảnh / PDF / Word / PPT / ZIP ≤ 10MB • Video / Âm thanh ≤ 50MB
+      </Text>
 
       {attachments.length > 0 && (
         <View style={styles.list}>
-          {attachments.map((att, idx) => (
-            <View
-              key={`${att.url}-${idx}`}
-              style={[
-                styles.fileRow,
-                { backgroundColor: isDark ? colors.surfaceContainerHigh : '#F1F5F9', borderColor: colors.outlineVariant },
-              ]}
-            >
-              <Ionicons
-                name={att.fileType === 'IMAGE' ? 'image-outline' : 'document-attach-outline'}
-                size={18}
-                color={colors.primary}
-              />
-              <TouchableOpacity style={{ flex: 1 }} onPress={() => Linking.openURL(att.url)}>
-                <Text style={[styles.fileName, { color: colors.onSurface }]} numberOfLines={1}>
-                  {att.name}
-                </Text>
-                {!!att.fileSize && (
-                  <Text style={[styles.fileSize, { color: colors.textMuted }]}>
-                    {formatFileSize(att.fileSize)}
-                  </Text>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => removeAt(idx)} hitSlop={8}>
-                <Ionicons name="close-circle" size={19} color={colors.error} />
-              </TouchableOpacity>
-            </View>
-          ))}
+          {attachments.map((att, idx) => {
+            const kind = resolveAttachmentKind(att);
+            const iconMeta = KIND_ICON[kind];
+            return (
+              <View
+                key={`${att.url}-${idx}`}
+                style={[
+                  styles.fileRow,
+                  {
+                    backgroundColor: isDark ? colors.surfaceContainerHigh : '#F1F5F9',
+                    borderColor: colors.outlineVariant,
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  style={styles.fileMain}
+                  activeOpacity={0.75}
+                  onPress={() => setPreviewIndex(idx)}
+                >
+                  {kind === 'IMAGE' ? (
+                    <Image source={{ uri: att.url }} style={styles.thumb} />
+                  ) : (
+                    <View
+                      style={[
+                        styles.iconCircle,
+                        { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF' },
+                      ]}
+                    >
+                      <Ionicons name={iconMeta.name} size={18} color={iconMeta.color} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.fileName, { color: colors.onSurface }]} numberOfLines={1}>
+                      {att.name}
+                    </Text>
+                    <Text style={[styles.fileSize, { color: colors.textMuted }]}>
+                      {att.fileSize ? `${formatFileSize(att.fileSize)} • ` : ''}
+                      Chạm để xem
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => removeAt(idx)} hitSlop={8}>
+                  <Ionicons name="close-circle" size={20} color={colors.error} />
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {uploading && (
+        <View
+          style={[
+            styles.uploadingBanner,
+            { backgroundColor: isDark ? colors.surfaceContainer : '#EFF6FF', borderColor: colors.outlineVariant },
+          ]}
+        >
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={[styles.uploadingText, { color: colors.onSurface }]}>{uploadingLabel}</Text>
         </View>
       )}
 
@@ -186,14 +289,17 @@ export default function AttachmentPickerSection({
             onPress={handlePickImages}
             disabled={uploading}
           >
-            {uploading ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <>
-                <Ionicons name="images-outline" size={16} color={colors.primary} />
-                <Text style={[styles.pickBtnText, { color: colors.onSurface }]}>Chọn ảnh (nhiều ảnh)</Text>
-              </>
-            )}
+            <Ionicons name="images-outline" size={16} color="#0EA5E9" />
+            <Text style={[styles.pickBtnText, { color: colors.onSurface }]}>Ảnh</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.pickBtn, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+            onPress={handlePickVideo}
+            disabled={uploading}
+          >
+            <Ionicons name="videocam-outline" size={16} color="#7C3AED" />
+            <Text style={[styles.pickBtnText, { color: colors.onSurface }]}>Video</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -201,22 +307,49 @@ export default function AttachmentPickerSection({
             onPress={handlePickDocument}
             disabled={uploading}
           >
-            <Ionicons name="document-outline" size={16} color={colors.secondary} />
-            <Text style={[styles.pickBtnText, { color: colors.onSurface }]}>Chọn tệp</Text>
+            <Ionicons name="document-attach-outline" size={16} color={colors.primary} />
+            <Text style={[styles.pickBtnText, { color: colors.onSurface }]}>Tệp / Audio</Text>
           </TouchableOpacity>
         </View>
       )}
+
+      <AttachmentPreviewModal
+        visible={previewIndex !== null}
+        attachments={attachments}
+        initialIndex={previewIndex ?? 0}
+        onClose={() => setPreviewIndex(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 10 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { fontSize: 13, fontWeight: '700' },
-  hint: { fontSize: 11 },
+  hint: { fontSize: 11, marginTop: 2, marginBottom: 8 },
   list: { gap: 6, marginBottom: 8 },
   fileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  fileMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  thumb: { width: 38, height: 38, borderRadius: 7, backgroundColor: '#CBD5E1' },
+  iconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileName: { fontSize: 13, fontWeight: '600' },
+  fileSize: { fontSize: 11, marginTop: 1 },
+  uploadingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -224,20 +357,20 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
+    marginBottom: 8,
   },
-  fileName: { fontSize: 13, fontWeight: '600' },
-  fileSize: { fontSize: 11 },
-  btnRow: { flexDirection: 'row', gap: 8 },
+  uploadingText: { fontSize: 12, fontWeight: '600', flex: 1 },
+  btnRow: { flexDirection: 'row', gap: 7 },
   pickBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderRadius: 10,
     borderWidth: 1,
   },
-  pickBtnText: { fontSize: 12.5, fontWeight: '600' },
+  pickBtnText: { fontSize: 12, fontWeight: '700' },
 });

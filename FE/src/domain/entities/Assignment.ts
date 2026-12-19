@@ -13,7 +13,7 @@ export interface AssignmentAttachment {
   url: string;
   publicId?: string;
   name: string;
-  fileType?: 'IMAGE' | 'DOCUMENT' | string;
+  fileType?: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | string;
   fileSize?: number;
 }
 

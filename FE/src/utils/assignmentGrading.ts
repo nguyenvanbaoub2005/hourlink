@@ -195,3 +195,102 @@ export function formatFileSize(bytes?: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+// ─── Tệp đính kèm & Xem trước trong app ─────────────────────────────────────
+
+export const MAX_ASSIGNMENT_FILES = 10;
+export const MAX_IMAGE_DOC_BYTES = 10 * 1024 * 1024; // 10MB (khớp Cloudinary Free image/raw)
+export const MAX_MEDIA_BYTES = 50 * 1024 * 1024; // 50MB cho Video & Âm thanh
+
+export type AttachmentKind = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'PDF' | 'OFFICE' | 'ARCHIVE' | 'DOCUMENT';
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp']);
+const VIDEO_EXTS = new Set(['mp4', 'mov', 'webm', 'm4v']);
+const AUDIO_EXTS = new Set(['mp3', 'm4a', 'wav', 'aac']);
+const OFFICE_EXTS = new Set(['doc', 'docx', 'ppt', 'pptx']);
+
+export function getFileExtension(nameOrUrl?: string | null): string {
+  if (!nameOrUrl) return '';
+  const withoutQuery = nameOrUrl.split('?')[0].split('#')[0];
+  const lastSegment = withoutQuery.split('/').pop() || withoutQuery;
+  const dot = lastSegment.lastIndexOf('.');
+  if (dot < 0 || dot === lastSegment.length - 1) return '';
+  return lastSegment.slice(dot + 1).toLowerCase();
+}
+
+export function resolveAttachmentKind(att: {
+  fileType?: string;
+  name?: string;
+  url?: string;
+}): AttachmentKind {
+  const ft = (att.fileType || '').toUpperCase();
+  const ext = getFileExtension(att.name) || getFileExtension(att.url);
+
+  if (ft === 'IMAGE' || IMAGE_EXTS.has(ext)) return 'IMAGE';
+  if (ft === 'AUDIO' || AUDIO_EXTS.has(ext)) return 'AUDIO';
+  if (ft === 'VIDEO' || VIDEO_EXTS.has(ext)) return 'VIDEO';
+  if (ext === 'pdf') return 'PDF';
+  if (OFFICE_EXTS.has(ext)) return 'OFFICE';
+  if (ext === 'zip') return 'ARCHIVE';
+  return 'DOCUMENT';
+}
+
+/**
+ * Xây dựng URL xem tài liệu trong WebView:
+ * - iOS WKWebView hiển thị trực tiếp PDF/DOC/DOCX/PPT/PPTX rất mượt mà không cần trung gian.
+ * - Android WebView không tự render PDF/Office trực tiếp nên bọc qua Google Docs Viewer.
+ */
+export function buildInAppDocumentPreviewUrl(url: string, platformOS: string): string {
+  if (platformOS === 'ios') {
+    return url;
+  }
+  return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
+}
+
+/**
+ * Kiểm tra định dạng và dung lượng tệp trước khi upload để phản hồi tức thì cho người dùng.
+ * Trả về chuỗi lỗi tiếng Việt nếu vi phạm, hoặc `null` nếu hợp lệ.
+ */
+export function validateAttachmentBeforeUpload(params: {
+  name?: string;
+  mimeType?: string;
+  size?: number;
+}): string | null {
+  const name = params.name || 'tệp';
+  const mime = (params.mimeType || '').split(';')[0].trim().toLowerCase();
+  const ext = getFileExtension(params.name);
+
+  const isAudio =
+    mime.startsWith('audio/') ||
+    AUDIO_EXTS.has(ext);
+  const isVideo =
+    !isAudio && (mime.startsWith('video/') || VIDEO_EXTS.has(ext));
+  const isImage =
+    mime.startsWith('image/') || IMAGE_EXTS.has(ext);
+  const isAllowedDoc =
+    ext === 'pdf' ||
+    OFFICE_EXTS.has(ext) ||
+    ext === 'zip' ||
+    mime === 'application/pdf' ||
+    mime === 'application/msword' ||
+    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    mime === 'application/vnd.ms-powerpoint' ||
+    mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+    mime === 'application/zip' ||
+    mime === 'application/x-zip-compressed';
+
+  if (!isImage && !isVideo && !isAudio && !isAllowedDoc) {
+    return `Định dạng tệp "${name}" chưa được hỗ trợ. Chấp nhận ảnh, PDF, Word, PPT, ZIP, video (MP4/MOV) và âm thanh (MP3/M4A/WAV).`;
+  }
+
+  if (params.size && params.size > 0) {
+    if (isVideo || isAudio) {
+      if (params.size > MAX_MEDIA_BYTES) {
+        return `Tệp "${name}" (${formatFileSize(params.size)}) vượt quá giới hạn 50MB. Với video dài hơn, vui lòng dán link YouTube hoặc Google Drive.`;
+      }
+    } else if (params.size > MAX_IMAGE_DOC_BYTES) {
+      return `Tệp "${name}" (${formatFileSize(params.size)}) vượt quá giới hạn 10MB cho ảnh/tài liệu.`;
+    }
+  }
+  return null;
+}

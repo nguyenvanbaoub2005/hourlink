@@ -1,10 +1,16 @@
 import {
   balanceBaremToTen,
+  buildInAppDocumentPreviewUrl,
   formatScore,
   getGradeMeta,
+  MAX_ASSIGNMENT_FILES,
+  MAX_IMAGE_DOC_BYTES,
+  MAX_MEDIA_BYTES,
   normalizeToTen,
   parseDecimalInput,
+  resolveAttachmentKind,
   sumBaremScores,
+  validateAttachmentBeforeUpload,
 } from '../src/utils/assignmentGrading';
 import { notificationTarget } from '../src/utils/notificationNav';
 
@@ -75,5 +81,45 @@ describe('assignmentGrading utilities', () => {
     expect(notificationTarget({ type: 'ASSIGNMENT_GRADED' })).toEqual({
       pathname: '/profile/assignments',
     });
+  });
+
+  test('resolveAttachmentKind classifies images, videos, audio, pdf, office, and zip accurately', () => {
+    expect(resolveAttachmentKind({ fileType: 'IMAGE', name: 'a.jpg' })).toBe('IMAGE');
+    expect(resolveAttachmentKind({ fileType: 'VIDEO', name: 'demo.mov' })).toBe('VIDEO');
+    expect(resolveAttachmentKind({ fileType: 'AUDIO', name: 'voice.m4a' })).toBe('AUDIO');
+    expect(resolveAttachmentKind({ fileType: 'DOCUMENT', name: 'slides.pdf' })).toBe('PDF');
+    expect(resolveAttachmentKind({ fileType: 'DOCUMENT', name: 'report.docx' })).toBe('OFFICE');
+    expect(resolveAttachmentKind({ fileType: 'DOCUMENT', name: 'code.zip' })).toBe('ARCHIVE');
+    expect(resolveAttachmentKind({ name: 'clip.mp4', url: 'https://x.com/clip.mp4' })).toBe('VIDEO');
+  });
+
+  test('buildInAppDocumentPreviewUrl uses direct URL on iOS and Google Docs Viewer on Android', () => {
+    const raw = 'https://res.cloudinary.com/demo/raw/upload/file_123.pdf';
+    expect(buildInAppDocumentPreviewUrl(raw, 'ios')).toBe(raw);
+    expect(buildInAppDocumentPreviewUrl(raw, 'android')).toBe(
+      `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(raw)}`
+    );
+  });
+
+  test('validateAttachmentBeforeUpload enforces 10MB image/doc, 50MB video/audio, and rejects unsupported types', () => {
+    expect(MAX_ASSIGNMENT_FILES).toBe(10);
+    expect(
+      validateAttachmentBeforeUpload({ name: 'photo.png', mimeType: 'image/png', size: MAX_IMAGE_DOC_BYTES })
+    ).toBeNull();
+    expect(
+      validateAttachmentBeforeUpload({ name: 'big.pdf', mimeType: 'application/pdf', size: MAX_IMAGE_DOC_BYTES + 1 })
+    ).toContain('10MB');
+    expect(
+      validateAttachmentBeforeUpload({ name: 'clip.mov', mimeType: 'video/quicktime', size: MAX_MEDIA_BYTES })
+    ).toBeNull();
+    expect(
+      validateAttachmentBeforeUpload({ name: 'voice.m4a', mimeType: 'audio/mp4', size: 25 * 1024 * 1024 })
+    ).toBeNull();
+    expect(
+      validateAttachmentBeforeUpload({ name: 'long.mp4', mimeType: 'video/mp4', size: MAX_MEDIA_BYTES + 1 })
+    ).toContain('50MB');
+    expect(
+      validateAttachmentBeforeUpload({ name: 'app.exe', mimeType: 'application/octet-stream', size: 1024 })
+    ).toContain('chưa được hỗ trợ');
   });
 });

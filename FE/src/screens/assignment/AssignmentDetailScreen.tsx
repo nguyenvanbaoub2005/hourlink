@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Modal,
   RefreshControl,
@@ -20,6 +21,7 @@ import { container } from '@di/container';
 import { showAppAlert } from '@components/AppAlertModal';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import AttachmentPickerSection from '@components/assignment/AttachmentPickerSection';
+import AttachmentPreviewModal from '@components/assignment/AttachmentPreviewModal';
 import GradingPanel from '@components/assignment/GradingPanel';
 import ScoreSummaryCard from '@components/assignment/ScoreSummaryCard';
 import type {
@@ -34,7 +36,22 @@ import {
   formatDeadlineVi,
   formatFileSize,
   formatScore,
+  resolveAttachmentKind,
+  type AttachmentKind,
 } from '@utils/assignmentGrading';
+
+const ATT_STYLE: Record<
+  AttachmentKind,
+  { icon: keyof typeof Ionicons.glyphMap; color: string; actionLabel: string }
+> = {
+  IMAGE: { icon: 'image-outline', color: '#0EA5E9', actionLabel: 'Xem ảnh' },
+  VIDEO: { icon: 'play-circle-outline', color: '#7C3AED', actionLabel: 'Xem video' },
+  AUDIO: { icon: 'musical-notes-outline', color: '#059669', actionLabel: 'Nghe ngay' },
+  PDF: { icon: 'document-text-outline', color: '#DC2626', actionLabel: 'Xem PDF' },
+  OFFICE: { icon: 'document-outline', color: '#2563EB', actionLabel: 'Xem tệp' },
+  ARCHIVE: { icon: 'archive-outline', color: '#D97706', actionLabel: 'Tải ZIP' },
+  DOCUMENT: { icon: 'document-attach-outline', color: '#475569', actionLabel: 'Xem tệp' },
+};
 
 export default function AssignmentDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -57,6 +74,12 @@ export default function AssignmentDetailScreen() {
 
   // History expanded state
   const [showHistory, setShowHistory] = useState(false);
+
+  // In-app attachment preview modal
+  const [previewState, setPreviewState] = useState<{
+    items: AssignmentAttachment[];
+    index: number;
+  } | null>(null);
 
   // Deadline extension modal state
   const [deadlineModalVisible, setDeadlineModalVisible] = useState(false);
@@ -275,32 +298,59 @@ export default function AssignmentDetailScreen() {
     return (
       <View style={{ marginTop: 10 }}>
         <Text style={[styles.subHeading, { color: colors.onSurfaceVariant }]}>{heading}</Text>
-        <View style={{ gap: 6, marginTop: 4 }}>
-          {items.map((att, idx) => (
-            <TouchableOpacity
-              key={`${att.url}-${idx}`}
-              style={[
-                styles.attRow,
-                { backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9', borderColor: colors.outlineVariant },
-              ]}
-              onPress={() => Linking.openURL(att.url)}
-            >
-              <Ionicons
-                name={att.fileType === 'IMAGE' ? 'image-outline' : 'document-attach-outline'}
-                size={17}
-                color={colors.primary}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.attName, { color: colors.onSurface }]} numberOfLines={1}>
-                  {att.name}
-                </Text>
-                {!!att.fileSize && (
-                  <Text style={{ fontSize: 11, color: colors.textMuted }}>{formatFileSize(att.fileSize)}</Text>
+        <View style={{ gap: 7, marginTop: 6 }}>
+          {items.map((att, idx) => {
+            const kind = resolveAttachmentKind(att);
+            const meta = ATT_STYLE[kind];
+            return (
+              <TouchableOpacity
+                key={`${att.url}-${idx}`}
+                activeOpacity={0.78}
+                style={[
+                  styles.attRow,
+                  { backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9', borderColor: colors.outlineVariant },
+                ]}
+                onPress={() => setPreviewState({ items, index: idx })}
+              >
+                {kind === 'IMAGE' ? (
+                  <Image source={{ uri: att.url }} style={styles.attThumb} />
+                ) : (
+                  <View
+                    style={[
+                      styles.attIconWrap,
+                      { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF' },
+                    ]}
+                  >
+                    <Ionicons name={meta.icon} size={20} color={meta.color} />
+                  </View>
                 )}
-              </View>
-              <Ionicons name="open-outline" size={16} color={colors.primary} />
-            </TouchableOpacity>
-          ))}
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.attName, { color: colors.onSurface }]} numberOfLines={1}>
+                    {att.name}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 1 }}>
+                    {att.fileSize ? `${formatFileSize(att.fileSize)} • ` : ''}
+                    {meta.actionLabel}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.attActionPill,
+                    { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : '#FFFFFF', borderColor: colors.outlineVariant },
+                  ]}
+                >
+                  <Ionicons
+                    name={kind === 'VIDEO' || kind === 'AUDIO' ? 'play' : kind === 'ARCHIVE' ? 'download-outline' : 'eye-outline'}
+                    size={13}
+                    color={meta.color}
+                  />
+                  <Text style={[styles.attActionText, { color: meta.color }]}>
+                    {kind === 'VIDEO' || kind === 'AUDIO' ? 'Phát' : kind === 'ARCHIVE' ? 'Tải' : 'Xem'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
     );
@@ -609,7 +659,7 @@ export default function AssignmentDetailScreen() {
               style={[styles.input, { backgroundColor: inputBg, borderColor: colors.outline, color: colors.onSurface, marginTop: 8 }]}
               value={subLink}
               onChangeText={setSubLink}
-              placeholder="Link sản phẩm (GitHub, Drive, Figma, YouTube... tùy chọn)"
+              placeholder="Link sản phẩm (Drive, YouTube >50MB, GitHub, Figma... tùy chọn)"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               maxLength={500}
@@ -758,6 +808,13 @@ export default function AssignmentDetailScreen() {
           />
         </View>
       </Modal>
+
+      <AttachmentPreviewModal
+        visible={previewState !== null}
+        attachments={previewState?.items ?? []}
+        initialIndex={previewState?.index ?? 0}
+        onClose={() => setPreviewState(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -820,12 +877,35 @@ const styles = StyleSheet.create({
   attRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    padding: 9,
-    borderRadius: 10,
+    gap: 9,
+    padding: 8,
+    borderRadius: 11,
     borderWidth: 1,
   },
+  attThumb: {
+    width: 42,
+    height: 42,
+    borderRadius: 8,
+    backgroundColor: '#CBD5E1',
+  },
+  attIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   attName: { fontSize: 13, fontWeight: '600' },
+  attActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  attActionText: { fontSize: 11.5, fontWeight: '700' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   lateBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   linkBtn: {
