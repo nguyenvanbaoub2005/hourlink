@@ -79,7 +79,7 @@ export default function ProfileScreen() {
       router.push({ pathname: '/profile/reputation', params: { tab: 'BADGES' } } as any);
       return;
     }
-    if (label === 'Bài tập & Chấm điểm') {
+    if (label === 'Bài tập') {
       router.push('/profile/assignments' as any);
       return;
     }
@@ -384,7 +384,7 @@ export default function ProfileScreen() {
           {/* Nhóm 1: Hoạt động & Uy tín */}
           {[
             { icon: 'wallet-outline', color: '#059669', bg: '#D1FAE5', label: 'Ví Time Credit', badge: 0 },
-            { icon: 'document-text-outline', color: '#2563EB', bg: '#DBEAFE', label: 'Bài tập & Chấm điểm', badge: assignmentBadge },
+            { icon: 'document-text-outline', color: '#2563EB', bg: '#DBEAFE', label: 'Bài tập', badge: assignmentBadge },
             { icon: 'book-outline', color: '#0284C7', bg: '#E0F2FE', label: 'Yêu cầu của tôi', badge: 0 },
             { icon: 'star-outline', color: '#D97706', bg: '#FFEDD5', label: 'Đánh giá & Uy tín', badge: 0 },
             { icon: 'ribbon-outline', color: '#7C3AED', bg: '#EDE9FE', label: 'Huy hiệu của tôi', badge: 0 },

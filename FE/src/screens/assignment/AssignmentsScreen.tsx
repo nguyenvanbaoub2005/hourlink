@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -21,8 +21,10 @@ import type {
 import {
   ASSIGNMENT_STATUS_META,
   ASSIGNMENT_TYPE_LABEL,
+  countAssignmentsByTab,
   formatDeadlineVi,
   formatScore,
+  matchesAssignmentTab,
 } from '@utils/assignmentGrading';
 
 type RoleTab = 'LEARNER' | 'MENTOR';
@@ -52,7 +54,7 @@ export default function AssignmentsScreen() {
   const [filterTab, setFilterTab] = useState<string>(
     params.tab || (initialRole === 'MENTOR' ? 'TO_GRADE' : 'TODO')
   );
-  const [items, setItems] = useState<AssignmentEntity[]>([]);
+  const [allItems, setAllItems] = useState<AssignmentEntity[]>([]);
   const [summary, setSummary] = useState<AssignmentDashboardSummaryEntity | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -64,19 +66,19 @@ export default function AssignmentsScreen() {
 
       try {
         const [list, dash] = await Promise.all([
-          container.assignmentRepository.getMyAssignments(role, filterTab),
+          container.assignmentRepository.getMyAssignments(role, 'ALL'),
           container.assignmentRepository.getDashboardSummary(),
         ]);
-        setItems(list);
+        setAllItems(list);
         setSummary(dash);
       } catch {
-        setItems([]);
+        setAllItems([]);
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [role, filterTab]
+    [role]
   );
 
   useFocusEffect(
@@ -86,11 +88,18 @@ export default function AssignmentsScreen() {
   );
 
   const switchRole = (next: RoleTab) => {
+    if (next === role) return;
+    setAllItems([]);
     setRole(next);
     setFilterTab(next === 'MENTOR' ? 'TO_GRADE' : 'TODO');
   };
 
   const tabs = role === 'MENTOR' ? MENTOR_TABS : LEARNER_TABS;
+  const tabCounts = useMemo(() => countAssignmentsByTab(allItems, role), [allItems, role]);
+  const items = useMemo(
+    () => allItems.filter((item) => matchesAssignmentTab(item.status, role, filterTab)),
+    [allItems, role, filterTab]
+  );
 
   const renderItem = ({ item }: { item: AssignmentEntity }) => {
     const st = ASSIGNMENT_STATUS_META[item.status] ?? ASSIGNMENT_STATUS_META.ASSIGNED;
@@ -182,11 +191,14 @@ export default function AssignmentsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home' as any))}
+          hitSlop={10}
+        >
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 8 }}>
-          <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Bài tập & Chấm điểm</Text>
+          <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Bài tập</Text>
           <Text style={[styles.headerSub, { color: colors.onSurfaceVariant }]}>
             Theo dõi bài tập, hạn nộp và kết quả học tập
           </Text>
@@ -253,20 +265,47 @@ export default function AssignmentsScreen() {
       <View style={[styles.tabRow, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}>
         {tabs.map((t) => {
           const active = filterTab === t.id;
+          const count = tabCounts[t.id] ?? 0;
           return (
             <TouchableOpacity
               key={t.id}
               style={[styles.tabItem, active && { borderBottomColor: colors.primary, borderBottomWidth: 2 }]}
               onPress={() => setFilterTab(t.id)}
             >
-              <Text
-                style={[
-                  styles.tabText,
-                  { color: active ? colors.primary : colors.onSurfaceVariant, fontWeight: active ? '700' : '500' },
-                ]}
-              >
-                {t.label}
-              </Text>
+              <View style={styles.tabLabelRow}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: active ? colors.primary : colors.onSurfaceVariant, fontWeight: active ? '700' : '500' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {t.label}
+                </Text>
+                {count > 0 && (
+                  <View
+                    style={[
+                      styles.tabCountBadge,
+                      {
+                        backgroundColor: active
+                          ? colors.primary
+                          : isDark
+                            ? colors.surfaceContainerHigh
+                            : '#E2E8F0',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tabCountText,
+                        { color: active ? colors.onPrimary : colors.onSurfaceVariant },
+                      ]}
+                    >
+                      {count > 99 ? '99+' : count}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </TouchableOpacity>
           );
         })}
@@ -373,14 +412,33 @@ const styles = StyleSheet.create({
   tabRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 11,
+    paddingHorizontal: 2,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
   },
-  tabText: { fontSize: 13 },
+  tabLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  tabText: { fontSize: 12.5 },
+  tabCountBadge: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabCountText: { fontSize: 10.5, lineHeight: 12, fontWeight: '700' },
   listContent: { padding: 14, gap: 12, paddingBottom: 32 },
   card: {
     borderRadius: 15,

@@ -328,7 +328,7 @@ export default function IndividualHomeScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 14.5, fontWeight: '700', color: colors.onSurface }}>
-              Bài tập & Chấm điểm
+              Bài tập
             </Text>
             <Text style={{ fontSize: 12, color: colors.onSurfaceVariant, marginTop: 2 }}>
               {assignmentSummary && assignmentSummary.totalActionNeeded > 0
