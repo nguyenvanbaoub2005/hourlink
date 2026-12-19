@@ -61,9 +61,9 @@ public class CreateAssignmentRequest {
     @Builder.Default
     Boolean allowLateSubmission = true;
 
-    /** Tối đa 5 file đính kèm đề bài */
+    /** Tối đa 10 file đính kèm đề bài */
     @Valid
-    @Size(max = 5, message = "Tối đa 5 tệp đính kèm cho đề bài")
+    @Size(max = 10, message = "Tối đa 10 tệp đính kèm cho đề bài")
     List<AttachmentDto> promptAttachments;
 
     /** Danh sách 2–6 mục điểm khi gradingMode = CRITERIA_SUM */

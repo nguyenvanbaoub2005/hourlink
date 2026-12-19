@@ -34,8 +34,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -509,6 +511,77 @@ class AssignmentServiceTest {
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             assertEquals(0, new BigDecimal("10.00").compareTo(sum), "Template " + t.getCategoryKey() + " must sum to 10");
         }
+    }
+
+    // ─── 9. Attachment limits: 10 files, 10MB image/doc, 50MB video/audio ───
+
+    @Test
+    void attachmentValidation_enforcesPerTypeSizeLimitsAndSupportsVideoAudio() throws Exception {
+        // Ảnh & tài liệu <= 10MB hợp lệ; > 10MB bị chặn (khớp Cloudinary Free)
+        AssignmentService.ValidatedUpload imgOk = service.validateUploadedFile(
+                sizedFile("photo.jpg", "image/jpeg", 10L * 1024 * 1024));
+        assertEquals("IMAGE", imgOk.fileType());
+        assertEquals("image", imgOk.cloudinaryResourceType());
+
+        assertThrows(AppException.class, () -> service.validateUploadedFile(
+                sizedFile("huge.pdf", "application/pdf", 10L * 1024 * 1024 + 1)));
+
+        // Video (MP4, iOS QuickTime MOV) & Audio (MP3, M4A) <= 50MB hợp lệ -> resource_type = video
+        AssignmentService.ValidatedUpload mp4Ok = service.validateUploadedFile(
+                sizedFile("demo.mp4", "video/mp4", 48L * 1024 * 1024));
+        assertEquals("VIDEO", mp4Ok.fileType());
+        assertEquals("video", mp4Ok.cloudinaryResourceType());
+
+        AssignmentService.ValidatedUpload movOk = service.validateUploadedFile(
+                sizedFile("clip.mov", "video/quicktime", 50L * 1024 * 1024));
+        assertEquals("VIDEO", movOk.fileType());
+        assertEquals("video", movOk.cloudinaryResourceType());
+
+        AssignmentService.ValidatedUpload audioOk = service.validateUploadedFile(
+                sizedFile("speaking.m4a", "video/mp4", 20L * 1024 * 1024));
+        assertEquals("AUDIO", audioOk.fileType());
+        assertEquals("video", audioOk.cloudinaryResourceType());
+
+        // Video > 50MB bị chặn; file thực thi .exe bị chặn
+        assertThrows(AppException.class, () -> service.validateUploadedFile(
+                sizedFile("too_big.mp4", "video/mp4", 50L * 1024 * 1024 + 1)));
+        assertThrows(AppException.class, () -> service.validateUploadedFile(
+                sizedFile("malware.exe", "application/octet-stream", 1024)));
+
+        // End-to-end uploadAttachment gọi uploadMediaFile với resource_type "video"
+        authenticateAs(learner);
+        when(appointmentRepository.findById(appointment.getId())).thenReturn(Optional.of(appointment));
+        when(userBlockRepository.existsBlockBetween(mentor.getId(), learner.getId())).thenReturn(false);
+        when(cloudinaryService.uploadMediaFile(any(MultipartFile.class), eq("assignment_attachments"), eq("video")))
+                .thenReturn(Map.of("secure_url", "https://res.cloudinary.com/demo/video/upload/pitch.mp4", "public_id", "pitch"));
+
+        AttachmentDto uploaded = service.uploadAttachment(appointment.getId(),
+                sizedFile("pitch.mp4", "video/mp4", 12L * 1024 * 1024));
+        assertEquals("VIDEO", uploaded.getFileType());
+        assertEquals("https://res.cloudinary.com/demo/video/upload/pitch.mp4", uploaded.getUrl());
+
+        // Kiểm tra tối đa 10 tệp (11 tệp bị từ chối)
+        Assignment a = buildSavedAssignment(GradingMode.TOTAL_SCORE, new BigDecimal("10.00"), new BigDecimal("5.00"));
+        when(assignmentRepository.findByIdAndDeletedFalse(a.getId())).thenReturn(Optional.of(a));
+        List<AttachmentDto> elevenFiles = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            elevenFiles.add(AttachmentDto.builder()
+                    .url("https://res.cloudinary.com/demo/image/upload/f" + i + ".jpg")
+                    .name("f" + i + ".jpg")
+                    .fileType("IMAGE")
+                    .build());
+        }
+        assertThrows(AppException.class, () -> service.submitAssignment(a.getId(),
+                SubmitAssignmentRequest.builder().attachments(elevenFiles).build()));
+    }
+
+    private MultipartFile sizedFile(String filename, String contentType, long fakeSizeBytes) {
+        return new MockMultipartFile("file", filename, contentType, new byte[]{1, 2, 3}) {
+            @Override
+            public long getSize() {
+                return fakeSizeBytes;
+            }
+        };
     }
 
     private Assignment buildSavedAssignment(GradingMode mode, BigDecimal maxScore, BigDecimal passingScore) {

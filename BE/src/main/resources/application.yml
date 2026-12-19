@@ -27,9 +27,9 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: 20MB
-      # Chừa phần multipart boundary/headers trong khi file vẫn bị giới hạn 20MB.
-      max-request-size: 21MB
+      max-file-size: 55MB
+      # Cho phép upload video/âm thanh bài tập tối đa 50MB (+ phần overhead multipart).
+      max-request-size: 56MB
 
   mail:
     host: smtp.gmail.com

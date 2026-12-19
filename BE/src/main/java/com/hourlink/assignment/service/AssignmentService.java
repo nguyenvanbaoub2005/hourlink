@@ -59,8 +59,9 @@ public class AssignmentService {
     static final int MAX_ASSIGNMENTS_PER_APPOINTMENT = 20;
     static final int MIN_CRITERIA_COUNT = 2;
     static final int MAX_CRITERIA_COUNT = 6;
-    static final int MAX_ATTACHMENTS = 5;
-    static final long MAX_FILE_SIZE = 15L * 1024 * 1024; // 15MB
+    static final int MAX_ATTACHMENTS = 10;
+    static final long MAX_IMAGE_DOC_FILE_SIZE = 10L * 1024 * 1024; // 10MB (khớp Cloudinary Free image/raw)
+    static final long MAX_MEDIA_FILE_SIZE = 50L * 1024 * 1024; // 50MB (Cloudinary Free video hỗ trợ tới 100MB)
     static final int MAX_ATTEMPTS_ABSOLUTE_CAP = 20;
     static final Duration REGRADE_WINDOW = Duration.ofHours(24);
     static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -95,8 +96,17 @@ public class AssignmentService {
             "application/zip",
             "application/x-zip-compressed"
     );
+    private static final Set<String> ALLOWED_VIDEO_MIME = Set.of(
+            "video/mp4", "video/quicktime", "video/webm", "video/x-m4v"
+    );
+    private static final Set<String> ALLOWED_AUDIO_MIME = Set.of(
+            "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/m4a",
+            "audio/wav", "audio/x-wav", "audio/webm", "audio/aac"
+    );
     private static final Set<String> ALLOWED_IMAGE_EXT = Set.of("jpg", "jpeg", "png", "gif", "webp");
     private static final Set<String> ALLOWED_DOC_EXT = Set.of("pdf", "doc", "docx", "ppt", "pptx", "zip");
+    private static final Set<String> ALLOWED_VIDEO_EXT = Set.of("mp4", "mov", "webm", "m4v");
+    private static final Set<String> ALLOWED_AUDIO_EXT = Set.of("mp3", "m4a", "wav", "aac");
 
     private final AssignmentRepository assignmentRepository;
     private final AssignmentCriterionRepository criterionRepository;
@@ -626,20 +636,26 @@ public class AssignmentService {
         requireParticipant(appt, currentUser);
         ensureAppointmentNotClosedAndNotBlocked(appt);
 
-        boolean isImage = validateUploadedFile(file);
+        ValidatedUpload validated = validateUploadedFile(file);
         try {
-            Map<String, Object> uploaded = cloudinaryService.uploadFile(file, "assignment_attachments", isImage);
+            Map<String, Object> uploaded = cloudinaryService.uploadMediaFile(
+                    file, "assignment_attachments", validated.cloudinaryResourceType());
             String url = (String) uploaded.get("secure_url");
             String publicId = (String) uploaded.get("public_id");
             String originalName = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
                     ? file.getOriginalFilename()
-                    : (isImage ? "attachment.jpg" : "document.pdf");
+                    : switch (validated.fileType()) {
+                        case "IMAGE" -> "attachment.jpg";
+                        case "VIDEO" -> "video.mp4";
+                        case "AUDIO" -> "audio.mp3";
+                        default -> "document.pdf";
+                    };
 
             return AttachmentDto.builder()
                     .url(url)
                     .publicId(publicId)
                     .name(originalName)
-                    .fileType(isImage ? "IMAGE" : "DOCUMENT")
+                    .fileType(validated.fileType())
                     .fileSize(file.getSize())
                     .build();
         } catch (IOException e) {
@@ -901,26 +917,45 @@ public class AssignmentService {
         return result;
     }
 
-    private boolean validateUploadedFile(MultipartFile file) {
+    record ValidatedUpload(String fileType, String cloudinaryResourceType) {}
+
+    ValidatedUpload validateUploadedFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Tệp tải lên không được để trống");
         }
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Dung lượng mỗi tệp tối đa là 15MB");
-        }
-        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+        String rawContentType = file.getContentType() != null ? file.getContentType() : "";
+        String contentType = rawContentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
         String ext = extractExtension(file.getOriginalFilename());
+        boolean genericMime = "application/octet-stream".equals(contentType) || contentType.isBlank();
 
-        boolean isImage = ALLOWED_IMAGE_MIME.contains(contentType)
-                || (("application/octet-stream".equals(contentType) || contentType.isBlank()) && ALLOWED_IMAGE_EXT.contains(ext));
-        boolean isDoc = ALLOWED_DOC_MIME.contains(contentType)
-                || (("application/octet-stream".equals(contentType) || contentType.isBlank()) && ALLOWED_DOC_EXT.contains(ext));
+        boolean isImage = ALLOWED_IMAGE_MIME.contains(contentType) || (genericMime && ALLOWED_IMAGE_EXT.contains(ext));
+        boolean isDoc = ALLOWED_DOC_MIME.contains(contentType) || (genericMime && ALLOWED_DOC_EXT.contains(ext));
+        boolean isVideo = ALLOWED_VIDEO_MIME.contains(contentType) || (genericMime && ALLOWED_VIDEO_EXT.contains(ext));
+        boolean isAudio = ALLOWED_AUDIO_MIME.contains(contentType)
+                || (genericMime && ALLOWED_AUDIO_EXT.contains(ext))
+                || ("video/mp4".equals(contentType) && "m4a".equals(ext));
 
-        if (!isImage && !isDoc) {
+        if (!isImage && !isDoc && !isVideo && !isAudio) {
             throw new AppException(ErrorCode.INVALID_REQUEST,
-                    "Định dạng tệp không hỗ trợ. Chỉ chấp nhận ảnh (JPG, PNG, WEBP, GIF) hoặc tài liệu (PDF, DOC, DOCX, PPT, PPTX, ZIP)");
+                    "Định dạng tệp không hỗ trợ. Chấp nhận ảnh (JPG, PNG, WEBP, GIF), tài liệu (PDF, DOC, DOCX, PPT, PPTX, ZIP), video (MP4, MOV, WEBM) và âm thanh (MP3, M4A, WAV, AAC)");
         }
-        return isImage;
+
+        if (isAudio) {
+            if (file.getSize() > MAX_MEDIA_FILE_SIZE) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Dung lượng tệp âm thanh tối đa là 50MB");
+            }
+            return new ValidatedUpload("AUDIO", "video");
+        }
+        if (isVideo) {
+            if (file.getSize() > MAX_MEDIA_FILE_SIZE) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Dung lượng tệp video tối đa là 50MB (video dài hơn vui lòng gửi qua link YouTube/Google Drive)");
+            }
+            return new ValidatedUpload("VIDEO", "video");
+        }
+        if (file.getSize() > MAX_IMAGE_DOC_FILE_SIZE) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Dung lượng ảnh hoặc tài liệu tối đa là 10MB");
+        }
+        return isImage ? new ValidatedUpload("IMAGE", "image") : new ValidatedUpload("DOCUMENT", "raw");
     }
 
     private static String extractExtension(String filename) {

@@ -8,13 +8,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * CloudinaryService — Xử lý upload và xoá file trên Cloudinary.
- * Hỗ trợ ảnh (image/*) và tài liệu (pdf, docx...).
+ * Hỗ trợ ảnh (image), video/âm thanh (video) và tài liệu (raw: pdf, docx, zip...).
  */
 @Slf4j
 @Service
@@ -43,7 +47,42 @@ public class CloudinaryService {
     @SuppressWarnings("unchecked")
     public Map<String, Object> uploadFile(MultipartFile file, String folder,
                                           boolean isImage) throws IOException {
+        return uploadMediaFile(file, folder, isImage ? "image" : "raw");
+    }
 
+    /**
+     * Upload file theo resource_type tường minh ("image", "video", "raw").
+     * Với "video" (gồm cả video & audio trên Cloudinary), ghi sang file tạm để
+     * stream thẳng lên Cloudinary thay vì nạp toàn bộ byte[] vào RAM JVM.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> uploadMediaFile(MultipartFile file, String folder,
+                                               String resourceType) throws IOException {
+        String normalizedType = resourceType != null ? resourceType.toLowerCase(Locale.ROOT) : "raw";
+
+        if ("video".equals(normalizedType)) {
+            Map<String, Object> options = ObjectUtils.asMap(
+                    "folder", folder,
+                    "resource_type", "video",
+                    "use_filename", true,
+                    "unique_filename", true,
+                    "overwrite", false);
+            Path tempFile = Files.createTempFile("hourlink_media_", safeSuffix(file.getOriginalFilename()));
+            try {
+                try (InputStream in = file.getInputStream()) {
+                    Files.copy(in, tempFile, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return (Map<String, Object>) cloudinary.uploader().upload(tempFile.toFile(), options);
+            } finally {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException cleanupEx) {
+                    log.warn("Không thể xóa tệp tạm sau khi upload Cloudinary: {}", cleanupEx.getMessage());
+                }
+            }
+        }
+
+        boolean isImage = "image".equals(normalizedType);
         Map<String, Object> options = isImage
                 ? ObjectUtils.asMap(
                         "folder", folder,
@@ -56,11 +95,22 @@ public class CloudinaryService {
                         "resource_type", "raw",
                         // Cloudinary yêu cầu public_id của raw asset có phần mở
                         // rộng. MultipartFile được chuyển thành byte[] nên phải
-                        // gắn public_id rõ ràng để URL tải xuống vẫn có .pdf/.docx.
+                        // gắn public_id rõ ràng để URL tải xuống vẫn có .pdf/.docx/.zip.
                         "public_id", rawPublicId(file),
                         "overwrite", false);
 
         return (Map<String, Object>) cloudinary.uploader().upload(file.getBytes(), options);
+    }
+
+    private String safeSuffix(String originalFilename) {
+        if (originalFilename == null) return ".tmp";
+        String cleaned = originalFilename.replace('\\', '/');
+        int slash = cleaned.lastIndexOf('/');
+        if (slash >= 0) cleaned = cleaned.substring(slash + 1);
+        int dot = cleaned.lastIndexOf('.');
+        if (dot < 0) return ".tmp";
+        String ext = cleaned.substring(dot).toLowerCase(Locale.ROOT);
+        return ext.matches("\\.[a-z0-9]{1,10}") ? ext : ".tmp";
     }
 
     String rawPublicId(MultipartFile file) {
@@ -89,6 +139,7 @@ public class CloudinaryService {
             case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> ".docx";
             case "application/vnd.ms-powerpoint" -> ".ppt";
             case "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> ".pptx";
+            case "application/zip", "application/x-zip-compressed" -> ".zip";
             default -> ".bin";
         };
     }
@@ -100,9 +151,13 @@ public class CloudinaryService {
      * @param isImage    true nếu là ảnh, false nếu là tài liệu (raw)
      */
     public void deleteFile(String publicId, boolean isImage) {
+        deleteFile(publicId, isImage ? "image" : "raw");
+    }
+
+    public void deleteFile(String publicId, String resourceType) {
         try {
             Map<String, Object> options = ObjectUtils.asMap(
-                    "resource_type", isImage ? "image" : "raw"
+                    "resource_type", resourceType != null ? resourceType : "raw"
             );
             cloudinary.uploader().destroy(publicId, options);
         } catch (IOException e) {

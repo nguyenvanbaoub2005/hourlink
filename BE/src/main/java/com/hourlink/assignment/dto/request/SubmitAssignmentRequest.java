@@ -21,6 +21,6 @@ public class SubmitAssignmentRequest {
     String submissionLink;
 
     @Valid
-    @Size(max = 5, message = "Tối đa 5 tệp đính kèm cho mỗi lần nộp")
+    @Size(max = 10, message = "Tối đa 10 tệp đính kèm cho mỗi lần nộp")
     List<AttachmentDto> attachments;
 }

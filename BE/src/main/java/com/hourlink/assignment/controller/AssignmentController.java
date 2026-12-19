@@ -47,7 +47,7 @@ public class AssignmentController {
         return ApiResponse.success(assignmentService.getByAppointment(appointmentId));
     }
 
-    @Operation(summary = "Upload tệp đính kèm cho đề bài hoặc bài nộp (tối đa 15MB/tệp)")
+    @Operation(summary = "Upload tệp đính kèm cho đề bài hoặc bài nộp (Ảnh/Tài liệu ≤ 10MB; Video/Âm thanh ≤ 50MB)")
     @PostMapping(value = "/appointment/{appointmentId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<AttachmentDto> uploadAttachment(
             @PathVariable UUID appointmentId,

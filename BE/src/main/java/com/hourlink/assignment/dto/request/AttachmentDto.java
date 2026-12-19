@@ -23,7 +23,7 @@ public class AttachmentDto {
     @Size(max = 255)
     String name;
 
-    /** IMAGE hoặc DOCUMENT */
+    /** IMAGE, VIDEO, AUDIO hoặc DOCUMENT */
     @Size(max = 30)
     String fileType;
 
