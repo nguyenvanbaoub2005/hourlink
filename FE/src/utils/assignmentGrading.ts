@@ -1,0 +1,197 @@
+import type { AssignmentStatus, AssignmentType } from '@domain/entities/Assignment';
+
+/**
+ * Chuẩn hóa chuỗi điểm nhập từ bàn phím điện thoại (chấp nhận cả dấu `,` tiếng Việt và `.`).
+ * Trả về `null` nếu rỗng, không phải số hợp lệ, hoặc có nhiều hơn 2 chữ số thập phân.
+ */
+export function parseDecimalInput(raw: string): number | null {
+  if (!raw || !raw.trim()) return null;
+  const normalized = raw.trim().replace(/,/g, '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+    return null;
+  }
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return null;
+  return roundTwo(num);
+}
+
+/**
+ * Làm tròn HALF_UP đến tối đa 2 chữ số thập phân (khớp BigDecimal BE).
+ */
+export function roundTwo(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Hiển thị điểm gọn gàng (VD: 8 -> "8", 8.5 -> "8.5", 7.75 -> "7.75").
+ */
+export function formatScore(value?: number | null): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const rounded = roundTwo(value);
+  return String(rounded);
+}
+
+/**
+ * Quy đổi điểm gốc trên thang `maxScore` bất kỳ về thang 10 chuẩn.
+ */
+export function normalizeToTen(rawScore: number, maxScore: number): number {
+  if (!Number.isFinite(rawScore) || !Number.isFinite(maxScore) || maxScore <= 0) {
+    return 0;
+  }
+  const normalized = roundTwo((rawScore * 10) / maxScore);
+  return Math.max(0, Math.min(10, normalized));
+}
+
+/**
+ * Cộng tổng các mục barem với độ chính xác 2 chữ số thập phân (tránh sai số float).
+ */
+export function sumBaremScores(values: number[]): number {
+  const cents = values.reduce((acc, v) => acc + Math.round((Number.isFinite(v) ? v : 0) * 100), 0);
+  return cents / 100;
+}
+
+/**
+ * Chia đều 10.00 điểm cho `count` mục (2..6), đảm bảo tổng chính xác tuyệt đối = 10.00
+ * và tối đa 2 chữ số thập phân.
+ */
+export function balanceBaremToTen(count: number): number[] {
+  if (count <= 0) return [];
+  if (count === 1) return [10];
+  // Ưu tiên bội 0.5 nếu chia đẹp (VD: 2 -> [5,5], 3 -> [4,3,3], 4 -> [2.5,2.5,2.5,2.5], 5 -> [2,2,2,2,2])
+  const presets: Record<number, number[]> = {
+    2: [5, 5],
+    3: [4, 3, 3],
+    4: [2.5, 2.5, 2.5, 2.5],
+    5: [2, 2, 2, 2, 2],
+    6: [2, 2, 1.5, 1.5, 1.5, 1.5],
+  };
+  if (presets[count]) return [...presets[count]];
+
+  const totalCents = 1000;
+  const base = Math.floor(totalCents / count);
+  let remainder = totalCents - base * count;
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder--;
+    return (base + extra) / 100;
+  });
+}
+
+export interface GradeMeta {
+  label: string;
+  passed: boolean;
+  color: string;
+  bg: string;
+  darkBg: string;
+}
+
+/**
+ * Xếp loại chuẩn thang 10 Việt Nam kết hợp ngưỡng đạt tùy chỉnh của từng bài tập.
+ */
+export function getGradeMeta(
+  normalizedScore: number,
+  passingScore = 5,
+  isFailedNoAttempts = false
+): GradeMeta {
+  if (normalizedScore < passingScore) {
+    return isFailedNoAttempts
+      ? { label: 'Chưa đạt', passed: false, color: '#DC2626', bg: '#FEE2E2', darkBg: 'rgba(220,38,38,0.2)' }
+      : { label: 'Cần làm lại', passed: false, color: '#D97706', bg: '#FEF3C7', darkBg: 'rgba(217,119,6,0.2)' };
+  }
+  if (normalizedScore >= 9) {
+    return { label: 'Xuất sắc', passed: true, color: '#059669', bg: '#D1FAE5', darkBg: 'rgba(5,150,105,0.22)' };
+  }
+  if (normalizedScore >= 8) {
+    return { label: 'Giỏi', passed: true, color: '#16A34A', bg: '#DCFCE7', darkBg: 'rgba(22,163,74,0.22)' };
+  }
+  if (normalizedScore >= 6.5) {
+    return { label: 'Khá', passed: true, color: '#2563EB', bg: '#DBEAFE', darkBg: 'rgba(37,99,235,0.22)' };
+  }
+  return { label: 'Đạt', passed: true, color: '#0284C7', bg: '#E0F2FE', darkBg: 'rgba(2,132,199,0.22)' };
+}
+
+export const ASSIGNMENT_STATUS_META: Record<
+  AssignmentStatus,
+  { label: string; color: string; bg: string; darkBg: string; icon: string }
+> = {
+  ASSIGNED: {
+    label: 'Chưa nộp',
+    color: '#2563EB',
+    bg: '#DBEAFE',
+    darkBg: 'rgba(37,99,235,0.22)',
+    icon: 'document-text-outline',
+  },
+  SUBMITTED: {
+    label: 'Chờ chấm',
+    color: '#7C3AED',
+    bg: '#EDE9FE',
+    darkBg: 'rgba(124,58,237,0.22)',
+    icon: 'hourglass-outline',
+  },
+  NEEDS_REVISION: {
+    label: 'Cần làm lại',
+    color: '#D97706',
+    bg: '#FEF3C7',
+    darkBg: 'rgba(217,119,6,0.22)',
+    icon: 'refresh-circle-outline',
+  },
+  PASSED: {
+    label: 'Đã đạt',
+    color: '#059669',
+    bg: '#D1FAE5',
+    darkBg: 'rgba(5,150,105,0.22)',
+    icon: 'checkmark-circle-outline',
+  },
+  FAILED: {
+    label: 'Chưa đạt',
+    color: '#DC2626',
+    bg: '#FEE2E2',
+    darkBg: 'rgba(220,38,38,0.22)',
+    icon: 'close-circle-outline',
+  },
+};
+
+export const ASSIGNMENT_TYPE_LABEL: Record<AssignmentType, string> = {
+  PREPARATION: 'Chuẩn bị',
+  PRACTICE: 'Thực hành',
+  ASSESSMENT: 'Kiểm tra',
+};
+
+export function formatDeadlineVi(iso?: string | null): { text: string; isOverdue: boolean; isSoon: boolean } {
+  if (!iso) return { text: 'Không giới hạn hạn nộp', isOverdue: false, isSoon: false };
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return { text: iso, isOverdue: false, isSoon: false };
+
+  const diffMs = date.getTime() - Date.now();
+  const formatted = date.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  if (diffMs < 0) {
+    const overdueHours = Math.floor(Math.abs(diffMs) / 3600000);
+    const suffix = overdueHours >= 24
+      ? `Quá hạn ${Math.floor(overdueHours / 24)} ngày`
+      : overdueHours >= 1
+        ? `Quá hạn ${overdueHours} giờ`
+        : 'Vừa quá hạn';
+    return { text: `${formatted} (${suffix})`, isOverdue: true, isSoon: false };
+  }
+
+  const remainHours = Math.floor(diffMs / 3600000);
+  if (remainHours < 24) {
+    const suffix = remainHours >= 1 ? `còn ${remainHours} giờ` : 'sắp hết hạn';
+    return { text: `${formatted} (${suffix})`, isOverdue: false, isSoon: true };
+  }
+  return { text: formatted, isOverdue: false, isSoon: false };
+}
+
+export function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

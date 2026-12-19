@@ -1,0 +1,109 @@
+import api from './axiosInstance';
+import type { ApiResponse } from '@types';
+import type {
+  AppointmentAssignmentsSummaryEntity,
+  AssignmentAttachment,
+  AssignmentDashboardSummaryEntity,
+  AssignmentDetailEntity,
+  AssignmentEntity,
+  AssignmentType,
+  BaremTemplateEntity,
+  GradingMode,
+} from '@domain/entities/Assignment';
+
+export interface CreateAssignmentPayload {
+  title: string;
+  description: string;
+  assignmentType?: AssignmentType;
+  required?: boolean;
+  gradingMode?: GradingMode;
+  maxScore?: number;
+  passingScore?: number;
+  maxAttempts?: number | null;
+  unlimitedAttempts?: boolean;
+  dueAt?: string | null;
+  allowLateSubmission?: boolean;
+  promptAttachments?: AssignmentAttachment[];
+  criteria?: {
+    name: string;
+    description?: string;
+    maxScore: number;
+  }[];
+}
+
+export interface UpdateDeadlinePayload {
+  dueAt?: string | null;
+  allowLateSubmission?: boolean;
+}
+
+export interface SubmitAssignmentPayload {
+  content?: string;
+  submissionLink?: string;
+  attachments?: AssignmentAttachment[];
+}
+
+export interface GradeSubmissionPayload {
+  rawScore?: number;
+  criterionScores?: {
+    criterionId: string;
+    score: number;
+    comment?: string;
+  }[];
+  strengths?: string;
+  improvements?: string;
+  mentorFeedback?: string;
+}
+
+const AssignmentApi = {
+  getTemplates: (categoryName?: string, skillTitle?: string) =>
+    api.get<ApiResponse<BaremTemplateEntity[]>>('/assignments/templates', {
+      params: { categoryName, skillTitle },
+    }),
+
+  createAssignment: (appointmentId: string, data: CreateAssignmentPayload) =>
+    api.post<ApiResponse<AssignmentDetailEntity>>(`/assignments/appointment/${appointmentId}`, data),
+
+  getByAppointment: (appointmentId: string) =>
+    api.get<ApiResponse<AppointmentAssignmentsSummaryEntity>>(`/assignments/appointment/${appointmentId}`),
+
+  uploadAttachment: (appointmentId: string, formData: FormData) =>
+    api.post<ApiResponse<AssignmentAttachment>>(
+      `/assignments/appointment/${appointmentId}/attachments`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ),
+
+  getMyAssignments: (role: 'LEARNER' | 'MENTOR' = 'LEARNER', tab: string = 'ALL') =>
+    api.get<ApiResponse<AssignmentEntity[]>>('/assignments/my', {
+      params: { role, tab },
+    }),
+
+  getDashboardSummary: () =>
+    api.get<ApiResponse<AssignmentDashboardSummaryEntity>>('/assignments/my/summary'),
+
+  getDetail: (assignmentId: string) =>
+    api.get<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}`),
+
+  updateAssignment: (assignmentId: string, data: CreateAssignmentPayload) =>
+    api.put<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}`, data),
+
+  updateDeadline: (assignmentId: string, data: UpdateDeadlinePayload) =>
+    api.patch<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}/deadline`, data),
+
+  grantExtraAttempt: (assignmentId: string) =>
+    api.patch<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}/grant-attempt`),
+
+  deleteAssignment: (assignmentId: string) =>
+    api.delete<ApiResponse<void>>(`/assignments/${assignmentId}`),
+
+  submitAssignment: (assignmentId: string, data: SubmitAssignmentPayload) =>
+    api.post<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}/submit`, data),
+
+  gradeSubmission: (assignmentId: string, submissionId: string, data: GradeSubmissionPayload) =>
+    api.post<ApiResponse<AssignmentDetailEntity>>(
+      `/assignments/${assignmentId}/submissions/${submissionId}/grade`,
+      data
+    ),
+};
+
+export default AssignmentApi;
