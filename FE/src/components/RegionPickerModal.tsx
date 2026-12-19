@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@constants/Colors';
+import { useTheme } from '@theme';
 
 const PROVINCES = [
   "An Giang", "Bà Rịa - Vũng Tàu", "Bắc Giang", "Bắc Kạn", "Bạc Liêu", "Bắc Ninh", "Bến Tre", "Bình Định", "Bình Dương", "Bình Phước", "Bình Thuận", "Cà Mau", "Cần Thơ", "Cao Bằng", "Đà Nẵng", "Đắk Lắk", "Đắk Nông", "Điện Biên", "Đồng Nai", "Đồng Tháp", "Gia Lai", "Hà Giang", "Hà Nam", "Hà Nội", "Hà Tĩnh", "Hải Dương", "Hải Phòng", "Hậu Giang", "Hòa Bình", "Hưng Yên", "Khánh Hòa", "Kiên Giang", "Kon Tum", "Lai Châu", "Lâm Đồng", "Lạng Sơn", "Lào Cai", "Long An", "Nam Định", "Nghệ An", "Ninh Bình", "Ninh Thuận", "Phú Thọ", "Phú Yên", "Quảng Bình", "Quảng Nam", "Quảng Ngãi", "Quảng Ninh", "Quảng Trị", "Sóc Trăng", "Sơn La", "Tây Ninh", "Thái Bình", "Thái Nguyên", "Thanh Hóa", "Thừa Thiên Huế", "Tiền Giang", "TP. Hồ Chí Minh", "Trà Vinh", "Tuyên Quang", "Vĩnh Long", "Vĩnh Phúc", "Yên Bái", "Online toàn quốc"
@@ -15,6 +16,7 @@ interface RegionPickerModalProps {
 }
 
 export default function RegionPickerModal({ value, onSelect, placeholder = 'Chọn tỉnh / thành phố...', style }: RegionPickerModalProps) {
+  const { colors, isDark } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -24,11 +26,14 @@ export default function RegionPickerModal({ value, onSelect, placeholder = 'Ch�
 
   return (
     <>
-      <TouchableOpacity style={[styles.selector, style]} onPress={() => setModalVisible(true)}>
-        <Text style={[styles.selectorText, !value && { color: Colors.textMuted }]}>
+      <TouchableOpacity
+        style={[styles.selector, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }, style]}
+        onPress={() => setModalVisible(true)}
+      >
+        <Text style={[styles.selectorText, { color: value ? colors.onSurface : colors.textMuted }]}>
           {value || placeholder}
         </Text>
-        <Ionicons name="chevron-down" size={20} color={Colors.textMuted} />
+        <Ionicons name="chevron-down" size={20} color={colors.onSurfaceVariant} />
       </TouchableOpacity>
 
       <Modal
@@ -38,20 +43,21 @@ export default function RegionPickerModal({ value, onSelect, placeholder = 'Ch�
         onRequestClose={() => setModalVisible(false)}
       >
         <SafeAreaView style={styles.modalContainer}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
-            <View style={styles.header}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={[styles.header, { borderBottomColor: colors.outline }]}>
               <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
-                <Ionicons name="close" size={24} color={Colors.text} />
+                <Ionicons name="close" size={24} color={colors.onSurface} />
               </TouchableOpacity>
-              <Text style={styles.headerTitle}>Chọn khu vực</Text>
+              <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Chọn khu vực</Text>
               <View style={{ width: 24 }} />
             </View>
             
-            <View style={styles.searchContainer}>
-              <Ionicons name="search" size={20} color={Colors.textMuted} style={styles.searchIcon} />
+            <View style={[styles.searchContainer, { backgroundColor: isDark ? colors.surfaceVariant : '#F1F5F9' }]}>
+              <Ionicons name="search" size={20} color={colors.textMuted} style={styles.searchIcon} />
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, { color: colors.onSurface }]}
                 placeholder="Tìm tỉnh / thành..."
+                placeholderTextColor={colors.textMuted}
                 value={search}
                 onChangeText={setSearch}
                 autoCorrect={false}
@@ -64,15 +70,19 @@ export default function RegionPickerModal({ value, onSelect, placeholder = 'Ch�
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
                 <TouchableOpacity
-                  style={[styles.item, value === item && styles.itemSelected]}
+                  style={[
+                    styles.item,
+                    { borderBottomColor: colors.outline },
+                    value === item && { backgroundColor: isDark ? colors.primaryContainer : '#ECFDF5' },
+                  ]}
                   onPress={() => {
                     onSelect(item);
                     setModalVisible(false);
                     setSearch('');
                   }}
                 >
-                  <Text style={[styles.itemText, value === item && styles.itemTextSelected]}>{item}</Text>
-                  {value === item && <Ionicons name="checkmark" size={20} color={Colors.primary} />}
+                  <Text style={[styles.itemText, { color: colors.onSurface }, value === item && { color: isDark ? colors.onPrimaryContainer : colors.primary, fontWeight: '600' }]}>{item}</Text>
+                  {value === item && <Ionicons name="checkmark" size={20} color={colors.primary} />}
                 </TouchableOpacity>
               )}
             />

@@ -13,7 +13,7 @@ import RatingApi from '@api/rating';
 import Avatar from '@components/Avatar';
 import CancelAppointmentModal from '@components/CancelAppointmentModal';
 import DateTimePickerModal from '@components/DateTimePickerModal';
-import SoftSkillPracticeCard from '@components/appointment/SoftSkillPracticeCard';
+import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
 import type { AppointmentItem, RatingResponse } from '@types';
 
@@ -423,14 +423,14 @@ export default function AppointmentDetailScreen() {
           </View>
         </View>
 
-        {/* Bài thực hành Kỹ năng mềm, Chấm điểm 3 tiêu chí & Chứng nhận kỹ năng số */}
+        {/* Bài tập & Chấm điểm của buổi học */}
         {['CONFIRMED', 'UPCOMING', 'IN_PROGRESS', 'COMPLETED'].includes(statusStr) && (
-          <SoftSkillPracticeCard
+          <AppointmentAssignmentsSection
             appointmentId={appointment.id}
-            skillTitle={titleStr}
+            appointmentTitle={titleStr}
+            skillName={appointment.skillName || (appointment as any).skill?.name || titleStr}
+            categoryName={(appointment as any).skill?.category?.name || (appointment as any).categoryName}
             isMentor={currentUser?.id === (appointment.providerId || (appointment as any).provider?.id)}
-            mentorName={appointment.providerName || (appointment as any).provider?.fullName || 'Người hướng dẫn'}
-            learnerName={appointment.receiverName || (appointment as any).receiver?.fullName || 'Người học'}
           />
         )}
 

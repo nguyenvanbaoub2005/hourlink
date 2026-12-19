@@ -7,10 +7,12 @@ import CommunityApi from '@api/community';
 import type { ActivityResponse } from '@types';
 import { useAuthStore } from '@store/authStore';
 import { openCommunityChat } from '@utils/chatNav';
+import { useTheme } from '@theme';
 
 export default function CommunityHomeScreen() {
   const router = useRouter();
   const { role, user } = useAuthStore();
+  const { colors, isDark } = useTheme();
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,13 +67,13 @@ export default function CommunityHomeScreen() {
 
   const renderItem = ({ item }: { item: ActivityResponse }) => (
     <TouchableOpacity 
-      style={styles.card}
+      style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
       onPress={() => router.push(
         item.registered
           ? `/community/evidence/${item.id}` as any
           : `/community/${item.id}` as any
       )}
-      accessibilityRole="button"
+      // Thẻ ngoài chứa nút nhắn tin / theo dõi → không gán role="button" để tránh <button> lồng <button> trên Web
       accessibilityLabel={item.registered
         ? `Mở minh chứng cho hoạt động ${item.title}`
         : `Xem hoạt động ${item.title}`}
@@ -91,18 +93,25 @@ export default function CommunityHomeScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Nhắn tin với ${item.organizerName}`}
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarLetter}>{item.organizerName.charAt(0).toUpperCase()}</Text>
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.avatarLetter, { color: colors.onPrimary }]}>{item.organizerName.charAt(0).toUpperCase()}</Text>
           </View>
-          <Text style={styles.orgName}>{item.organizerName}</Text>
+          <Text style={[styles.orgName, { color: colors.onSurface }]}>{item.organizerName}</Text>
           {!!user?.id && user.id !== item.organizerId && item.registered && (
-            <Ionicons name="chatbubble-ellipses-outline" size={17} color={Colors.primary} style={styles.chatIcon} />
+            <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.primary} style={styles.chatIcon} />
           )}
         </TouchableOpacity>
         <View style={styles.headerActions}>
           {!!user?.id && user.id !== item.organizerId && (
             <TouchableOpacity
-              style={[styles.followIconButton, item.organizerFollowed && styles.followIconButtonActive]}
+              style={[
+                styles.followIconButton,
+                { backgroundColor: colors.surfaceVariant, borderColor: colors.outline },
+                item.organizerFollowed && {
+                  backgroundColor: isDark ? colors.primaryContainer : '#ECFDF5',
+                  borderColor: colors.primary,
+                },
+              ]}
               onPress={(event) => {
                 event.stopPropagation();
                 toggleFollow(item);
@@ -114,39 +123,39 @@ export default function CommunityHomeScreen() {
                 : `Theo dõi ${item.organizerName}`}
             >
               {followLoadingId === item.organizerId
-                ? <ActivityIndicator size="small" color={Colors.primary} />
+                ? <ActivityIndicator size="small" color={colors.primary} />
                 : <Ionicons
                     name={item.organizerFollowed ? 'checkmark-circle' : 'person-add-outline'}
                     size={18}
-                    color={Colors.primary}
+                    color={colors.primary}
                   />}
             </TouchableOpacity>
           )}
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>~{item.creditReward} TC</Text>
+          <View style={[styles.badge, { backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7' }]}>
+            <Text style={[styles.badgeText, { color: isDark ? '#FBBF24' : '#B45309' }]}>~{item.creditReward} TC</Text>
           </View>
         </View>
       </View>
       
-      <Text style={styles.title}>{item.title}</Text>
-      <Text style={styles.desc} numberOfLines={2}>{item.description}</Text>
+      <Text style={[styles.title, { color: colors.onSurface }]}>{item.title}</Text>
+      <Text style={[styles.desc, { color: colors.onSurfaceVariant }]} numberOfLines={2}>{item.description}</Text>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { borderTopColor: colors.outline }]}>
         <View style={styles.footerItem}>
-          <Ionicons name="calendar-outline" size={14} color={Colors.textMuted} />
-          <Text style={styles.footerText}>
+          <Ionicons name="calendar-outline" size={14} color={colors.onSurfaceVariant} />
+          <Text style={[styles.footerText, { color: colors.onSurfaceVariant }]}>
             {new Date(item.startTime).toLocaleDateString('vi-VN')}
           </Text>
         </View>
         <View style={styles.footerItem}>
-          <Ionicons name="people-outline" size={14} color={Colors.textMuted} />
-          <Text style={styles.footerText}>
+          <Ionicons name="people-outline" size={14} color={colors.onSurfaceVariant} />
+          <Text style={[styles.footerText, { color: colors.onSurfaceVariant }]}>
             {item.registeredCount} / {item.maxParticipants || '∞'}
           </Text>
         </View>
         {item.registered && (
-          <View style={styles.registeredBadge}>
-            <Text style={styles.registeredText}>Đã đăng ký</Text>
+          <View style={[styles.registeredBadge, { backgroundColor: isDark ? colors.primaryContainer : '#D1FAE5' }]}>
+            <Text style={[styles.registeredText, { color: isDark ? colors.onPrimaryContainer : '#047857' }]}>Đã đăng ký</Text>
           </View>
         )}
       </View>
@@ -154,41 +163,48 @@ export default function CommunityHomeScreen() {
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.shortcutRow}>
-        <TouchableOpacity style={styles.shortcut} onPress={() => router.push('/community/following' as any)}>
-          <Ionicons name="people-circle-outline" size={18} color={Colors.primary} />
-          <Text style={styles.shortcutText}>Đang theo dõi</Text>
+        <TouchableOpacity
+          style={[styles.shortcut, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+          onPress={() => router.push('/community/following' as any)}
+        >
+          <Ionicons name="people-circle-outline" size={18} color={isDark ? colors.primary : '#047857'} />
+          <Text style={[styles.shortcutText, { color: isDark ? colors.primary : '#047857' }]}>Đang theo dõi</Text>
         </TouchableOpacity>
         {canCreate && (
-          <TouchableOpacity style={styles.shortcut} onPress={() => router.push('/community/mine' as any)}>
-            <Ionicons name="settings-outline" size={18} color={Colors.primary} /><Text style={styles.shortcutText}>Quản lý</Text>
+          <TouchableOpacity
+            style={[styles.shortcut, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+            onPress={() => router.push('/community/mine' as any)}
+          >
+            <Ionicons name="settings-outline" size={18} color={isDark ? colors.primary : '#047857'} />
+            <Text style={[styles.shortcutText, { color: isDark ? colors.primary : '#047857' }]}>Quản lý</Text>
           </TouchableOpacity>
         )}
       </View>
       {canCreate && (
         <TouchableOpacity 
-          style={styles.createBtn}
+          style={[styles.createBtn, { backgroundColor: colors.primary }]}
           onPress={() => router.push('/community/create' as any)}
         >
-          <Ionicons name="add-circle-outline" size={20} color="#fff" style={{ marginRight: 6 }} />
-          <Text style={styles.createBtnText}>Tạo hoạt động mới</Text>
+          <Ionicons name="add-circle-outline" size={20} color={colors.onPrimary} style={{ marginRight: 6 }} />
+          <Text style={[styles.createBtnText, { color: colors.onPrimary }]}>Tạo hoạt động mới</Text>
         </TouchableOpacity>
       )}
 
       {loading ? (
-        <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={activities}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <Ionicons name="leaf-outline" size={40} color={Colors.border} />
-              <Text style={styles.emptyText}>Hiện chưa có hoạt động cộng đồng nào đang mở.</Text>
+              <Ionicons name="leaf-outline" size={44} color={colors.textMuted} />
+              <Text style={[styles.emptyText, { color: colors.onSurfaceVariant }]}>Hiện chưa có hoạt động cộng đồng nào đang mở.</Text>
             </View>
           }
         />

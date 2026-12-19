@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { Buffer } from 'buffer';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import { TOKEN_KEY, REFRESH_KEY } from '@api/axiosInstance';
 import AuthApi from '@api/auth';
 import { signOutFirebase } from '@lib/firebase';
@@ -61,8 +61,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   isLoading: true,
 
   setAuth: async (user, accessToken, refreshToken) => {
-    await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
-    await SecureStore.setItemAsync(REFRESH_KEY, refreshToken);
+    await secureStorage.setItemAsync(TOKEN_KEY, accessToken);
+    await secureStorage.setItemAsync(REFRESH_KEY, refreshToken);
     const role = decodeJwtRole(accessToken);
     set({ user, accessToken, role, isAuthenticated: true });
   },
@@ -70,8 +70,8 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     try {
-      const token = await SecureStore.getItemAsync(TOKEN_KEY);
-      const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+      const token = await secureStorage.getItemAsync(TOKEN_KEY);
+      const refreshToken = await secureStorage.getItemAsync(REFRESH_KEY);
       if (token) {
         await AuthApi.logout({ token, refreshToken });
       }
@@ -81,14 +81,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     // Đăng xuất khỏi Firebase để không còn nghe tin nhắn realtime (9.10)
     await signOutFirebase();
 
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await secureStorage.deleteItemAsync(TOKEN_KEY);
+    await secureStorage.deleteItemAsync(REFRESH_KEY);
     set({ user: null, accessToken: null, role: null, isAuthenticated: false });
   },
 
   loadStoredAuth: async () => {
     try {
-      const token = await SecureStore.getItemAsync(TOKEN_KEY);
+      const token = await secureStorage.getItemAsync(TOKEN_KEY);
       if (token && !isTokenExpired(token)) {
         // Token còn hạn → khôi phục phiên đăng nhập
         const role = decodeJwtRole(token);
@@ -97,8 +97,8 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ accessToken: token, role, user: (profile as any) || null, isAuthenticated: true });
       } else if (token) {
         // Token đã hết hạn → xóa sạch, buộc đăng nhập lại
-        await SecureStore.deleteItemAsync(TOKEN_KEY);
-        await SecureStore.deleteItemAsync(REFRESH_KEY);
+        await secureStorage.deleteItemAsync(TOKEN_KEY);
+        await secureStorage.deleteItemAsync(REFRESH_KEY);
       }
     } catch {
       // Token lỗi

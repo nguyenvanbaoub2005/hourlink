@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { useColorScheme as useDeviceColorScheme } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import { MD3LightTheme, MD3DarkTheme, PaperProvider, type MD3Theme } from 'react-native-paper';
 import { lightColorScheme, darkColorScheme, type ColorScheme } from './colors';
 
@@ -29,9 +29,9 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Load saved theme preference from SecureStore
+  // Load saved theme preference from secureStorage
   useEffect(() => {
-    SecureStore.getItemAsync(THEME_STORAGE_KEY)
+    secureStorage.getItemAsync(THEME_STORAGE_KEY)
       .then((saved) => {
         if (saved === 'light' || saved === 'dark' || saved === 'system') {
           setThemeModeState(saved as ThemeMode);
@@ -44,7 +44,7 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setThemeMode = async (mode: ThemeMode) => {
     setThemeModeState(mode);
     try {
-      await SecureStore.setItemAsync(THEME_STORAGE_KEY, mode);
+      await secureStorage.setItemAsync(THEME_STORAGE_KEY, mode);
     } catch {}
   };
 

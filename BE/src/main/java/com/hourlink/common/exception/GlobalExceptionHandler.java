@@ -83,7 +83,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<?>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.badRequest()
-                .body(ApiResponse.error(400, "Kích thước file quá lớn. Vui lòng chọn file dưới 20MB."));
+                .body(ApiResponse.error(400, "Kích thước tệp vượt quá giới hạn cho phép của hệ thống."));
     }
 
     /** Fallback — bắt tất cả lỗi chưa xử lý */

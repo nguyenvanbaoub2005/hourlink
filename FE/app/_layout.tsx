@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@store/authStore';
@@ -22,6 +22,20 @@ const queryClient = new QueryClient({
 
 function RootNavigationContent() {
   const { colors, isDark } = useTheme();
+  const { isAuthenticated, isLoading } = useAuthStore();
+  const segments = useSegments();
+  const router = useRouter();
+
+  // Bảo vệ toàn cục: chưa đăng nhập (hoặc vừa đăng xuất / token hết hạn) thì chỉ được ở nhóm (auth)
+  // hoặc trang gốc. Chặn các màn như chat/community/appointment tiếp tục gọi API không có token.
+  useEffect(() => {
+    if (isLoading) return;
+    const root = String(segments[0] ?? '');
+    const inPublicArea = root === '' || root === '(auth)' || root === 'legal';
+    if (!isAuthenticated && !inPublicArea) {
+      router.replace('/(auth)/login');
+    }
+  }, [isAuthenticated, isLoading, segments]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>

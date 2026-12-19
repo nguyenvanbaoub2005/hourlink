@@ -69,6 +69,22 @@ public enum ErrorCode {
     VERIFICATION_INVALID(5003,     "Mã xác minh không đúng hoặc đã hết hạn",   HttpStatus.BAD_REQUEST),
     ALREADY_CONFIRMED(5004,        "Bạn đã xác nhận buổi học này rồi",          HttpStatus.BAD_REQUEST),
 
+    // ─── Assignment & Grading (51xx) ──────────────────────────────────
+    ASSIGNMENT_NOT_FOUND(5101, "Không tìm thấy bài tập", HttpStatus.NOT_FOUND),
+    ASSIGNMENT_APPOINTMENT_INVALID_STATUS(5102, "Trạng thái lịch hẹn không cho phép thực hiện thao tác bài tập", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_WINDOW_EXPIRED(5103, "Đã quá thời hạn giao bài tập mới sau khi kết thúc buổi học", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_INVALID_STATE(5104, "Trạng thái bài tập không hợp lệ cho thao tác này", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_ALREADY_HAS_SUBMISSIONS(5105, "Không thể sửa hoặc xóa bài tập đã có bài nộp của học viên", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_CRITERIA_INVALID(5106, "Cấu hình barem tiêu chí chấm điểm không hợp lệ", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_SCORE_INVALID(5107, "Điểm số không hợp lệ (chỉ chấp nhận tối đa 2 chữ số thập phân trong phạm vi thang điểm)", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_OVERDUE(5108, "Bài tập đã quá hạn nộp và không cho phép nộp trễ", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_MAX_ATTEMPTS_REACHED(5109, "Bạn đã sử dụng hết số lượt nộp bài cho phép", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_FEEDBACK_REQUIRED(5110, "Vui lòng nhập nhận xét hoặc điểm cần cải thiện khi chấm chưa đạt", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_LIMIT_EXCEEDED(5111, "Đã đạt giới hạn tối đa 20 bài tập cho buổi học này", HttpStatus.BAD_REQUEST),
+    SUBMISSION_NOT_FOUND(5112, "Không tìm thấy bài nộp", HttpStatus.NOT_FOUND),
+    ASSIGNMENT_REGRADE_EXPIRED(5113, "Chỉ được sửa điểm trong vòng 24 giờ sau khi chấm và khi chưa có lần nộp mới", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_SUBMISSION_EMPTY(5114, "Vui lòng nhập nội dung bài làm, đường link hoặc đính kèm ít nhất 1 tệp", HttpStatus.BAD_REQUEST),
+
     // ─── Wallet (6xxx) ────────────────────────────────────────────────
     WALLET_NOT_FOUND(6001,         "Không tìm thấy ví Time Credit",             HttpStatus.NOT_FOUND),
     INSUFFICIENT_CREDIT(6002,      "Số dư Time Credit không đủ",                HttpStatus.BAD_REQUEST),

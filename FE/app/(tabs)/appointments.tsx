@@ -16,15 +16,15 @@ import { saveAppointmentsToLocal, getLocalAppointments } from '../../src/offline
 import { showAppAlert } from '../../src/components/AppAlertModal';
 import type { AppointmentItem } from '@types';
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: any }> = {
-  PENDING:     { label: 'Chờ xác nhận', color: '#D97706', bg: '#FEF3C7', icon: 'time-outline' },
-  CONFIRMED:   { label: 'Đã xác nhận',  color: '#15803D', bg: '#DCFCE7', icon: 'checkmark-circle-outline' },
-  UPCOMING:    { label: 'Sắp diễn ra',  color: '#0284C7', bg: '#E0F2FE', icon: 'calendar-outline' },
-  IN_PROGRESS: { label: 'Đang diễn ra', color: '#0D9488', bg: '#CCFBF1', icon: 'play-circle-outline' },
-  COMPLETED:   { label: 'Hoàn thành',   color: '#9333EA', bg: '#F3E8FF', icon: 'ribbon-outline' },
-  CANCELLED:   { label: 'Đã hủy',       color: '#64748B', bg: '#F1F5F9', icon: 'close-circle-outline' },
-  DISPUTED:    { label: 'Có tranh chấp',color: '#DC2626', bg: '#FEE2E2', icon: 'alert-circle-outline' },
-  RESCHEDULED: { label: 'Đề xuất đổi lịch', color: '#F97316', bg: '#FFEDD5', icon: 'repeat-outline' },
+const STATUS_CONFIG: Record<string, { label: string; color: string; darkColor: string; bg: string; icon: any }> = {
+  PENDING:     { label: 'Chờ xác nhận',     color: '#B45309', darkColor: '#FBBF24', bg: '#FEF3C7', icon: 'time-outline' },
+  CONFIRMED:   { label: 'Đã xác nhận',      color: '#15803D', darkColor: '#34D399', bg: '#DCFCE7', icon: 'checkmark-circle-outline' },
+  UPCOMING:    { label: 'Sắp diễn ra',      color: '#0284C7', darkColor: '#38BDF8', bg: '#E0F2FE', icon: 'calendar-outline' },
+  IN_PROGRESS: { label: 'Đang diễn ra',     color: '#0D9488', darkColor: '#2DD4BF', bg: '#CCFBF1', icon: 'play-circle-outline' },
+  COMPLETED:   { label: 'Hoàn thành',       color: '#7E22CE', darkColor: '#D8B4FE', bg: '#F3E8FF', icon: 'ribbon-outline' },
+  CANCELLED:   { label: 'Đã hủy',           color: '#475569', darkColor: '#CBD5E1', bg: '#F1F5F9', icon: 'close-circle-outline' },
+  DISPUTED:    { label: 'Có tranh chấp',    color: '#DC2626', darkColor: '#FCA5A5', bg: '#FEE2E2', icon: 'alert-circle-outline' },
+  RESCHEDULED: { label: 'Đề xuất đổi lịch', color: '#C2410C', darkColor: '#FDBA74', bg: '#FFEDD5', icon: 'repeat-outline' },
 };
 
 type AppointmentTab = 'UPCOMING' | 'IN_PROGRESS' | 'HISTORY';
@@ -268,25 +268,25 @@ export default function AppointmentsScreen() {
               {item.appointmentDate} • {item.startTime?.slice(0, 5)} - {item.endTime?.slice(0, 5)}
             </Text>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: statusCfg.bg }]}>
-            <Ionicons name={statusCfg.icon} size={13} color={statusCfg.color} style={{ marginRight: 4 }} />
-            <Text style={[styles.statusText, { color: statusCfg.color }]}>{statusCfg.label}</Text>
+          <View style={[styles.statusBadge, { backgroundColor: isDark ? `${statusCfg.darkColor}24` : statusCfg.bg }]}>
+            <Ionicons name={statusCfg.icon} size={13} color={isDark ? statusCfg.darkColor : statusCfg.color} style={{ marginRight: 4 }} />
+            <Text style={[styles.statusText, { color: isDark ? statusCfg.darkColor : statusCfg.color }]}>{statusCfg.label}</Text>
           </View>
         </View>
 
         {/* Title and Skill */}
         <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={2}>{titleStr}</Text>
         {!!item.skillName && (
-          <View style={styles.skillTag}>
-            <Ionicons name="ribbon-outline" size={13} color="#0284C7" />
-            <Text style={styles.skillText}>{item.skillName}</Text>
+          <View style={[styles.skillTag, { backgroundColor: isDark ? 'rgba(56,189,248,0.16)' : '#E0F2FE' }]}>
+            <Ionicons name="ribbon-outline" size={13} color={isDark ? '#38BDF8' : '#0284C7'} />
+            <Text style={[styles.skillText, { color: isDark ? '#7DD3FC' : '#0284C7' }]}>{item.skillName}</Text>
           </View>
         )}
 
         {/* Users Info */}
-        <View style={styles.usersContainer}>
+        <View style={[styles.usersContainer, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderWidth: 1, borderColor: colors.outline }]}>
           <View style={styles.userCol}>
-            <Text style={styles.userRole}>Người hỗ trợ</Text>
+            <Text style={[styles.userRole, { color: colors.onSurfaceVariant }]}>Người hỗ trợ</Text>
             <View style={styles.userRow}>
               <Avatar uri={item.providerAvatarUrl || (item as any).helper?.avatarUrl} name={item.providerName || (item as any).helper?.fullName} size={28} />
               <Text style={[styles.userName, { color: colors.onSurface }]} numberOfLines={1}>
@@ -295,10 +295,10 @@ export default function AppointmentsScreen() {
             </View>
           </View>
 
-          <Ionicons name="arrow-forward-outline" size={16} color={Colors.textMuted} style={styles.arrowIcon} />
+          <Ionicons name="arrow-forward-outline" size={16} color={colors.onSurfaceVariant} style={styles.arrowIcon} />
 
           <View style={styles.userCol}>
-            <Text style={styles.userRole}>Người nhận</Text>
+            <Text style={[styles.userRole, { color: colors.onSurfaceVariant }]}>Người nhận</Text>
             <View style={styles.userRow}>
               <Avatar uri={item.receiverAvatarUrl || (item as any).receiver?.avatarUrl} name={item.receiverName || (item as any).receiver?.fullName} size={28} />
               <Text style={[styles.userName, { color: colors.onSurface }]} numberOfLines={1}>
@@ -309,19 +309,19 @@ export default function AppointmentsScreen() {
         </View>
 
         {/* Format & Location */}
-        <View style={styles.metaRow}>
+        <View style={[styles.metaRow, { borderTopColor: colors.outline }]}>
           <View style={styles.metaBadge}>
             <Ionicons
               name={isOffline ? 'location-outline' : 'videocam-outline'}
               size={14}
-              color={isOffline ? Colors.accent : '#0284C7'}
+              color={isOffline ? (isDark ? '#FB923C' : Colors.accent) : (isDark ? '#38BDF8' : '#0284C7')}
             />
-            <Text style={styles.metaText}>{isOffline ? 'Trực tiếp' : 'Online (Video Call)'}</Text>
+            <Text style={[styles.metaText, { color: colors.onSurfaceVariant }]}>{isOffline ? 'Trực tiếp' : 'Online (Video Call)'}</Text>
           </View>
 
-          <View style={styles.creditBadge}>
-            <Ionicons name="time" size={14} color={Colors.credit} />
-            <Text style={styles.creditText}>{tcAmount} TC</Text>
+          <View style={[styles.creditBadge, { backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7' }]}>
+            <Ionicons name="time" size={14} color={isDark ? '#FBBF24' : '#B45309'} />
+            <Text style={[styles.creditText, { color: isDark ? '#FBBF24' : '#B45309' }]}>{tcAmount} TC</Text>
           </View>
         </View>
 
@@ -352,19 +352,28 @@ export default function AppointmentsScreen() {
                 {isLoading ? <ActivityIndicator size="small" color="#FFF" /> : <Text style={styles.btnTextWhite}>Chấp nhận</Text>}
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.btn, styles.btnCancel]}
+                style={[
+                  styles.btn,
+                  styles.btnCancel,
+                  isDark && { backgroundColor: 'rgba(239,68,68,0.16)', borderColor: 'rgba(248,113,113,0.4)' },
+                ]}
                 onPress={() => handleRespond(item.id, 'CANCEL', titleStr)}
                 disabled={isLoading}
               >
-                <Text style={styles.btnTextCancel}>Từ chối</Text>
+                <Text style={[styles.btnTextCancel, isDark && { color: '#FCA5A5' }]}>Từ chối</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {(statusStr === 'PENDING' || statusStr === 'RESCHEDULED') && !canAccept && (
-            <View style={styles.waitingBox}>
-              <Ionicons name={isExpired ? 'alert-circle-outline' : 'hourglass-outline'} size={15} color="#B45309" />
-              <Text style={styles.waitingText}>
+            <View
+              style={[
+                styles.waitingBox,
+                isDark && { backgroundColor: 'rgba(245,158,11,0.14)', borderColor: 'rgba(251,191,36,0.35)' },
+              ]}
+            >
+              <Ionicons name={isExpired ? 'alert-circle-outline' : 'hourglass-outline'} size={15} color={isDark ? '#FBBF24' : '#B45309'} />
+              <Text style={[styles.waitingText, isDark && { color: '#FDE68A' }]}>
                 {isExpired ? 'Đã quá giờ · mở chi tiết để đổi lịch' : 'Đang chờ người còn lại phản hồi'}
               </Text>
             </View>
@@ -391,10 +400,10 @@ export default function AppointmentsScreen() {
           )}
 
           <TouchableOpacity
-            style={[styles.btn, styles.btnDetail]}
+            style={[styles.btn, styles.btnDetail, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]}
             onPress={() => router.push(`/appointment/${item.id}` as any)}
           >
-            <Text style={styles.btnTextDetail}>Chi tiết</Text>
+            <Text style={[styles.btnTextDetail, { color: colors.onSurface }]}>Chi tiết</Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -404,7 +413,7 @@ export default function AppointmentsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.surface }]}>
         <Text style={[styles.headerTitle, { color: colors.onBackground }]}>Lịch Hẹn</Text>
         <TouchableOpacity style={styles.refreshIcon} onPress={() => fetchAppointments(true)}>
           <Ionicons name="refresh-outline" size={22} color={colors.onSurface} />
@@ -412,7 +421,7 @@ export default function AppointmentsScreen() {
       </View>
 
       {/* Filter Tabs */}
-      <View style={[styles.tabBar, { backgroundColor: isDark ? colors.surfaceVariant : '#EEF2F6' }]}>
+      <View style={[styles.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           const count = tabCounts[tab.id];
@@ -421,7 +430,7 @@ export default function AppointmentsScreen() {
               key={tab.id}
               style={[
                 styles.tabItem,
-                isActive && [styles.tabItemActive, { backgroundColor: colors.surfaceCard }]
+                isActive && { borderBottomColor: colors.primary },
               ]}
               onPress={() => setActiveTab(tab.id)}
             >
@@ -429,13 +438,25 @@ export default function AppointmentsScreen() {
                 <Text style={[
                   styles.tabText,
                   { color: colors.onSurfaceVariant },
-                  isActive && [styles.tabTextActive, { color: colors.primary }]
+                  isActive && { color: colors.primary, fontWeight: '700' },
                 ]}>
                   {tab.label}
                 </Text>
                 {count > 0 && (
-                  <View style={[styles.tabCountBadge, isActive && styles.tabCountBadgeActive]}>
-                    <Text style={[styles.tabCountText, isActive && styles.tabCountTextActive]}>
+                  <View
+                    style={[
+                      styles.tabCountBadge,
+                      { backgroundColor: isDark ? colors.surfaceContainerHigh : '#E2E8F0' },
+                      isActive && { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tabCountText,
+                        { color: colors.onSurfaceVariant },
+                        isActive && { color: colors.onPrimary },
+                      ]}
+                    >
                       {count > 99 ? '99+' : count}
                     </Text>
                   </View>
@@ -449,14 +470,14 @@ export default function AppointmentsScreen() {
       {/* Content */}
       {loading && !refreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.loadingText}>Đang tải lịch hẹn...</Text>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.onSurfaceVariant }]}>Đang tải lịch hẹn...</Text>
         </View>
       ) : appointments.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="calendar-clear-outline" size={64} color={Colors.textMuted} />
-          <Text style={styles.emptyTitle}>Chưa có lịch hẹn nào</Text>
-          <Text style={styles.emptySub}>Các lịch hẹn trong mục này sẽ xuất hiện tại đây sau khi được tạo hoặc xác nhận.</Text>
+          <Ionicons name="calendar-clear-outline" size={64} color={colors.textMuted} />
+          <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>Chưa có lịch hẹn nào</Text>
+          <Text style={[styles.emptySub, { color: colors.onSurfaceVariant }]}>Các lịch hẹn trong mục này sẽ xuất hiện tại đây sau khi được tạo hoặc xác nhận.</Text>
         </View>
       ) : (
         <FlatList

@@ -2,7 +2,7 @@ import type { IAuthRepository } from '../../domain/repositories/IAuthRepository'
 import type { UserEntity } from '../../domain/entities/User';
 import AuthApi from '@api/auth';
 import UserApi from '@api/user';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import { TOKEN_KEY, REFRESH_KEY } from '@api/axiosInstance';
 import { EntityMapper } from '../mappers';
 
@@ -38,8 +38,8 @@ export class AuthRepositoryImpl implements IAuthRepository {
 
   async logout(): Promise<void> {
     try {
-      const token = await SecureStore.getItemAsync(TOKEN_KEY);
-      const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+      const token = await secureStorage.getItemAsync(TOKEN_KEY);
+      const refreshToken = await secureStorage.getItemAsync(REFRESH_KEY);
       if (token) {
         await AuthApi.logout({ token, refreshToken });
       }

@@ -1,5 +1,5 @@
 import { fetch as expoFetch } from 'expo/fetch';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import Config from '@constants/Config';
 import { TOKEN_KEY } from './axiosInstance';
 import { parseSseChunk } from './sse';
@@ -24,7 +24,7 @@ export async function streamAiChat(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
-  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  const token = await secureStorage.getItemAsync(TOKEN_KEY);
   let finished = false;
   const finish = () => {
     if (!finished) {
