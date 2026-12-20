@@ -56,6 +56,12 @@ public class AppointmentController {
         return ApiResponse.success("Phản hồi lịch hẹn thành công", appointmentService.respondAppointment(id, request));
     }
 
+    @Operation(summary = "Tạo phòng học trực tuyến 1-chạm (HourLink Meet / Jitsi)", description = "Tự sinh link phòng học Jitsi Meet duy nhất cho lịch hẹn Online")
+    @PostMapping("/{id}/generate-meeting-room")
+    public ApiResponse<AppointmentResponse> generateMeetingRoom(@PathVariable UUID id) {
+        return ApiResponse.success("Đã tạo phòng học trực tuyến HourLink Meet", appointmentService.generateMeetingRoom(id));
+    }
+
     @Operation(summary = "Tạo mã xác minh (QR/OTP)", description = "Sinh mã QR (OFFLINE) hoặc mã OTP 6 số (ONLINE) khi bắt đầu buổi hỗ trợ")
     @PostMapping({"/{id}/generate-verification", "/{id}/qr", "/{id}/otp"})
     public ApiResponse<AppointmentVerificationResponse> generateVerificationCode(@PathVariable UUID id) {

@@ -42,7 +42,7 @@ public class CreateAppointmentRequest {
     @NotNull(message = "Hình thức họp không được để trống")
     SessionFormat meetingType;
 
-    @NotBlank(message = "Địa điểm hoặc link họp không được để trống")
+    /** Địa điểm (bắt buộc nếu OFFLINE) hoặc link phòng họp Online (để trống sẽ tự sinh phòng HourLink Meet / Jitsi) */
     String locationOrLink;
 
     @DecimalMin(value = "0.5", message = "Time Credit tối thiểu là 0.5 TC")

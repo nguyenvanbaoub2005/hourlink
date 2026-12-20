@@ -34,6 +34,7 @@ import DateTimePickerModal from '@components/DateTimePickerModal';
 import MapPickerModal from '@components/MapPickerModal';
 import { safeGoBack } from '@utils/navigation';
 import { openExternalUrlSafe } from '@utils/shareText';
+import { generateHourLinkMeetUrl } from '@utils/meetingRoom';
 import { useChatStore } from '@store/chatStore';
 import { useAuthStore } from '@store/authStore';
 import { initFirebaseAuth, isRealtimeReady, listenToMessages } from '@lib/firebase';
@@ -776,11 +777,8 @@ export default function ChatRoomScreen() {
       Alert.alert('Lỗi định dạng', 'Vui lòng nhập giờ theo định dạng HH:MM (ví dụ: 09:00, 14:30)');
       return;
     }
-    if (aptFormat === 'ONLINE' && !aptLocation.trim()) {
-      Alert.alert('Thiếu thông tin', 'Hình thức Online yêu cầu cung cấp link họp (Google Meet, Zoom...).');
-      return;
-    }
-    if (aptFormat === 'ONLINE' && !/^https?:\/\//i.test(aptLocation.trim())) {
+    const trimmedLocation = aptLocation.trim();
+    if (aptFormat === 'ONLINE' && trimmedLocation && !/^https?:\/\//i.test(trimmedLocation)) {
       Alert.alert('Link chưa hợp lệ', 'Link họp phải bắt đầu bằng http:// hoặc https://');
       return;
     }
@@ -808,8 +806,8 @@ export default function ChatRoomScreen() {
         endTime: `${aptEnd.trim()}:00`,
         meetingType: aptFormat,
         locationOrLink: aptFormat === 'OFFLINE'
-          ? (aptLocation.trim() || 'Gặp mặt trực tiếp')
-          : aptLocation.trim(),
+          ? (trimmedLocation || 'Gặp mặt trực tiếp')
+          : (trimmedLocation || generateHourLinkMeetUrl()),
         timeCreditAmount: parseFloat(aptCredit) || 1,
       };
       const response = await AppointmentApi.create(payload);
@@ -1869,6 +1867,20 @@ export default function ChatRoomScreen() {
               autoCapitalize="none"
               keyboardType="url"
             />
+            <TouchableOpacity
+              style={{
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                backgroundColor: isDark ? 'rgba(37,99,235,0.16)' : '#EFF6FF',
+                padding: 10, borderRadius: 10, borderWidth: 1,
+                borderColor: isDark ? 'rgba(96,165,250,0.4)' : '#93C5FD', marginBottom: 14,
+              }}
+              onPress={() => setMeetingLink(generateHourLinkMeetUrl())}
+            >
+              <Ionicons name="sparkles-outline" size={16} color={isDark ? '#93C5FD' : '#2563EB'} />
+              <Text style={{ fontSize: 13.5, fontWeight: '600', color: isDark ? '#93C5FD' : '#2563EB' }}>
+                Tạo phòng HourLink Meet nhanh
+              </Text>
+            </TouchableOpacity>
             <View style={styles.sheetActions}>
               <TouchableOpacity
                 style={[styles.sheetBtn, styles.sheetBtnGhost]}
@@ -2070,10 +2082,10 @@ export default function ChatRoomScreen() {
 
             {/* Link họp / Địa điểm */}
             <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>
-              {aptFormat === 'ONLINE' ? 'Link họp *' : 'Địa điểm gặp mặt'}
+              {aptFormat === 'ONLINE' ? 'Link họp (để trống để tự tạo HourLink Meet)' : 'Địa điểm gặp mặt'}
             </Text>
             <TextInput
-              style={[styles.sheetInput, { marginBottom: aptFormat === 'OFFLINE' ? 8 : 16 }]}
+              style={[styles.sheetInput, { marginBottom: 8 }]}
               placeholder={aptFormat === 'ONLINE' ? 'https://meet.google.com/...' : 'Nhà sách, quán café, trường... (không bắt buộc)'}
               placeholderTextColor={colors.textMuted}
               value={aptLocation}
@@ -2090,6 +2102,22 @@ export default function ChatRoomScreen() {
               }}
               onSubmitEditing={Keyboard.dismiss}
             />
+            {aptFormat === 'ONLINE' && (
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  backgroundColor: isDark ? 'rgba(37,99,235,0.16)' : '#EFF6FF',
+                  padding: 10, borderRadius: 8, borderWidth: 1,
+                  borderColor: isDark ? 'rgba(96,165,250,0.4)' : '#93C5FD', marginBottom: 16,
+                }}
+                onPress={() => setAptLocation(generateHourLinkMeetUrl())}
+              >
+                <Ionicons name="sparkles-outline" size={17} color={isDark ? '#93C5FD' : '#2563EB'} />
+                <Text style={{ fontSize: 13.5, fontWeight: '600', color: isDark ? '#93C5FD' : '#2563EB' }}>
+                  Tạo phòng HourLink Meet
+                </Text>
+              </TouchableOpacity>
+            )}
             {aptFormat === 'OFFLINE' && (
               <TouchableOpacity 
                 style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(45,212,191,0.12)' : '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.secondary, marginBottom: 16 }}

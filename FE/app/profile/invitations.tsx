@@ -13,6 +13,7 @@ import AppointmentApi from '@api/appointment';
 import { openChatFromInvitation } from '@utils/chatNav';
 import { safeGoBack } from '@utils/navigation';
 import { formatDateTimeVi, formatLocalDateInput, getNextAppointmentSlot } from '@utils/dateTime';
+import { generateHourLinkMeetUrl } from '@utils/meetingRoom';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import UserProfileSheet from '@components/UserProfileSheet';
 
@@ -332,16 +333,17 @@ export default function InvitationsScreen() {
       return;
     }
     const location = aptLocation.trim();
-    if (!location) {
-      Alert.alert('Thiếu thông tin', aptFormat === 'ONLINE'
-        ? 'Vui lòng nhập link Google Meet, Zoom hoặc phòng họp trực tuyến.'
-        : 'Vui lòng nhập địa điểm gặp mặt.');
+    if (aptFormat === 'OFFLINE' && !location) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập địa điểm gặp mặt.');
       return;
     }
-    if (aptFormat === 'ONLINE' && !/^https?:\/\//i.test(location)) {
+    if (aptFormat === 'ONLINE' && location && !/^https?:\/\//i.test(location)) {
       Alert.alert('Link chưa hợp lệ', 'Link họp phải bắt đầu bằng http:// hoặc https://');
       return;
     }
+    const resolvedLocation = aptFormat === 'ONLINE' && !location
+      ? generateHourLinkMeetUrl()
+      : location;
 
     setCreatingApt(true);
     try {
@@ -356,7 +358,7 @@ export default function InvitationsScreen() {
         startTime: `${aptStart.trim()}:00`,
         endTime: `${aptEnd.trim()}:00`,
         meetingType: aptFormat,
-        locationOrLink: location,
+        locationOrLink: resolvedLocation,
         timeCreditAmount: parseFloat(aptCredit) || 1,
       };
       const response = await AppointmentApi.create(payload);
@@ -959,10 +961,10 @@ export default function InvitationsScreen() {
             </View>
 
             <Text style={styles.inputLabel}>
-              {aptFormat === 'ONLINE' ? 'Link họp trực tuyến *' : 'Địa điểm gặp mặt *'}
+              {aptFormat === 'ONLINE' ? 'Link họp trực tuyến (để trống để tự tạo HourLink Meet)' : 'Địa điểm gặp mặt *'}
             </Text>
             <TextInput
-              style={[styles.rescheduleInput, { height: 46, minHeight: 46, marginBottom: 12 }]}
+              style={[styles.rescheduleInput, { height: 46, minHeight: 46, marginBottom: aptFormat === 'ONLINE' ? 8 : 12 }]}
               placeholder={aptFormat === 'ONLINE' ? 'https://meet.google.com/...' : 'Nhập địa chỉ gặp mặt'}
               placeholderTextColor="#94A3B8"
               value={aptLocation}
@@ -970,6 +972,22 @@ export default function InvitationsScreen() {
               autoCapitalize="none"
               autoCorrect={false}
             />
+            {aptFormat === 'ONLINE' && (
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  backgroundColor: isDark ? 'rgba(37,99,235,0.16)' : '#EFF6FF',
+                  paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1,
+                  borderColor: isDark ? 'rgba(96,165,250,0.4)' : '#93C5FD', marginBottom: 12,
+                }}
+                onPress={() => setAptLocation(generateHourLinkMeetUrl())}
+              >
+                <Ionicons name="sparkles-outline" size={16} color={isDark ? '#93C5FD' : '#2563EB'} />
+                <Text style={{ fontSize: 13.5, fontWeight: '600', color: isDark ? '#93C5FD' : '#2563EB' }}>
+                  Tạo phòng HourLink Meet
+                </Text>
+              </TouchableOpacity>
+            )}
             </ScrollView>
 
             <View style={styles.modalBtnRow}>
