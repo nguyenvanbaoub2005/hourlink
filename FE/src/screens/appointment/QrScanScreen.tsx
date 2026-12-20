@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Image,
-  ActivityIndicator, Alert, TextInput, ScrollView, Linking
+  ActivityIndicator, Alert, TextInput, ScrollView, Linking, Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -143,6 +143,12 @@ export default function QrScanScreen() {
             ) : qrImageUrl ? (
               <View style={styles.qrContainer}>
                 <Image source={{ uri: qrImageUrl }} style={styles.qrImage} />
+                {!!verification?.code && (
+                  <View style={styles.codeBox}>
+                    <Text style={styles.codeLabel}>Mã xác nhận:</Text>
+                    <Text selectable style={styles.codeText}>{verification.code}</Text>
+                  </View>
+                )}
                 <Text style={styles.expiresText}>
                   <Ionicons name="time-outline" size={12} /> Có hiệu lực trong suốt thời gian diễn ra lịch hẹn.
                 </Text>
@@ -178,6 +184,16 @@ export default function QrScanScreen() {
                   <TouchableOpacity 
                     style={styles.permBtn} 
                     onPress={async () => {
+                      if (Platform.OS === 'web') {
+                        const res = await requestPermission();
+                        if (!res?.granted) {
+                          Alert.alert(
+                            'Chưa có quyền Camera trên trình duyệt',
+                            'Bạn hãy bật quyền Camera trên thanh địa chỉ trình duyệt, hoặc nhập mã xác thực thủ công ở ô bên dưới.'
+                          );
+                        }
+                        return;
+                      }
                       if (!permission.canAskAgain) {
                         Alert.alert(
                           'Quyền bị từ chối', 
@@ -212,6 +228,33 @@ export default function QrScanScreen() {
                   )}
                 </View>
               )}
+            </View>
+
+            {/* Nhập mã thủ công dự phòng cho Web / thiết bị không có camera */}
+            <View style={styles.manualSection}>
+              <Text style={styles.manualTitle}>Hoặc nhập mã xác thực thủ công</Text>
+              <View style={styles.inputRow}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Nhập mã trên màn hình đối tác..."
+                  placeholderTextColor={colors.textMuted}
+                  value={manualCode}
+                  onChangeText={setManualCode}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  style={[styles.verifyBtn, (!manualCode.trim() || verifying) && { opacity: 0.6 }]}
+                  disabled={!manualCode.trim() || verifying}
+                  onPress={() => handleVerifyCode(manualCode)}
+                >
+                  {verifying ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <Text style={styles.verifyBtnText}>Xác nhận</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}

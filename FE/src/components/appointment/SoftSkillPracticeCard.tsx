@@ -4,7 +4,6 @@ import {
   Alert,
   Linking,
   Modal,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import PracticeApi, { type PracticeAssessmentResponse } from '@api/practice';
 import { Colors, Radius, Spacing } from '@constants/Colors';
+import { shareTextSafe } from '@utils/shareText';
 
 interface Props {
   appointmentId: string;
@@ -168,7 +168,8 @@ export default function SoftSkillPracticeCard({
 
   const shareCertificate = async () => {
     if (!practice?.certificateCode) return;
-    await Share.share({
+    await shareTextSafe({
+      title: 'Chứng nhận kỹ năng HourLink',
       message:
         `🎓 CHỨNG NHẬN HOÀN THÀNH KỸ NĂNG HOURLINK\n` +
         `• Học viên: ${practice.learnerName}\n` +

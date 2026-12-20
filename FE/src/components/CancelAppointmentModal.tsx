@@ -60,60 +60,68 @@ export default function CancelAppointmentModal({
     if (!loading) onClose();
   };
 
+  const modalContent = (
+    <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.keyboardArea}
+      >
+        <View style={styles.card}>
+          <Text style={styles.title}>Lý do hủy lịch hẹn</Text>
+          <Text style={styles.description}>
+            {appointmentTitle
+              ? `Hãy cho người còn lại biết vì sao bạn hủy “${appointmentTitle}”.`
+              : 'Hãy cho người còn lại biết vì sao bạn cần hủy lịch hẹn này.'}
+          </Text>
+
+          <Text style={styles.label}>Lý do hủy *</Text>
+          <TextInput
+            value={reason}
+            onChangeText={(value) => {
+              setReason(value);
+              if (error && value.trim()) setError('');
+            }}
+            style={[styles.input, !!error && styles.inputError]}
+            placeholder="Ví dụ: Tôi có việc đột xuất và không thể tham gia..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            maxLength={MAX_REASON_LENGTH}
+            textAlignVertical="top"
+            autoFocus
+          />
+          <View style={styles.helperRow}>
+            <Text style={styles.error}>{error}</Text>
+            <Text style={styles.counter}>{reason.length}/{MAX_REASON_LENGTH}</Text>
+          </View>
+
+          <View style={styles.actions}>
+            <TouchableOpacity style={styles.closeButton} onPress={close} disabled={loading}>
+              <Text style={styles.closeButtonText}>Quay lại</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.submitButton, loading && styles.disabledButton]}
+              onPress={submit}
+              disabled={loading}
+            >
+              {loading
+                ? <ActivityIndicator color="#FFF" />
+                : <Text style={styles.submitButtonText}>{submitLabel}</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View style={styles.overlay}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={styles.keyboardArea}
-          >
-            <View style={styles.card}>
-              <Text style={styles.title}>Lý do hủy lịch hẹn</Text>
-              <Text style={styles.description}>
-                {appointmentTitle
-                  ? `Hãy cho người còn lại biết vì sao bạn hủy “${appointmentTitle}”.`
-                  : 'Hãy cho người còn lại biết vì sao bạn cần hủy lịch hẹn này.'}
-              </Text>
-
-              <Text style={styles.label}>Lý do hủy *</Text>
-              <TextInput
-                value={reason}
-                onChangeText={(value) => {
-                  setReason(value);
-                  if (error && value.trim()) setError('');
-                }}
-                style={[styles.input, !!error && styles.inputError]}
-                placeholder="Ví dụ: Tôi có việc đột xuất và không thể tham gia..."
-                placeholderTextColor={colors.textMuted}
-                multiline
-                maxLength={MAX_REASON_LENGTH}
-                textAlignVertical="top"
-                autoFocus
-              />
-              <View style={styles.helperRow}>
-                <Text style={styles.error}>{error}</Text>
-                <Text style={styles.counter}>{reason.length}/{MAX_REASON_LENGTH}</Text>
-              </View>
-
-              <View style={styles.actions}>
-                <TouchableOpacity style={styles.closeButton} onPress={close} disabled={loading}>
-                  <Text style={styles.closeButtonText}>Quay lại</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.submitButton, loading && styles.disabledButton]}
-                  onPress={submit}
-                  disabled={loading}
-                >
-                  {loading
-                    ? <ActivityIndicator color="#FFF" />
-                    : <Text style={styles.submitButtonText}>{submitLabel}</Text>}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </TouchableWithoutFeedback>
+      {Platform.OS === 'web' ? (
+        modalContent
+      ) : (
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          {modalContent}
+        </TouchableWithoutFeedback>
+      )}
     </Modal>
   );
 }

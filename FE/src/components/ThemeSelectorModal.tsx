@@ -35,13 +35,17 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorModalProps> = ({ visible,
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <View style={styles.backdrop}>
         <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Đóng hộp thoại giao diện"
+        />
+        <View
           style={[
             styles.modalContainer,
             { backgroundColor: colors.surface, borderColor: colors.outlineVariant },
           ]}
-          onPress={(e) => e.stopPropagation()}
         >
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -121,8 +125,8 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorModalProps> = ({ visible,
               );
             })}
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 };
