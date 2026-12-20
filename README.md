@@ -352,13 +352,32 @@ Kèm theo **Explainable AI (XAI)** — tự động sinh câu giải thích lý 
 
 ---
 
+## 🗄️ Database Migration (Flyway)
+
+Cấu trúc cơ sở dữ liệu MySQL 8.0 được quản lý theo phiên bản bằng **Flyway** tại `BE/src/main/resources/db/migration/` thay vì chỉ dựa vào `ddl-auto: update`:
+
+- `V1__baseline_schema.sql`: Schema gốc 40 bảng (hỗ trợ cả database tạo mới và database đang có dữ liệu thông qua `baseline-on-migrate: true`, `baseline-version: "1"`).
+- `V2__add_scheduler_and_query_indexes.sql`: Các composite index tối ưu cho job nhắc hạn bài tập, vòng đời lịch hẹn, danh sách chờ chấm bên Admin và bảng tin thông báo.
+- Hibernate mặc định chạy `ddl-auto: ${JPA_DDL_AUTO:validate}` để đối chiếu entity với schema đã migrate mà không tự sửa DB ngoài kiểm soát.
+
+```bash
+# Kiểm tra trạng thái migration hoặc xác thực checksum (trong thư mục BE)
+cd BE && ./mvnw flyway:info -Dflyway.url="jdbc:mysql://localhost:${DB_PORT:-3308}/hourlink_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8" -Dflyway.user=root -Dflyway.password=root
+cd BE && ./mvnw flyway:validate -Dflyway.url="jdbc:mysql://localhost:${DB_PORT:-3308}/hourlink_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8" -Dflyway.user=root -Dflyway.password=root
+```
+
+---
+
 ## 🧪 Kiểm thử Tự động (Unit & Integration Tests)
 
 ```bash
-# Chạy 33 Jest Unit Tests cho Frontend (SSE parser, Offline Queue Policy, On-Device AI, Validation, Formatters)
-cd FE && npm test
+# Frontend (Expo): TypeScript + Jest Unit Tests
+cd FE && npm run typecheck && npm test
 
-# Chạy JUnit 5 Tests cho Backend (Auth, AI Chat SSE, FAQ Fallback, Rating, Skill, Appointment...)
+# Admin Web (Vite): oxlint + TypeScript + Production Build
+cd ADMIN && npm run lint && npm run build
+
+# Backend (Spring Boot): JUnit 5 + Flyway Migration Validation Tests
 cd BE && ./mvnw test
 ```
 
@@ -369,8 +388,8 @@ cd BE && ./mvnw test
 ### GitHub Actions (`/.github/workflows/`)
 
 | Workflow | Trigger | Mô tả |
-|----------|---------|--------|
-| `ci.yml` | Push / PR vào `develop` | Lint, type-check, unit test |
+|----------|---------|-------|
+| `ci.yml` | Push / PR vào `main`, `develop` | Gồm 4 job: `fe-typecheck-and-test`, `admin-lint-and-build`, `be-test`, `be-flyway-verify` (MySQL 8.0.40 fresh + baseline-on-migrate) |
 | `fastlane-android-release.yml` | Push tag `v*` hoặc manual | Build APK/AAB và upload |
 
 ### EAS Build (Expo Application Services)
