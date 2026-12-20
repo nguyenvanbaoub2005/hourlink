@@ -4,6 +4,18 @@
  * Trên iOS/Android, Metro tự dùng `database.ts` (SQLite native).
  */
 
+import type { AssignmentDetailEntity, AssignmentEntity } from '@domain/entities/Assignment';
+import type { Wallet, WalletTransaction } from '@types';
+import {
+  MAX_CACHED_ASSIGNMENTS_PER_ROLE,
+  MAX_CACHED_ASSIGNMENT_DETAILS,
+  MAX_CACHED_WALLET_TRANSACTIONS,
+  mergeWalletTransactionsForCache,
+  type AssignmentCacheRole,
+  type CachedItemResult,
+  type CachedListResult,
+} from '../utils/offlineCache';
+
 export interface OfflineAction {
   id: string;
   actionType: string;
@@ -20,6 +32,11 @@ const KEYS = {
   appointments: 'hourlink_offline_appointments',
   notifications: 'hourlink_offline_notifications',
   syncQueue: 'hourlink_offline_sync_queue',
+  assignmentsLearner: 'hourlink_offline_assignments_learner',
+  assignmentsMentor: 'hourlink_offline_assignments_mentor',
+  assignmentDetails: 'hourlink_offline_assignment_details',
+  walletSummary: 'hourlink_offline_wallet_summary',
+  walletTransactions: 'hourlink_offline_wallet_transactions',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -142,6 +159,175 @@ export async function resetStaleSyncingActions(): Promise<void> {
     a.status === 'SYNCING' ? { ...a, status: 'PENDING' as const } : a
   );
   writeJson(KEYS.syncQueue, queue);
+}
+
+type StoredDetailMap = Record<
+  string,
+  { data: AssignmentDetailEntity; updatedAt: number }
+>;
+
+function getRoleKey(role: AssignmentCacheRole): string {
+  return role === 'MENTOR' ? KEYS.assignmentsMentor : KEYS.assignmentsLearner;
+}
+
+export async function saveAssignmentsToLocal(
+  role: AssignmentCacheRole,
+  items: AssignmentEntity[]
+): Promise<number> {
+  const now = Date.now();
+  const slice = Array.isArray(items) ? items.slice(0, MAX_CACHED_ASSIGNMENTS_PER_ROLE) : [];
+  writeJson(getRoleKey(role), { items: slice, updatedAt: now });
+  return now;
+}
+
+export async function getLocalAssignments(
+  role: AssignmentCacheRole
+): Promise<CachedListResult<AssignmentEntity>> {
+  const stored = readJson<CachedListResult<AssignmentEntity>>(getRoleKey(role), {
+    items: [],
+    updatedAt: null,
+  });
+  return {
+    items: Array.isArray(stored?.items) ? stored.items : [],
+    updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
+  };
+}
+
+export async function getLocalAssignmentsByAppointment(
+  appointmentId: string
+): Promise<CachedListResult<AssignmentEntity>> {
+  if (!appointmentId) return { items: [], updatedAt: null };
+  const [learner, mentor] = await Promise.all([
+    getLocalAssignments('LEARNER'),
+    getLocalAssignments('MENTOR'),
+  ]);
+
+  const candidates = [
+    ...learner.items.map((item) => ({ item, updatedAt: learner.updatedAt ?? 0 })),
+    ...mentor.items.map((item) => ({ item, updatedAt: mentor.updatedAt ?? 0 })),
+  ].sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const map = new Map<string, AssignmentEntity>();
+  let updatedAt: number | null = null;
+  for (const entry of candidates) {
+    if (entry.item?.appointmentId !== appointmentId) continue;
+    if (!map.has(entry.item.id)) {
+      map.set(entry.item.id, entry.item);
+      if (updatedAt === null || entry.updatedAt > updatedAt) {
+        updatedAt = entry.updatedAt || null;
+      }
+    }
+  }
+  const items = Array.from(map.values()).sort(
+    (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)
+  );
+  return { items, updatedAt };
+}
+
+export async function saveAssignmentDetailToLocal(
+  detail: AssignmentDetailEntity
+): Promise<number> {
+  const now = Date.now();
+  const id = detail?.assignment?.id;
+  if (!id) return now;
+
+  const map = readJson<StoredDetailMap>(KEYS.assignmentDetails, {});
+  map[String(id)] = { data: detail, updatedAt: now };
+
+  const entries = Object.entries(map)
+    .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+    .slice(0, MAX_CACHED_ASSIGNMENT_DETAILS);
+
+  const pruned: StoredDetailMap = {};
+  for (const [k, v] of entries) {
+    pruned[k] = v;
+  }
+  writeJson(KEYS.assignmentDetails, pruned);
+  return now;
+}
+
+export async function getLocalAssignmentDetail(
+  id: string
+): Promise<CachedItemResult<AssignmentDetailEntity>> {
+  if (!id) return { data: null, updatedAt: null };
+  const map = readJson<StoredDetailMap>(KEYS.assignmentDetails, {});
+  const entry = map[String(id)];
+  if (!entry?.data) return { data: null, updatedAt: null };
+  return {
+    data: entry.data,
+    updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : null,
+  };
+}
+
+export async function removeLocalAssignmentDetail(id: string): Promise<void> {
+  if (!id) return;
+  const map = readJson<StoredDetailMap>(KEYS.assignmentDetails, {});
+  if (map[String(id)]) {
+    delete map[String(id)];
+    writeJson(KEYS.assignmentDetails, map);
+  }
+  for (const role of ['LEARNER', 'MENTOR'] as AssignmentCacheRole[]) {
+    const key = getRoleKey(role);
+    const stored = readJson<CachedListResult<AssignmentEntity>>(key, {
+      items: [],
+      updatedAt: null,
+    });
+    if (Array.isArray(stored?.items) && stored.items.some((item) => item.id === id)) {
+      writeJson(key, {
+        items: stored.items.filter((item) => item.id !== id),
+        updatedAt: stored.updatedAt,
+      });
+    }
+  }
+}
+
+export async function saveWalletSummaryToLocal(wallet: Wallet): Promise<number> {
+  const now = Date.now();
+  writeJson(KEYS.walletSummary, { data: wallet, updatedAt: now });
+  return now;
+}
+
+export async function getLocalWalletSummary(): Promise<CachedItemResult<Wallet>> {
+  const stored = readJson<CachedItemResult<Wallet>>(KEYS.walletSummary, {
+    data: null,
+    updatedAt: null,
+  });
+  return {
+    data: stored?.data ?? null,
+    updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
+  };
+}
+
+export async function saveWalletTransactionsToLocal(
+  items: WalletTransaction[],
+  replace = false
+): Promise<number> {
+  const now = Date.now();
+  const current = replace
+    ? { items: [] as WalletTransaction[], updatedAt: null }
+    : await getLocalWalletTransactions(MAX_CACHED_WALLET_TRANSACTIONS);
+  const merged = mergeWalletTransactionsForCache(
+    current.items,
+    Array.isArray(items) ? items : [],
+    MAX_CACHED_WALLET_TRANSACTIONS
+  );
+  writeJson(KEYS.walletTransactions, { items: merged, updatedAt: now });
+  return now;
+}
+
+export async function getLocalWalletTransactions(
+  limit = MAX_CACHED_WALLET_TRANSACTIONS
+): Promise<CachedListResult<WalletTransaction>> {
+  const safeLimit = Math.max(0, Math.floor(limit));
+  const stored = readJson<CachedListResult<WalletTransaction>>(KEYS.walletTransactions, {
+    items: [],
+    updatedAt: null,
+  });
+  const items = Array.isArray(stored?.items) ? stored.items.slice(0, safeLimit) : [];
+  return {
+    items,
+    updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
+  };
 }
 
 export async function clearAllLocalCache(): Promise<void> {

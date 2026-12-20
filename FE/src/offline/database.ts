@@ -1,12 +1,36 @@
 import * as SQLite from 'expo-sqlite';
+import type { AssignmentDetailEntity, AssignmentEntity } from '@domain/entities/Assignment';
+import type { Wallet, WalletTransaction } from '@types';
+import {
+  MAX_CACHED_ASSIGNMENTS_PER_ROLE,
+  MAX_CACHED_ASSIGNMENT_DETAILS,
+  MAX_CACHED_WALLET_TRANSACTIONS,
+  makeAssignmentCacheKey,
+  mergeWalletTransactionsForCache,
+  parseTimestampMs,
+  type AssignmentCacheRole,
+  type CachedItemResult,
+  type CachedListResult,
+} from '../utils/offlineCache';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
+let schemaInitPromise: Promise<void> | null = null;
 
 export function getDatabase(): SQLite.SQLiteDatabase {
   if (!dbInstance) {
     dbInstance = SQLite.openDatabaseSync('hourlink.db');
   }
   return dbInstance;
+}
+
+async function ensureOfflineSchema(): Promise<void> {
+  if (!schemaInitPromise) {
+    schemaInitPromise = initOfflineDatabase().catch((err) => {
+      schemaInitPromise = null;
+      throw err;
+    });
+  }
+  await schemaInitPromise;
 }
 
 export interface OfflineAction {
@@ -78,6 +102,41 @@ export async function initOfflineDatabase(): Promise<void> {
       created_at INTEGER NOT NULL,
       retry_count INTEGER DEFAULT 0,
       status TEXT DEFAULT 'PENDING'
+    );
+
+    -- Bảng lưu trữ ngoại tuyến danh sách Bài tập (tách theo vai trò LEARNER / MENTOR)
+    CREATE TABLE IF NOT EXISTS cached_assignments (
+      cache_key TEXT PRIMARY KEY,
+      role_scope TEXT NOT NULL,
+      assignment_id TEXT NOT NULL,
+      appointment_id TEXT,
+      status TEXT,
+      title TEXT,
+      due_at TEXT,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến chi tiết Bài tập (đề bài, barem, lần nộp & điểm)
+    CREATE TABLE IF NOT EXISTS cached_assignment_details (
+      id TEXT PRIMARY KEY,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến tổng quan Ví Time Credit
+    CREATE TABLE IF NOT EXISTS cached_wallet_summary (
+      id TEXT PRIMARY KEY,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến tối đa 50 giao dịch Ví gần nhất
+    CREATE TABLE IF NOT EXISTS cached_wallet_transactions (
+      id TEXT PRIMARY KEY,
+      created_at INTEGER NOT NULL,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
     );
   `);
 }
@@ -270,12 +329,283 @@ export async function resetStaleSyncingActions(): Promise<void> {
   await db.runAsync("UPDATE offline_sync_queue SET status = 'PENDING' WHERE status = 'SYNCING'");
 }
 
+// ==========================================
+// 5. ASSIGNMENTS LOCAL STORAGE
+// ==========================================
+
+export async function saveAssignmentsToLocal(
+  role: AssignmentCacheRole,
+  items: AssignmentEntity[]
+): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    await db.runAsync('DELETE FROM cached_assignments WHERE role_scope = ?', [role]);
+
+    const slice = Array.isArray(items) ? items.slice(0, MAX_CACHED_ASSIGNMENTS_PER_ROLE) : [];
+    for (const item of slice) {
+      if (!item?.id) continue;
+      const cacheKey = makeAssignmentCacheKey(role, item.id);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cached_assignments
+         (cache_key, role_scope, assignment_id, appointment_id, status, title, due_at, raw_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          cacheKey,
+          role,
+          String(item.id),
+          String(item.appointmentId ?? ''),
+          String(item.status ?? ''),
+          String(item.title ?? ''),
+          String(item.dueAt ?? ''),
+          JSON.stringify(item),
+          now,
+        ]
+      );
+    }
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached assignments:', error);
+  }
+  return now;
+}
+
+export async function getLocalAssignments(
+  role: AssignmentCacheRole
+): Promise<CachedListResult<AssignmentEntity>> {
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_assignments WHERE role_scope = ? ORDER BY rowid ASC LIMIT ?',
+      [role, MAX_CACHED_ASSIGNMENTS_PER_ROLE]
+    );
+    const items: AssignmentEntity[] = [];
+    let updatedAt: number | null = null;
+    for (const row of rows) {
+      try {
+        items.push(JSON.parse(row.raw_json) as AssignmentEntity);
+        if (updatedAt === null || row.updated_at > updatedAt) {
+          updatedAt = row.updated_at;
+        }
+      } catch {
+        // Bỏ qua bản ghi JSON lỗi
+      }
+    }
+    return { items, updatedAt };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached assignments:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function getLocalAssignmentsByAppointment(
+  appointmentId: string
+): Promise<CachedListResult<AssignmentEntity>> {
+  if (!appointmentId) return { items: [], updatedAt: null };
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{
+      assignment_id: string;
+      raw_json: string;
+      updated_at: number;
+    }>(
+      'SELECT assignment_id, raw_json, updated_at FROM cached_assignments WHERE appointment_id = ? ORDER BY updated_at DESC',
+      [appointmentId]
+    );
+    const map = new Map<string, AssignmentEntity>();
+    let updatedAt: number | null = null;
+    for (const row of rows) {
+      if (map.has(row.assignment_id)) continue;
+      try {
+        map.set(row.assignment_id, JSON.parse(row.raw_json) as AssignmentEntity);
+        if (updatedAt === null || row.updated_at > updatedAt) {
+          updatedAt = row.updated_at;
+        }
+      } catch {
+        // Bỏ qua bản ghi JSON lỗi
+      }
+    }
+    const items = Array.from(map.values()).sort(
+      (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)
+    );
+    return { items, updatedAt };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached assignments theo lịch hẹn:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function saveAssignmentDetailToLocal(
+  detail: AssignmentDetailEntity
+): Promise<number> {
+  const now = Date.now();
+  const id = detail?.assignment?.id;
+  if (!id) return now;
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO cached_assignment_details (id, raw_json, updated_at)
+       VALUES (?, ?, ?)`,
+      [String(id), JSON.stringify(detail), now]
+    );
+    await db.runAsync(
+      `DELETE FROM cached_assignment_details
+       WHERE id NOT IN (
+         SELECT id FROM cached_assignment_details ORDER BY updated_at DESC LIMIT ?
+       )`,
+      [MAX_CACHED_ASSIGNMENT_DETAILS]
+    );
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached assignment detail:', error);
+  }
+  return now;
+}
+
+export async function getLocalAssignmentDetail(
+  id: string
+): Promise<CachedItemResult<AssignmentDetailEntity>> {
+  if (!id) return { data: null, updatedAt: null };
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_assignment_details WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!rows.length) return { data: null, updatedAt: null };
+    return {
+      data: JSON.parse(rows[0].raw_json) as AssignmentDetailEntity,
+      updatedAt: rows[0].updated_at ?? null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached assignment detail:', error);
+    return { data: null, updatedAt: null };
+  }
+}
+
+export async function removeLocalAssignmentDetail(id: string): Promise<void> {
+  if (!id) return;
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    await db.runAsync('DELETE FROM cached_assignment_details WHERE id = ?', [id]);
+    await db.runAsync('DELETE FROM cached_assignments WHERE assignment_id = ?', [id]);
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi xóa cached assignment:', error);
+  }
+}
+
+// ==========================================
+// 6. WALLET & TRANSACTIONS LOCAL STORAGE
+// ==========================================
+
+export async function saveWalletSummaryToLocal(wallet: Wallet): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO cached_wallet_summary (id, raw_json, updated_at)
+       VALUES ('me', ?, ?)`,
+      [JSON.stringify(wallet), now]
+    );
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached wallet summary:', error);
+  }
+  return now;
+}
+
+export async function getLocalWalletSummary(): Promise<CachedItemResult<Wallet>> {
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      "SELECT raw_json, updated_at FROM cached_wallet_summary WHERE id = 'me' LIMIT 1"
+    );
+    if (!rows.length) return { data: null, updatedAt: null };
+    return {
+      data: JSON.parse(rows[0].raw_json) as Wallet,
+      updatedAt: rows[0].updated_at ?? null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached wallet summary:', error);
+    return { data: null, updatedAt: null };
+  }
+}
+
+export async function saveWalletTransactionsToLocal(
+  items: WalletTransaction[],
+  replace = false
+): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const existing = replace ? [] : (await getLocalWalletTransactions(MAX_CACHED_WALLET_TRANSACTIONS)).items;
+    const merged = mergeWalletTransactionsForCache(
+      existing,
+      Array.isArray(items) ? items : [],
+      MAX_CACHED_WALLET_TRANSACTIONS
+    );
+
+    await db.runAsync('DELETE FROM cached_wallet_transactions');
+    for (const tx of merged) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cached_wallet_transactions (id, created_at, raw_json, updated_at)
+         VALUES (?, ?, ?, ?)`,
+        [String(tx.id), parseTimestampMs(tx.createdAt), JSON.stringify(tx), now]
+      );
+    }
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached wallet transactions:', error);
+  }
+  return now;
+}
+
+export async function getLocalWalletTransactions(
+  limit = MAX_CACHED_WALLET_TRANSACTIONS
+): Promise<CachedListResult<WalletTransaction>> {
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const safeLimit = Math.max(0, Math.floor(limit));
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_wallet_transactions ORDER BY created_at DESC LIMIT ?',
+      [safeLimit]
+    );
+    const items: WalletTransaction[] = [];
+    let updatedAt: number | null = null;
+    for (const row of rows) {
+      try {
+        items.push(JSON.parse(row.raw_json) as WalletTransaction);
+        if (updatedAt === null || row.updated_at > updatedAt) {
+          updatedAt = row.updated_at;
+        }
+      } catch {
+        // Bỏ qua bản ghi JSON lỗi
+      }
+    }
+    return { items, updatedAt };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached wallet transactions:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
 export async function clearAllLocalCache(): Promise<void> {
+  await ensureOfflineSchema();
   const db = getDatabase();
   await db.execAsync(`
     DELETE FROM cached_help_requests;
     DELETE FROM cached_appointments;
     DELETE FROM cached_notifications;
+    DELETE FROM cached_assignments;
+    DELETE FROM cached_assignment_details;
+    DELETE FROM cached_wallet_summary;
+    DELETE FROM cached_wallet_transactions;
     DELETE FROM offline_sync_queue;
   `);
 }
