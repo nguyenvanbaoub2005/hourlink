@@ -33,6 +33,14 @@ public class AppointmentController {
         return ApiResponse.created("Tạo lịch hẹn thành công", appointmentService.createAppointment(request));
     }
 
+    @Operation(summary = "Đặt tiếp buổi học 1-chạm (Follow-up Booking)", description = "Tạo lịch hẹn buổi tiếp theo tiếp nối từ một lịch hẹn đã hoàn thành")
+    @PostMapping("/{id}/follow-up")
+    public ApiResponse<AppointmentResponse> createFollowUpAppointment(
+            @PathVariable UUID id,
+            @RequestBody @Valid CreateFollowUpAppointmentRequest request) {
+        return ApiResponse.created("Đã gửi đề xuất buổi học tiếp theo", appointmentService.createFollowUpAppointment(id, request));
+    }
+
     @Operation(summary = "Xem danh sách lịch hẹn cá nhân", description = "Lấy danh sách lịch hẹn của người dùng hiện tại (filter theo tab)")
     @GetMapping({"", "/my", "/my-appointments"})
     public ApiResponse<Page<AppointmentResponse>> getMyAppointments(

@@ -257,7 +257,132 @@ public class AppointmentService {
     public AppointmentResponse getAppointmentDetail(UUID id) {
         Appointment appointment = getAppointmentById(id);
         checkUserAccess(appointment);
-        return AppointmentResponse.fromEntity(appointment);
+        Appointment followUp = appointmentRepository
+                .findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(appointment.getId())
+                .orElse(null);
+        return AppointmentResponse.fromEntity(appointment, followUp);
+    }
+
+    @Transactional
+    public AppointmentResponse createFollowUpAppointment(UUID sourceAppointmentId, CreateFollowUpAppointmentRequest req) {
+        Appointment source = getAppointmentByIdForUpdate(sourceAppointmentId);
+        User currentUser = checkUserAccess(source);
+
+        if (source.getStatus() != AppointmentStatus.COMPLETED) {
+            throw new AppException(ErrorCode.APPOINTMENT_INVALID_STATUS,
+                    "Chỉ có thể đặt buổi học tiếp theo từ lịch hẹn đã hoàn thành.");
+        }
+
+        User provider = source.getProvider();
+        User receiver = source.getReceiver();
+        if (userBlockRepository.existsBlockBetween(provider.getId(), receiver.getId())) {
+            throw new AppException(ErrorCode.USER_BLOCKED,
+                    "Không thể tạo lịch hẹn mới vì một trong hai tài khoản đã chặn người kia.");
+        }
+
+        Invitation invitation = null;
+        if (source.getInvitation() != null) {
+            Invitation found = invitationRepository.findByIdForUpdate(source.getInvitation().getId()).orElse(null);
+            if (found != null && found.getStatus() == InvitationStatus.ACCEPTED) {
+                invitation = found;
+            }
+        }
+
+        boolean sameInvitationIsActive = invitation != null && appointmentRepository
+                .findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                        invitation.getId(), BLOCKING_NEXT_SESSION_STATUSES)
+                .isPresent();
+        boolean pairHasActiveAppointment = !sameInvitationIsActive
+                && !appointmentRepository.findActiveBetweenUsers(
+                        provider.getId(), receiver.getId(), BLOCKING_NEXT_SESSION_STATUSES,
+                        PageRequest.of(0, 1)).isEmpty();
+        if (sameInvitationIsActive || pairHasActiveAppointment) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Hai bạn đang có một lịch hẹn chưa kết thúc. Hãy hoàn thành hoặc hủy lịch đó trước khi đặt buổi tiếp theo.");
+        }
+
+        validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
+
+        SessionFormat resolvedMeetingType = req.getMeetingType() != null ? req.getMeetingType() : source.getMeetingType();
+        String resolvedLocation = resolveAndValidateMeetingDetails(resolvedMeetingType, req.getLocationOrLink());
+
+        double resolvedCredit = req.getTimeCreditAmount() != null
+                ? req.getTimeCreditAmount()
+                : (source.getTimeCreditAmount() != null ? source.getTimeCreditAmount() : 1.0);
+        if (resolvedCredit < 0.5 || resolvedCredit > 24.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Time Credit phải nằm trong khoảng 0.5 đến 24 TC.");
+        }
+
+        int prevSession = (source.getSessionNumber() != null && source.getSessionNumber() >= 1)
+                ? source.getSessionNumber() : 1;
+        int nextSession = prevSession + 1;
+        String resolvedTitle = isBlank(req.getTitle())
+                ? buildNextSessionTitle(source.getTitle(), nextSession)
+                : req.getTitle().trim();
+        String resolvedDesc = req.getDescription() != null ? req.getDescription().trim() : source.getDescription();
+
+        Appointment followUp = Appointment.builder()
+                .provider(provider)
+                .receiver(receiver)
+                .proposedBy(currentUser)
+                .invitation(invitation)
+                .skill(source.getSkill())
+                .previousAppointment(source)
+                .sessionNumber(nextSession)
+                .title(resolvedTitle)
+                .description(resolvedDesc)
+                .appointmentDate(req.getAppointmentDate())
+                .startTime(req.getStartTime())
+                .endTime(req.getEndTime())
+                .meetingType(resolvedMeetingType)
+                .locationOrLink(resolvedLocation)
+                .timeCreditAmount(resolvedCredit)
+                .notes(req.getNotes())
+                .status(AppointmentStatus.PENDING)
+                .build();
+
+        followUp = appointmentRepository.save(followUp);
+
+        User targetUser = currentUser.getId().equals(provider.getId()) ? receiver : provider;
+        notificationService.createNotification(
+                targetUser,
+                currentUser,
+                NotificationType.APPOINTMENT_CREATED,
+                "Buổi học tiếp theo: " + resolvedTitle,
+                currentUser.getFullName() + " đã đề xuất buổi " + nextSession + " tiếp nối từ \"" + source.getTitle() + "\".",
+                followUp.getId());
+
+        try {
+            UUID conversationId = invitation != null
+                    ? chatService.findConversationIdByInvitation(invitation.getId())
+                    : chatService.findConversationIdByUsers(provider.getId(), receiver.getId());
+            if (conversationId != null) {
+                String aptData = buildAppointmentCardData(followUp);
+                chatService.sendAppointmentCardInternal(conversationId, followUp.getId(), aptData, currentUser);
+            }
+        } catch (Exception e) {
+            log.warn("Không gửi được card buổi học tiếp theo vào chat: {}", e.getMessage());
+        }
+
+        log.info("Created follow-up appointment ID [{}] (session {}) from [{}] by [{}]",
+                followUp.getId(), nextSession, sourceAppointmentId, currentUser.getEmail());
+        return AppointmentResponse.fromEntity(followUp);
+    }
+
+    static String buildNextSessionTitle(String sourceTitle, int nextSession) {
+        String base = (sourceTitle == null || sourceTitle.trim().isEmpty())
+                ? "Buổi hỗ trợ kỹ năng"
+                : sourceTitle.trim();
+        base = base.replaceAll("(?i)\\s*(?:\\(Buổi\\s*\\d+\\)|[-–—·]\\s*Buổi\\s*\\d+)\\s*$", "").trim();
+        if (base.isEmpty()) {
+            base = "Buổi hỗ trợ kỹ năng";
+        }
+        String suffix = " (Buổi " + nextSession + ")";
+        int maxBaseLen = 255 - suffix.length();
+        if (base.length() > maxBaseLen) {
+            base = base.substring(0, maxBaseLen).trim();
+        }
+        return base + suffix;
     }
 
     /**

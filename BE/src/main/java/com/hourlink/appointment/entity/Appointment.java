@@ -22,7 +22,8 @@ import java.time.LocalTime;
         @Index(name = "idx_appointment_provider", columnList = "provider_id"),
         @Index(name = "idx_appointment_receiver", columnList = "receiver_id"),
         @Index(name = "idx_appointment_status", columnList = "status"),
-        @Index(name = "idx_appointment_date", columnList = "appointment_date")
+        @Index(name = "idx_appointment_date", columnList = "appointment_date"),
+        @Index(name = "idx_appointment_previous", columnList = "previous_appointment_id")
 })
 @Getter @Setter @Builder @AllArgsConstructor @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -114,4 +115,13 @@ public class Appointment extends BaseEntity {
     @Column(name = "extra_credit_status", length = 50)
     @Builder.Default
     ExtraCreditStatus extraCreditStatus = ExtraCreditStatus.NONE;
+
+    /** Buổi học trước mà lịch hẹn này tiếp nối (nullable nếu là buổi đầu tiên) */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "previous_appointment_id")
+    Appointment previousAppointment;
+
+    /** Thứ tự buổi học trong chuỗi tiếp nối (1, 2, 3...; null với dữ liệu cũ được hiểu là 1) */
+    @Column(name = "session_number")
+    Integer sessionNumber;
 }

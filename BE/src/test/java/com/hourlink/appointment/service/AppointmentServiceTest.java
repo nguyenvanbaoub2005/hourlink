@@ -2,6 +2,7 @@ package com.hourlink.appointment.service;
 
 import com.hourlink.appointment.dto.request.ConfirmCompletionRequest;
 import com.hourlink.appointment.dto.request.CreateAppointmentRequest;
+import com.hourlink.appointment.dto.request.CreateFollowUpAppointmentRequest;
 import com.hourlink.appointment.dto.request.RespondAppointmentRequest;
 import com.hourlink.appointment.dto.request.VerifyCodeRequest;
 import com.hourlink.appointment.entity.Appointment;
@@ -619,6 +620,195 @@ class AppointmentServiceTest {
         Appointment completedApt = appointment(AppointmentStatus.COMPLETED, provider);
         when(appointmentRepository.findByIdForUpdate(completedApt.getId())).thenReturn(Optional.of(completedApt));
         assertThrows(AppException.class, () -> service.generateMeetingRoom(completedApt.getId()));
+    }
+
+    @Test
+    void createFollowUp_fromCompletedAppointment_prefillsPartnerSkillSessionAndSendsCard() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        source.setInvitation(invitation);
+        source.setTitle("Hỗ trợ: Dạy N3");
+        source.setDescription("Ôn ngữ pháp N3");
+        source.setTimeCreditAmount(1.5);
+        com.hourlink.skill.entity.Skill skill = com.hourlink.skill.entity.Skill.builder().name("JLPT N3").build();
+        skill.setId(UUID.randomUUID());
+        source.setSkill(skill);
+
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment saved = inv.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+        UUID conversationId = UUID.randomUUID();
+        when(chatService.findConversationIdByInvitation(invitation.getId())).thenReturn(conversationId);
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 30))
+                .build();
+
+        var response = service.createFollowUpAppointment(source.getId(), req);
+
+        assertEquals(AppointmentStatus.PENDING, response.getStatus());
+        assertEquals(source.getId(), response.getPreviousAppointmentId());
+        assertEquals("Hỗ trợ: Dạy N3", response.getPreviousAppointmentTitle());
+        assertEquals(2, response.getSessionNumber());
+        assertEquals("Hỗ trợ: Dạy N3 (Buổi 2)", response.getTitle());
+        assertEquals("Ôn ngữ pháp N3", response.getDescription());
+        assertEquals(skill.getId(), response.getSkillId());
+        assertEquals("JLPT N3", response.getSkillName());
+        assertEquals(provider.getId(), response.getProviderId());
+        assertEquals(receiver.getId(), response.getReceiverId());
+        assertEquals(receiver.getId(), response.getProposedById());
+        assertEquals(1.5, response.getTimeCreditAmount());
+        assertEquals(SessionFormat.ONLINE, response.getMeetingType());
+        assertTrue(response.getLocationOrLink().matches("^https://meet\\.jit\\.si/HourLink-[a-f0-9]{12}$"));
+        verify(walletService, never()).holdCredit(any(), any(), any());
+        verify(notificationService).createNotification(
+                eq(provider), eq(receiver), eq(NotificationType.APPOINTMENT_CREATED),
+                eq("Buổi học tiếp theo: Hỗ trợ: Dạy N3 (Buổi 2)"),
+                anyString(), eq(response.getId()));
+        verify(chatService).sendAppointmentCardInternal(
+                eq(conversationId), eq(response.getId()), anyString(), eq(receiver));
+    }
+
+    @Test
+    void createFollowUp_incrementsExistingSessionNumberAndReplacesSuffix() {
+        authenticate(provider);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        source.setSessionNumber(2);
+        source.setTitle("Hỗ trợ: Dạy N3 (Buổi 2)");
+
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+        when(appointmentRepository.findActiveBetweenUsers(
+                eq(provider.getId()), eq(receiver.getId()), any(), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment saved = inv.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        var response = service.createFollowUpAppointment(source.getId(), req);
+
+        assertEquals(3, response.getSessionNumber());
+        assertEquals("Hỗ trợ: Dạy N3 (Buổi 3)", response.getTitle());
+        verify(notificationService).createNotification(
+                eq(receiver), eq(provider), eq(NotificationType.APPOINTMENT_CREATED),
+                eq("Buổi học tiếp theo: Hỗ trợ: Dạy N3 (Buổi 3)"),
+                anyString(), eq(response.getId()));
+    }
+
+    @Test
+    void createFollowUp_fromNonCompletedAppointment_isRejected() {
+        authenticate(receiver);
+        Appointment source = appointment(AppointmentStatus.CONFIRMED, provider);
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.createFollowUpAppointment(source.getId(), req));
+
+        assertEquals(ErrorCode.APPOINTMENT_INVALID_STATUS, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createFollowUp_whenPairHasActiveAppointment_isRejected() {
+        authenticate(receiver);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        Appointment active = appointment(AppointmentStatus.PENDING, provider);
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+        when(appointmentRepository.findActiveBetweenUsers(
+                eq(provider.getId()), eq(receiver.getId()), any(), any(Pageable.class)))
+                .thenReturn(List.of(active));
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.createFollowUpAppointment(source.getId(), req));
+
+        assertEquals(ErrorCode.INVALID_REQUEST, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createFollowUp_whenEitherUserBlocked_isRejected() {
+        authenticate(receiver);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+        when(userBlockRepository.existsBlockBetween(provider.getId(), receiver.getId())).thenReturn(true);
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.createFollowUpAppointment(source.getId(), req));
+
+        assertEquals(ErrorCode.USER_BLOCKED, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createFollowUp_byNonParticipant_isRejected() {
+        User stranger = user("stranger@hourlink.vn", "Người lạ");
+        authenticate(stranger);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(LocalDate.now().plusDays(7))
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.createFollowUpAppointment(source.getId(), req));
+
+        assertEquals(ErrorCode.ACCESS_DENIED, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void getAppointmentDetail_returnsLinkedFollowUpInfo() {
+        authenticate(receiver);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        Appointment next = appointment(AppointmentStatus.PENDING, receiver);
+        next.setPreviousAppointment(source);
+        next.setSessionNumber(2);
+
+        when(appointmentRepository.findById(source.getId())).thenReturn(Optional.of(source));
+        when(appointmentRepository.findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(source.getId()))
+                .thenReturn(Optional.of(next));
+
+        var response = service.getAppointmentDetail(source.getId());
+
+        assertEquals(next.getId(), response.getFollowUpAppointmentId());
+        assertEquals(AppointmentStatus.PENDING, response.getFollowUpAppointmentStatus());
     }
 
     private Invitation acceptedInvitation() {

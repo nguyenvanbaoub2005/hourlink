@@ -11,6 +11,7 @@ import { useTheme } from '@theme';
 import AppointmentApi from '@api/appointment';
 import Avatar from '@components/Avatar';
 import CancelAppointmentModal from '@components/CancelAppointmentModal';
+import FollowUpBookingModal from '@components/FollowUpBookingModal';
 import { useAuthStore } from '@store/authStore';
 import { saveAppointmentsToLocal, getLocalAppointments } from '../../src/offline';
 import { showAppAlert } from '../../src/components/AppAlertModal';
@@ -66,6 +67,7 @@ export default function AppointmentsScreen() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{ id: string; title: string } | null>(null);
+  const [followUpTarget, setFollowUpTarget] = useState<AppointmentItem | null>(null);
 
   const fetchTabCounts = useCallback(async () => {
     const countEntries = await Promise.all(TABS.map(async ({ id: tabId }) => {
@@ -276,10 +278,22 @@ export default function AppointmentsScreen() {
 
         {/* Title and Skill */}
         <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={2}>{titleStr}</Text>
-        {!!item.skillName && (
-          <View style={[styles.skillTag, { backgroundColor: isDark ? 'rgba(56,189,248,0.16)' : '#E0F2FE' }]}>
-            <Ionicons name="ribbon-outline" size={13} color={isDark ? '#38BDF8' : '#0284C7'} />
-            <Text style={[styles.skillText, { color: isDark ? '#7DD3FC' : '#0284C7' }]}>{item.skillName}</Text>
+        {(!!item.skillName || Boolean(item.sessionNumber && item.sessionNumber > 1)) && (
+          <View style={styles.tagRow}>
+            {!!item.skillName && (
+              <View style={[styles.skillTag, { backgroundColor: isDark ? 'rgba(56,189,248,0.16)' : '#E0F2FE' }]}>
+                <Ionicons name="ribbon-outline" size={13} color={isDark ? '#38BDF8' : '#0284C7'} />
+                <Text style={[styles.skillText, { color: isDark ? '#7DD3FC' : '#0284C7' }]}>{item.skillName}</Text>
+              </View>
+            )}
+            {Boolean(item.sessionNumber && item.sessionNumber > 1) && (
+              <View style={[styles.sessionTag, { backgroundColor: isDark ? 'rgba(192,132,252,0.18)' : '#F3E8FF' }]}>
+                <Ionicons name="layers-outline" size={12} color={isDark ? '#D8B4FE' : '#7E22CE'} />
+                <Text style={[styles.sessionTagText, { color: isDark ? '#D8B4FE' : '#7E22CE' }]}>
+                  {`Buổi ${item.sessionNumber}`}
+                </Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -399,12 +413,31 @@ export default function AppointmentsScreen() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={[styles.btn, styles.btnDetail, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]}
-            onPress={() => router.push(`/appointment/${item.id}` as any)}
-          >
-            <Text style={[styles.btnTextDetail, { color: colors.onSurface }]}>Chi tiết</Text>
-          </TouchableOpacity>
+          {statusStr === 'COMPLETED' ? (
+            <View style={styles.buttonRow}>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: colors.primary }]}
+                onPress={() => setFollowUpTarget(item)}
+                accessibilityRole="button"
+              >
+                <Ionicons name="calendar-outline" size={15} color={colors.onPrimary} style={{ marginRight: 6 }} />
+                <Text style={[styles.btnTextWhite, { color: colors.onPrimary }]}>Đặt tiếp buổi học</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnDetail, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]}
+                onPress={() => router.push(`/appointment/${item.id}` as any)}
+              >
+                <Text style={[styles.btnTextDetail, { color: colors.onSurface }]}>Chi tiết</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={[styles.btn, styles.btnDetail, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]}
+              onPress={() => router.push(`/appointment/${item.id}` as any)}
+            >
+              <Text style={[styles.btnTextDetail, { color: colors.onSurface }]}>Chi tiết</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -495,6 +528,24 @@ export default function AppointmentsScreen() {
         loading={cancelTarget !== null && actionLoading === cancelTarget.id}
         onClose={() => setCancelTarget(null)}
         onSubmit={submitCancellation}
+      />
+      <FollowUpBookingModal
+        visible={followUpTarget !== null}
+        sourceAppointment={followUpTarget}
+        currentUserId={currentUser?.id}
+        onClose={() => setFollowUpTarget(null)}
+        onSuccess={(created) => {
+          setFollowUpTarget(null);
+          void fetchAppointments();
+          showAppAlert({
+            type: 'success',
+            title: 'Đã gửi đề xuất buổi học tiếp theo',
+            message: `Buổi học "${created.title}" đang chờ đối tác xác nhận.`,
+            confirmText: 'Xem lịch hẹn mới',
+            cancelText: 'Đóng',
+            onConfirm: () => router.push(`/appointment/${created.id}` as any),
+          });
+        }}
       />
     </SafeAreaView>
   );
@@ -587,6 +638,7 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 11, fontWeight: '600' },
 
   title: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary, marginBottom: 6 },
+  tagRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   skillTag: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -595,9 +647,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
-    marginBottom: 12,
   },
   skillText: { fontSize: 12, color: '#0284C7', fontWeight: '600', marginLeft: 4 },
+  sessionTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+  },
+  sessionTagText: { fontSize: 12, color: '#7E22CE', fontWeight: '700', marginLeft: 4 },
 
   usersContainer: {
     flexDirection: 'row',

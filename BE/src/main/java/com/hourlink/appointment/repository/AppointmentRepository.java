@@ -45,6 +45,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     Optional<Appointment> findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
             UUID invitationId, List<AppointmentStatus> statuses);
 
+    Optional<Appointment> findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(UUID previousAppointmentId);
+
     /** Lịch đang hoạt động mới nhất của một cặp người, không phụ thuộc lời mời nào. */
     @Query("""
             SELECT a FROM Appointment a
