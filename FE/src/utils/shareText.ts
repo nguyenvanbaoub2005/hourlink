@@ -1,4 +1,5 @@
 import { Linking, Platform, Share } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { showAppAlert } from '@components/AppAlertModal';
 
 export interface ShareTextPayload {
@@ -34,6 +35,21 @@ async function copyTextOnWeb(text: string): Promise<boolean> {
   }
 
   return false;
+}
+
+/**
+ * Sao chép văn bản an toàn trên iOS, Android và Web (kể cả HTTP LAN qua textarea dự phòng).
+ */
+export async function copyTextSafe(text: string): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    return copyTextOnWeb(text);
+  }
+  try {
+    await Clipboard.setStringAsync(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

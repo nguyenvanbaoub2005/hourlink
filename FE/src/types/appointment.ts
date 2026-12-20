@@ -24,7 +24,7 @@ export interface AppointmentItem {
   startTime: string;
   endTime: string;
   meetingType: string;
-  locationOrLink: string;
+  locationOrLink?: string;
   timeCreditAmount: number;
   notes?: string;
   status: AppointmentStatusType;
@@ -46,7 +46,7 @@ export interface CreateAppointmentPayload {
   startTime: string;
   endTime: string;
   meetingType: string;
-  locationOrLink: string;
+  locationOrLink?: string;
   timeCreditAmount: number;
   notes?: string;
 }

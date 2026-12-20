@@ -50,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -537,6 +538,87 @@ class AppointmentServiceTest {
                 .contentCompleted("Hoàn thành nội dung")
                 .hasIssue(false)
                 .build();
+    }
+
+    @Test
+    void createAppointment_onlineWithBlankLink_autoGeneratesHourLinkJitsiRoom() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        request.setLocationOrLink("   ");
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(invocation -> {
+            Appointment saved = invocation.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+
+        var response = service.createAppointment(request);
+
+        assertNotNull(response.getLocationOrLink());
+        assertTrue(response.getLocationOrLink().matches("^https://meet\\.jit\\.si/HourLink-[a-f0-9]{12}$"),
+                "Link tự sinh phải đúng chuẩn Jitsi HourLink Meet: " + response.getLocationOrLink());
+    }
+
+    @Test
+    void createAppointment_onlineWithInvalidLink_isRejected() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        request.setLocationOrLink("meet.google.com/abc");
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class, () -> service.createAppointment(request));
+        assertEquals(ErrorCode.INVALID_REQUEST, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createAppointment_offlineWithBlankLocation_isRejected() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        request.setMeetingType(SessionFormat.OFFLINE);
+        request.setLocationOrLink(" ");
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class, () -> service.createAppointment(request));
+        assertEquals(ErrorCode.INVALID_REQUEST, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void generateMeetingRoom_forOnlineParticipant_generatesRoomAndRejectsOfflineOrCompleted() {
+        authenticate(receiver);
+        Appointment onlineApt = appointment(AppointmentStatus.CONFIRMED, provider);
+        when(appointmentRepository.findByIdForUpdate(onlineApt.getId())).thenReturn(Optional.of(onlineApt));
+        when(appointmentRepository.save(onlineApt)).thenReturn(onlineApt);
+
+        var response = service.generateMeetingRoom(onlineApt.getId());
+        assertTrue(response.getLocationOrLink().matches("^https://meet\\.jit\\.si/HourLink-[a-f0-9]{12}$"));
+        verify(chatService).updateAppointmentCardData(eq(onlineApt.getId()), any());
+
+        Appointment offlineApt = appointment(AppointmentStatus.CONFIRMED, provider);
+        offlineApt.setMeetingType(SessionFormat.OFFLINE);
+        offlineApt.setLocationOrLink("Quán cà phê ABC");
+        when(appointmentRepository.findByIdForUpdate(offlineApt.getId())).thenReturn(Optional.of(offlineApt));
+        assertThrows(AppException.class, () -> service.generateMeetingRoom(offlineApt.getId()));
+
+        Appointment completedApt = appointment(AppointmentStatus.COMPLETED, provider);
+        when(appointmentRepository.findByIdForUpdate(completedApt.getId())).thenReturn(Optional.of(completedApt));
+        assertThrows(AppException.class, () -> service.generateMeetingRoom(completedApt.getId()));
     }
 
     private Invitation acceptedInvitation() {

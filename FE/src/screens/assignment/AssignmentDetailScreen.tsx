@@ -20,6 +20,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { showAppAlert } from '@components/AppAlertModal';
+import { buildAssignmentCalendarEvent } from '@utils/calendarExport';
+import { promptAddToCalendar } from '@utils/calendarActions';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import AttachmentPickerSection from '@components/assignment/AttachmentPickerSection';
 import AttachmentPreviewModal from '@components/assignment/AttachmentPreviewModal';
@@ -541,6 +543,20 @@ export default function AssignmentDetailScreen() {
               <Ionicons name="calendar-outline" size={15} color={colors.primary} />
               <Text style={[styles.outlineBtnText, { color: colors.onSurface }]}>Xem lịch hẹn</Text>
             </TouchableOpacity>
+
+            {!!a.dueAt && (
+              <TouchableOpacity
+                style={[styles.outlineBtn, { borderColor: isDark ? 'rgba(52, 211, 153, 0.4)' : '#6EE7B7' }]}
+                onPress={() => {
+                  const event = buildAssignmentCalendarEvent(a);
+                  if (!event) return;
+                  promptAddToCalendar(event, 'hourlink-han-nop');
+                }}
+              >
+                <Ionicons name="calendar-number-outline" size={15} color={colors.primary} />
+                <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Thêm vào Lịch</Text>
+              </TouchableOpacity>
+            )}
 
             {detail.canExtendDeadline && (
               <TouchableOpacity

@@ -142,7 +142,7 @@ public class AppointmentService {
         }
 
         validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
-        validateMeetingDetails(req.getMeetingType(), req.getLocationOrLink());
+        String resolvedLocation = resolveAndValidateMeetingDetails(req.getMeetingType(), req.getLocationOrLink());
         if (req.getTimeCreditAmount() != null
                 && (req.getTimeCreditAmount() < 0.5 || req.getTimeCreditAmount() > 24.0)) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Time Credit phải nằm trong khoảng 0.5 đến 24 TC.");
@@ -160,7 +160,7 @@ public class AppointmentService {
                 .startTime(req.getStartTime())
                 .endTime(req.getEndTime())
                 .meetingType(req.getMeetingType())
-                .locationOrLink(req.getLocationOrLink())
+                .locationOrLink(resolvedLocation)
                 .timeCreditAmount(req.getTimeCreditAmount() != null ? req.getTimeCreditAmount() : 1.0)
                 .notes(req.getNotes())
                 .status(AppointmentStatus.PENDING)
@@ -376,8 +376,8 @@ public class AppointmentService {
                     && (isBlank(currentLocation) || !currentLocation.trim().matches("(?i)^https?://.+"));
             String locationOrLink = isBlank(currentLocation) || needsOnlineLink
                     ? req.getLocationOrLink() : currentLocation;
-            validateMeetingDetails(appointment.getMeetingType(), locationOrLink);
-            appointment.setLocationOrLink(locationOrLink.trim());
+            String resolvedLocation = resolveAndValidateMeetingDetails(appointment.getMeetingType(), locationOrLink);
+            appointment.setLocationOrLink(resolvedLocation);
             appointment.setStatus(AppointmentStatus.CONFIRMED);
             appointment.setRescheduleProposedTime(null);
             // Wallet Hook: Tạm giữ Time Credit của receiver khi xác nhận lịch
@@ -646,21 +646,50 @@ public class AppointmentService {
         }
     }
 
-    private void validateMeetingDetails(SessionFormat meetingType, String locationOrLink) {
+    @Transactional
+    public AppointmentResponse generateMeetingRoom(UUID appointmentId) {
+        Appointment appointment = appointmentRepository.findByIdForUpdate(appointmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.APPOINTMENT_NOT_FOUND));
+        checkUserAccess(appointment);
+        if (appointment.getMeetingType() != SessionFormat.ONLINE) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Chỉ buổi hỗ trợ trực tuyến (Online) mới có thể tạo phòng HourLink Meet.");
+        }
+        if (appointment.getStatus() == AppointmentStatus.CANCELLED
+                || appointment.getStatus() == AppointmentStatus.COMPLETED) {
+            throw new AppException(ErrorCode.APPOINTMENT_INVALID_STATUS,
+                    "Không thể tạo phòng họp cho lịch hẹn đã hủy hoặc đã hoàn thành.");
+        }
+        appointment.setLocationOrLink(generateHourLinkMeetUrl());
+        appointment = appointmentRepository.save(appointment);
+        updateAppointmentCardFailSoft(appointment);
+        return AppointmentResponse.fromEntity(appointment);
+    }
+
+    static String generateHourLinkMeetUrl() {
+        String slug = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return "https://meet.jit.si/HourLink-" + slug;
+    }
+
+    private String resolveAndValidateMeetingDetails(SessionFormat meetingType, String locationOrLink) {
         if (meetingType == null || meetingType == SessionFormat.BOTH) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn hình thức ONLINE hoặc OFFLINE.");
         }
+        if (meetingType == SessionFormat.ONLINE) {
+            if (isBlank(locationOrLink)) {
+                return generateHourLinkMeetUrl();
+            }
+            String trimmed = locationOrLink.trim();
+            if (!trimmed.matches("(?i)^https?://.+")) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                        "Link họp Online phải bắt đầu bằng http:// hoặc https://.");
+            }
+            return trimmed;
+        }
         if (isBlank(locationOrLink)) {
-            String message = meetingType == SessionFormat.ONLINE
-                    ? "Hình thức Online yêu cầu cung cấp link họp."
-                    : "Hình thức Offline yêu cầu cung cấp địa điểm.";
-            throw new AppException(ErrorCode.INVALID_REQUEST, message);
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Hình thức Offline yêu cầu cung cấp địa điểm.");
         }
-        if (meetingType == SessionFormat.ONLINE
-                && !locationOrLink.trim().matches("(?i)^https?://.+")) {
-            throw new AppException(ErrorCode.INVALID_REQUEST,
-                    "Link họp Online phải bắt đầu bằng http:// hoặc https://.");
-        }
+        return locationOrLink.trim();
     }
 
     private boolean isBlank(String value) {

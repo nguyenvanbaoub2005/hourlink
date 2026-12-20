@@ -17,7 +17,15 @@ import DateTimePickerModal from '@components/DateTimePickerModal';
 import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
 import { safeGoBack } from '@utils/navigation';
-import { openExternalUrlSafe } from '@utils/shareText';
+import { copyTextSafe, openExternalUrlSafe } from '@utils/shareText';
+import { showAppAlert } from '@components/AppAlertModal';
+import {
+  generateHourLinkMeetUrl,
+  getMeetingPlatformLabel,
+  isValidMeetingUrl,
+} from '@utils/meetingRoom';
+import { buildAppointmentCalendarEvent } from '@utils/calendarExport';
+import { promptAddToCalendar } from '@utils/calendarActions';
 import type { AppointmentItem, RatingResponse } from '@types';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; darkColor: string; bg: string; icon: any }> = {
@@ -165,6 +173,63 @@ export default function AppointmentDetailScreen() {
     setShowRescheduleModal(true);
   };
 
+  const handleGenerateMeetRoom = async () => {
+    if (!appointment) return;
+    try {
+      setActionLoading(true);
+      const res = await AppointmentApi.generateMeetingRoom(appointment.id);
+      if (res.data?.data) {
+        setAppointment(res.data.data);
+      } else {
+        await fetchDetail();
+      }
+      showAppAlert({
+        type: 'success',
+        title: 'Đã tạo phòng HourLink Meet',
+        message: 'Phòng học Jitsi Meet miễn phí đã sẵn sàng. Bạn có thể bấm "Vào phòng học" ngay.',
+      });
+    } catch (err: any) {
+      showAppAlert({
+        type: 'error',
+        title: 'Lỗi tạo phòng học',
+        message: err?.response?.data?.message || 'Không thể tạo phòng HourLink Meet lúc này.',
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCopyMeetingLink = async (link: string) => {
+    const copied = await copyTextSafe(link);
+    if (copied) {
+      showAppAlert({
+        type: 'success',
+        title: 'Đã sao chép link phòng học',
+        message: 'Bạn có thể dán và gửi link này cho đối tác hoặc mở trên trình duyệt.',
+      });
+    } else {
+      showAppAlert({
+        type: 'error',
+        title: 'Không thể sao chép',
+        message: 'Vui lòng nhấn giữ đường dẫn để sao chép thủ công.',
+      });
+    }
+  };
+
+  const handleAddToCalendar = () => {
+    if (!appointment) return;
+    const event = buildAppointmentCalendarEvent(appointment);
+    if (!event) {
+      showAppAlert({
+        type: 'warning',
+        title: 'Chưa đủ thông tin lịch',
+        message: 'Lịch hẹn hiện chưa có ngày hoặc giờ hợp lệ để xuất lịch biểu.',
+      });
+      return;
+    }
+    promptAddToCalendar(event, 'hourlink-lich-hen');
+  };
+
   const submitReschedule = async () => {
     if (!id) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(rescheduleDate)
@@ -284,6 +349,8 @@ export default function AppointmentDetailScreen() {
   const statusStr = (appointment.status || 'PENDING').toUpperCase();
   const statusCfg = STATUS_CONFIG[statusStr] || STATUS_CONFIG.PENDING;
   const isOffline = appointment.meetingType?.toUpperCase() === 'OFFLINE' || (appointment as any).format === 'offline';
+  const activeMeetingLink = (appointment.locationOrLink || (appointment as any).meetingLink || '').trim();
+  const hasValidMeetingLink = !isOffline && isValidMeetingUrl(activeMeetingLink);
   const titleStr = appointment.title || (appointment as any).content || 'Buổi hỗ trợ kỹ năng';
   const tcAmount = appointment.timeCreditAmount || (appointment as any).timeCredit || 1;
   const canRespond = !appointment.proposedById || appointment.proposedById !== currentUser?.id;
@@ -384,22 +451,79 @@ export default function AppointmentDetailScreen() {
                 <Ionicons name="link-outline" size={18} color={colors.primary} />
               </View>
               <View style={styles.infoTextCol}>
-                <Text style={styles.infoLabel}>{isOffline ? 'Địa điểm gặp mặt' : 'Link họp / phòng học'}</Text>
+                <Text style={styles.infoLabel}>
+                  {isOffline
+                    ? 'Địa điểm gặp mặt'
+                    : getMeetingPlatformLabel(activeMeetingLink)}
+                </Text>
                 <TouchableOpacity
-                  disabled={isOffline}
+                  disabled={isOffline || !hasValidMeetingLink}
                   onPress={() => {
-                    const link = appointment.locationOrLink || (appointment as any).meetingLink;
-                    if (link && /^https?:\/\//i.test(link)) {
-                      void openExternalUrlSafe(link, 'Không mở được phòng họp');
+                    if (hasValidMeetingLink) {
+                      void openExternalUrlSafe(activeMeetingLink, 'Không mở được phòng họp');
                     }
                   }}
                 >
-                  <Text style={[styles.infoValue, !isOffline && { color: isDark ? '#38BDF8' : '#0284C7', textDecorationLine: 'underline' }]}>
+                  <Text
+                    style={[
+                      styles.infoValue,
+                      hasValidMeetingLink && {
+                        color: isDark ? '#38BDF8' : '#0284C7',
+                        textDecorationLine: 'underline',
+                      },
+                    ]}
+                  >
                     {appointment.locationOrLink || (appointment as any).meetingLink || (appointment as any).location}
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
+          )}
+
+          {/* Nút tiện ích Phòng học Online 1-chạm */}
+          {!isOffline && statusStr !== 'CANCELLED' && statusStr !== 'COMPLETED' && (
+            hasValidMeetingLink ? (
+              <View style={styles.roomActionRow}>
+                <TouchableOpacity
+                  style={styles.joinRoomBtn}
+                  onPress={() => void openExternalUrlSafe(activeMeetingLink, 'Không mở được phòng họp')}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="videocam" size={17} color="#FFFFFF" />
+                  <Text style={styles.joinRoomBtnText}>Vào phòng học</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.copyLinkBtn}
+                  onPress={() => void handleCopyMeetingLink(activeMeetingLink)}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="copy-outline" size={16} color={colors.primary} />
+                  <Text style={styles.copyLinkBtnText}>Sao chép</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.autoMeetBtn, actionLoading && { opacity: 0.65 }]}
+                onPress={() => void handleGenerateMeetRoom()}
+                disabled={actionLoading}
+                accessibilityRole="button"
+              >
+                <Ionicons name="sparkles-outline" size={17} color={isDark ? '#60A5FA' : '#2563EB'} />
+                <Text style={styles.autoMeetBtnText}>Tạo phòng HourLink Meet</Text>
+              </TouchableOpacity>
+            )
+          )}
+
+          {/* Nút xuất Lịch biểu (Google Calendar / .ics / Apple Calendar) */}
+          {statusStr !== 'CANCELLED' && (
+            <TouchableOpacity
+              style={styles.calendarBtn}
+              onPress={handleAddToCalendar}
+              accessibilityRole="button"
+            >
+              <Ionicons name="calendar-outline" size={17} color={colors.primary} />
+              <Text style={styles.calendarBtnText}>Thêm vào Lịch (Google / .ics)</Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -615,12 +739,25 @@ export default function AppointmentDetailScreen() {
           {canManageConfirmed && (
             <>
               <View style={styles.footerRow}>
+                {hasValidMeetingLink && (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: '#2563EB' }]}
+                    onPress={() => void openExternalUrlSafe(activeMeetingLink, 'Không mở được phòng họp')}
+                  >
+                    <Ionicons name="videocam" size={18} color="#FFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnTextWhite}>Vào phòng học</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[styles.actionBtn, { backgroundColor: '#0D9488' }]}
                   onPress={handleVerify}
                 >
-                <Ionicons name={isOffline ? 'qr-code' : 'keypad'} size={18} color="#FFF" style={{ marginRight: 8 }} />
-                <Text style={styles.btnTextWhite}>Bắt Đầu / Xác Thực {isOffline ? 'QR Code' : 'OTP'}</Text>
+                  <Ionicons name={isOffline ? 'qr-code' : 'keypad'} size={18} color="#FFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.btnTextWhite}>
+                    {hasValidMeetingLink
+                      ? `Bắt đầu (${isOffline ? 'QR' : 'OTP'})`
+                      : `Bắt Đầu / Xác Thực ${isOffline ? 'QR Code' : 'OTP'}`}
+                  </Text>
                 </TouchableOpacity>
               </View>
               <View style={[styles.footerRow, { marginTop: 10 }]}>
@@ -637,8 +774,17 @@ export default function AppointmentDetailScreen() {
 
           {statusStr === 'IN_PROGRESS' && (
             <View style={styles.footerRow}>
+              {hasValidMeetingLink && (
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#2563EB' }]}
+                  onPress={() => void openExternalUrlSafe(activeMeetingLink, 'Không mở được phòng họp')}
+                >
+                  <Ionicons name="videocam" size={18} color="#FFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.btnTextWhite}>Vào phòng học</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.primary }]} onPress={() => setShowModal(true)}>
-                <Ionicons name="checkmark-done-circle" size={18} color="#FFF" style={{ marginRight: 8 }} />
+                <Ionicons name="checkmark-done-circle" size={18} color="#FFF" style={{ marginRight: 6 }} />
                 <Text style={styles.btnTextWhite}>Xác Nhận Hoàn Thành</Text>
               </TouchableOpacity>
             </View>
@@ -840,6 +986,13 @@ export default function AppointmentDetailScreen() {
               autoCapitalize="none"
               autoCorrect={false}
             />
+            <TouchableOpacity
+              style={[styles.autoMeetBtn, { marginTop: 10 }]}
+              onPress={() => setMeetingLink(generateHourLinkMeetUrl())}
+            >
+              <Ionicons name="sparkles-outline" size={17} color={isDark ? '#60A5FA' : '#2563EB'} />
+              <Text style={styles.autoMeetBtnText}>Tạo phòng HourLink Meet tự động</Text>
+            </TouchableOpacity>
 
             <View style={styles.modalBtnRow}>
               <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.surfaceContainerHigh }]} onPress={() => setShowLinkModal(false)}>
@@ -1004,4 +1157,32 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
   modalBtnRow: { flexDirection: 'row', gap: 10, marginTop: 20 },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  roomActionRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  joinRoomBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#2563EB', paddingVertical: 11, paddingHorizontal: 14, borderRadius: Radius.md,
+  },
+  joinRoomBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
+  copyLinkBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 11, paddingHorizontal: 14, borderRadius: Radius.md,
+    borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surfaceContainer,
+  },
+  copyLinkBtnText: { color: colors.primary, fontSize: 13.5, fontWeight: '700' },
+  autoMeetBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    paddingVertical: 11, paddingHorizontal: 14, borderRadius: Radius.md,
+    borderWidth: 1, borderColor: isDark ? 'rgba(96, 165, 250, 0.45)' : '#93C5FD',
+    backgroundColor: isDark ? 'rgba(37, 99, 235, 0.16)' : '#EFF6FF',
+    marginTop: 8,
+  },
+  autoMeetBtnText: { color: isDark ? '#93C5FD' : '#2563EB', fontSize: 13.5, fontWeight: '700' },
+  calendarBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    paddingVertical: 10, paddingHorizontal: 14, borderRadius: Radius.md,
+    borderWidth: 1, borderColor: isDark ? 'rgba(52, 211, 153, 0.35)' : '#A7F3D0',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+    marginTop: 10,
+  },
+  calendarBtnText: { color: isDark ? '#6EE7B7' : '#047857', fontSize: 13, fontWeight: '700' },
 });

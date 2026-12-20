@@ -27,6 +27,9 @@ const AppointmentApi = {
   respond: (id: string, data: RespondAppointmentPayload) => 
     api.put<ApiResponse<AppointmentItem>>(`/appointment/${id}/respond`, data),
 
+  generateMeetingRoom: (id: string) =>
+    api.post<ApiResponse<AppointmentItem>>(`/appointment/${id}/generate-meeting-room`),
+
   generateVerification: (id: string) => 
     api.post<ApiResponse<AppointmentVerificationItem>>(`/appointment/${id}/generate-verification`),
 
