@@ -220,6 +220,11 @@ public class AssignmentService {
         assignment.setMaxScore(scoring.maxScore());
         assignment.setPassingScore(scoring.passingScore());
         assignment.setMaxAttempts(maxAttempts);
+        if (!Objects.equals(assignment.getDueAt(), request.getDueAt())) {
+            assignment.setReminder24hSentAt(null);
+            assignment.setReminder2hSentAt(null);
+            assignment.setOverdueNotifiedAt(null);
+        }
         assignment.setDueAt(request.getDueAt());
         assignment.setAllowLateSubmission(request.getAllowLateSubmission() == null || request.getAllowLateSubmission());
         assignment.setPromptAttachmentsJson(writeAttachmentsJson(attachments));
@@ -260,6 +265,11 @@ public class AssignmentService {
         }
 
         validateDueAtFuture(request.getDueAt());
+        if (!Objects.equals(assignment.getDueAt(), request.getDueAt())) {
+            assignment.setReminder24hSentAt(null);
+            assignment.setReminder2hSentAt(null);
+            assignment.setOverdueNotifiedAt(null);
+        }
         assignment.setDueAt(request.getDueAt());
         if (request.getAllowLateSubmission() != null) {
             assignment.setAllowLateSubmission(request.getAllowLateSubmission());

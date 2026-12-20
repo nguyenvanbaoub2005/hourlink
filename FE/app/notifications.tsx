@@ -55,6 +55,8 @@ const TYPE_CONFIG: Record<string, { icon: string; color: string; bg: string }> =
   ASSIGNMENT_SUBMITTED:  { icon: 'paper-plane-outline',       color: '#7C3AED', bg: '#EDE9FE' },
   ASSIGNMENT_GRADED:     { icon: 'checkmark-done-outline',    color: '#059669', bg: '#D1FAE5' },
   ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time-outline',       color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_DUE_SOON:   { icon: 'alarm-outline',             color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_OVERDUE:    { icon: 'alert-circle-outline',      color: '#DC2626', bg: '#FEE2E2' },
 };
 
 /** Huy hiệu nhỏ ở góc avatar cho biết loại thông báo — giống Facebook */
@@ -83,6 +85,8 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   ASSIGNMENT_SUBMITTED:  { icon: 'paper-plane',  color: '#7C3AED' },
   ASSIGNMENT_GRADED:     { icon: 'checkmark-done', color: '#059669' },
   ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time',  color: '#D97706' },
+  ASSIGNMENT_DUE_SOON:   { icon: 'alarm',        color: '#D97706' },
+  ASSIGNMENT_OVERDUE:    { icon: 'alert',        color: '#DC2626' },
 };
 
 function timeAgo(isoStr: string): string {

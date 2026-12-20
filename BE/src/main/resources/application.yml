@@ -86,3 +86,10 @@ gemini:
 # Bài tập & Chấm điểm — thời hạn cho phép giao bài mới sau khi buổi hẹn COMPLETED
 assignment:
   post-completion-assign-window-days: ${ASSIGNMENT_POST_COMPLETION_DAYS:14}
+  reminder-delay-ms: ${ASSIGNMENT_REMINDER_DELAY_MS:300000}
+
+# Expo Push Notification (gửi thông báo đẩy thật tới thiết bị di động)
+push:
+  expo:
+    enabled: ${EXPO_PUSH_ENABLED:true}
+    url: ${EXPO_PUSH_URL:https://exp.host/--/api/v2/push/send}

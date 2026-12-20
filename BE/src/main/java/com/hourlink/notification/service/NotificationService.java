@@ -8,10 +8,13 @@ import com.hourlink.notification.entity.Notification;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.repository.NotificationRepository;
 import com.hourlink.user.entity.User;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.UUID;
@@ -22,11 +25,22 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final ExpoPushService expoPushService;
+
+    public NotificationService(NotificationRepository notificationRepository) {
+        this(notificationRepository, null);
+    }
+
+    @Autowired
+    public NotificationService(NotificationRepository notificationRepository,
+                               @Nullable ExpoPushService expoPushService) {
+        this.notificationRepository = notificationRepository;
+        this.expoPushService = expoPushService;
+    }
 
     // ─── Tạo thông báo (internal - gọi từ các service khác) ──────────────────
 
@@ -60,6 +74,22 @@ public class NotificationService {
                 .build();
         notificationRepository.save(notif);
         log.info("Notification [{}] created for user: {}", type, user.getEmail());
+
+        if (expoPushService != null && user.getId() != null) {
+            UUID targetUserId = user.getId();
+            Runnable dispatch = () -> expoPushService.sendPushToUser(
+                    targetUserId, type, title, body, referenceId);
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        dispatch.run();
+                    }
+                });
+            } else {
+                dispatch.run();
+            }
+        }
     }
 
     // ─── Đọc thông báo (user) ─────────────────────────────────────────────────

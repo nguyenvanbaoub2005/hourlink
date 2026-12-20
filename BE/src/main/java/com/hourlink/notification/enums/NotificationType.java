@@ -78,4 +78,10 @@ public enum NotificationType {
 
     /** Mentor gia hạn hạn nộp hoặc cấp thêm lượt nộp bài */
     ASSIGNMENT_DEADLINE_EXTENDED,
+
+    /** Nhắc bài tập sắp đến hạn nộp (trước 24h hoặc 2h) */
+    ASSIGNMENT_DUE_SOON,
+
+    /** Thông báo bài tập đã quá hạn nộp */
+    ASSIGNMENT_OVERDUE,
 }

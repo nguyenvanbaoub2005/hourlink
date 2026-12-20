@@ -1,15 +1,78 @@
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Spacing } from '@constants/Colors';
 import { useTheme } from '@theme';
 import { ProfilePage, SettingsGroup, SettingsRow } from '@components/ProfilePage';
 import { showAppAlert } from '@components/AppAlertModal';
 import { useAuthStore } from '@store/authStore';
+import {
+  initializeNotifications,
+  sendTestSystemNotification,
+  syncLocalReminders,
+} from '../../services/pushNotifications';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const logout = useAuthStore(state => state.logout);
+  const [pushStatusLabel, setPushStatusLabel] = useState('Nhấn để bật & gửi thử thông báo hệ thống');
+  const [testingPush, setTestingPush] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+      initializeNotifications(false)
+        .then((res) => {
+          if (!mounted) return;
+          if (!res.permissionGranted) {
+            setPushStatusLabel('Chưa cấp quyền · Nhấn để bật nhắc hạn bài tập');
+          } else if (res.mode === 'REMOTE_AND_LOCAL') {
+            setPushStatusLabel('Đã bật Push + Nhắc hạn tự động · Nhấn để gửi thử');
+          } else if (res.mode === 'WEB') {
+            setPushStatusLabel('Đã bật thông báo trình duyệt · Nhấn để gửi thử');
+          } else {
+            setPushStatusLabel('Đã bật nhắc hạn trên thiết bị · Nhấn để gửi thử');
+          }
+        })
+        .catch(() => {});
+      return () => {
+        mounted = false;
+      };
+    }, [])
+  );
+
+  const handleTestPush = async () => {
+    if (testingPush) return;
+    setTestingPush(true);
+    try {
+      const result = await sendTestSystemNotification();
+      if (result.ok) {
+        const synced = await syncLocalReminders();
+        setPushStatusLabel(
+          synced > 0
+            ? `Đã bật · Đang hẹn ${synced} mốc nhắc bài tập/lịch hẹn`
+            : 'Đã bật thông báo hệ thống · Nhấn để gửi thử'
+        );
+        showAppAlert({
+          type: 'success',
+          title: 'Thông báo hệ thống đã sẵn sàng',
+          message:
+            synced > 0
+              ? `${result.message}\n\nĐã tự động đồng bộ ${synced} mốc nhắc hạn sắp tới.`
+              : result.message,
+        });
+      } else {
+        showAppAlert({
+          type: 'warning',
+          title: 'Chưa thể gửi thông báo',
+          message: result.message,
+        });
+      }
+    } finally {
+      setTestingPush(false);
+    }
+  };
 
   const confirmLogout = () => {
     showAppAlert({
@@ -60,6 +123,14 @@ export default function SettingsScreen() {
           title="Thông báo"
           subtitle="Xem thông báo và đánh dấu đã đọc"
           onPress={() => router.push('/notifications' as any)}
+        />
+        <SettingsRow
+          icon="alarm-outline"
+          iconColor="#059669"
+          iconBackground="#ECFDF5"
+          title="Thông báo đẩy & Nhắc hạn"
+          subtitle={testingPush ? 'Đang gửi thông báo thử...' : pushStatusLabel}
+          onPress={handleTestPush}
         />
         <SettingsRow
           icon="eye-off-outline"
