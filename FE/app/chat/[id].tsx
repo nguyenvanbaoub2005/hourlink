@@ -34,7 +34,7 @@ import DateTimePickerModal from '@components/DateTimePickerModal';
 import MapPickerModal from '@components/MapPickerModal';
 import { safeGoBack } from '@utils/navigation';
 import { openExternalUrlSafe } from '@utils/shareText';
-import { generateHourLinkMeetUrl } from '@utils/meetingRoom';
+import { generateHourLinkMeetUrl, getMeetingPlatformLabel } from '@utils/meetingRoom';
 import { useChatStore } from '@store/chatStore';
 import { useAuthStore } from '@store/authStore';
 import { initFirebaseAuth, isRealtimeReady, listenToMessages } from '@lib/firebase';
@@ -1068,8 +1068,9 @@ export default function ChatRoomScreen() {
           <TouchableOpacity
             style={styles.cardRow}
             onPress={() =>
-              Linking.openURL(
-                `https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`
+              void openExternalUrlSafe(
+                `https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`,
+                'Không mở được bản đồ'
               )
             }
           >
@@ -1088,11 +1089,16 @@ export default function ChatRoomScreen() {
         {item.type === 'MEETING_LINK' && (
           <TouchableOpacity
             style={styles.cardRow}
-            onPress={() => item.meetingLink && Linking.openURL(item.meetingLink)}
+            onPress={() =>
+              item.meetingLink &&
+              void openExternalUrlSafe(item.meetingLink, 'Không mở được phòng họp')
+            }
           >
             <Ionicons name="videocam" size={24} color={isMine ? '#FFFFFF' : colors.secondary} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.fileName, isMine && styles.msgTextMine]}>Phòng họp online</Text>
+              <Text style={[styles.fileName, isMine && styles.msgTextMine]}>
+                {getMeetingPlatformLabel(item.meetingLink)}
+              </Text>
               <Text
                 style={[styles.fileMeta, isMine && { color: '#D1FAE5' }]}
                 numberOfLines={1}

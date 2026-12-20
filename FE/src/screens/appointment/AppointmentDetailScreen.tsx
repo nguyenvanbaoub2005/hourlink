@@ -17,8 +17,7 @@ import DateTimePickerModal from '@components/DateTimePickerModal';
 import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
 import { safeGoBack } from '@utils/navigation';
-import { openExternalUrlSafe } from '@utils/shareText';
-import * as Clipboard from 'expo-clipboard';
+import { copyTextSafe, openExternalUrlSafe } from '@utils/shareText';
 import { showAppAlert } from '@components/AppAlertModal';
 import {
   generateHourLinkMeetUrl,
@@ -201,14 +200,14 @@ export default function AppointmentDetailScreen() {
   };
 
   const handleCopyMeetingLink = async (link: string) => {
-    try {
-      await Clipboard.setStringAsync(link);
+    const copied = await copyTextSafe(link);
+    if (copied) {
       showAppAlert({
         type: 'success',
         title: 'Đã sao chép link phòng học',
         message: 'Bạn có thể dán và gửi link này cho đối tác hoặc mở trên trình duyệt.',
       });
-    } catch {
+    } else {
       showAppAlert({
         type: 'error',
         title: 'Không thể sao chép',

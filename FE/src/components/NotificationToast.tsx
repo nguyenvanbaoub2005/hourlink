@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Animated, TouchableOpacity,
-  PanResponder, Dimensions,
+  PanResponder, Dimensions, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -182,14 +182,14 @@ export default function NotificationToast() {
     Animated.parallel([
       Animated.spring(slideY, {
         toValue: 0,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
         tension: 80,
         friction: 9,
       }),
       Animated.timing(opacity, {
         toValue: 1,
         duration: 250,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
 
@@ -205,12 +205,12 @@ export default function NotificationToast() {
       Animated.timing(slideY, {
         toValue: -120,
         duration: 300,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(opacity, {
         toValue: 0,
         duration: 250,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
       setVisible(false);
@@ -229,7 +229,7 @@ export default function NotificationToast() {
         if (g.dy < -30) {
           dismiss();
         } else {
-          Animated.spring(slideY, { toValue: 0, useNativeDriver: true }).start();
+          Animated.spring(slideY, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start();
         }
       },
     })
