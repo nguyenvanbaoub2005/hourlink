@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, ScrollView, Image
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Colors, Spacing, Radius } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import InvitationApi, { type InvitationResponse as InvitationType } from '@api/invitation';
 import AppointmentApi from '@api/appointment';
 import { openChatFromInvitation } from '@utils/chatNav';
@@ -17,12 +18,12 @@ import UserProfileSheet from '@components/UserProfileSheet';
 
 type TabType = 'RECEIVED' | 'SENT';
 
-const STATUS_CONFIG: Record<string, { label: string; bg: string; color: string; icon: string }> = {
-  PENDING:     { label: 'Chờ phản hồi',    bg: '#FEF3C7', color: '#D97706', icon: 'time-outline' },
-  ACCEPTED:    { label: 'Đã chấp nhận',    bg: '#DCFCE7', color: '#15803D', icon: 'checkmark-circle-outline' },
-  REJECTED:    { label: 'Đã từ chối',      bg: '#FEE2E2', color: '#DC2626', icon: 'close-circle-outline' },
-  CANCELLED:   { label: 'Đã hủy',          bg: '#F1F5F9', color: '#64748B', icon: 'ban-outline' },
-  RESCHEDULED: { label: 'Đề xuất đổi giờ', bg: '#EFF6FF', color: '#2563EB', icon: 'calendar-outline' },
+const STATUS_CONFIG: Record<string, { label: string; bg: string; darkBg: string; color: string; darkColor: string; icon: string }> = {
+  PENDING:     { label: 'Chờ phản hồi',    bg: '#FEF3C7', darkBg: 'rgba(245, 158, 11, 0.18)', color: '#D97706', darkColor: '#FBBF24', icon: 'time-outline' },
+  ACCEPTED:    { label: 'Đã chấp nhận',    bg: '#DCFCE7', darkBg: 'rgba(16, 185, 129, 0.18)', color: '#15803D', darkColor: '#34D399', icon: 'checkmark-circle-outline' },
+  REJECTED:    { label: 'Đã từ chối',      bg: '#FEE2E2', darkBg: 'rgba(239, 68, 68, 0.18)',  color: '#DC2626', darkColor: '#F87171', icon: 'close-circle-outline' },
+  CANCELLED:   { label: 'Đã hủy',          bg: '#F1F5F9', darkBg: 'rgba(148, 163, 184, 0.16)', color: '#64748B', darkColor: '#CBD5E1', icon: 'ban-outline' },
+  RESCHEDULED: { label: 'Đề xuất đổi giờ', bg: '#EFF6FF', darkBg: 'rgba(59, 130, 246, 0.18)', color: '#2563EB', darkColor: '#60A5FA', icon: 'calendar-outline' },
 };
 
 const FORMAT_CONFIG: Record<string, { label: string; icon: string }> = {
@@ -60,6 +61,8 @@ const CREDIT_OPTIONS = [
 
 export default function InvitationsScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { tab } = useLocalSearchParams<{ tab?: string | string[] }>();
   const requestedTab = Array.isArray(tab) ? tab[0] : tab;
   const [activeTab, setActiveTab] = useState<TabType>(requestedTab === 'SENT' ? 'SENT' : 'RECEIVED');
@@ -418,15 +421,15 @@ export default function InvitationsScreen() {
             <Text style={styles.otherName}>{otherName}</Text>
             {item.skillName ? (
               <View style={styles.skillTagRow}>
-                <Ionicons name="book-outline" size={13} color={Colors.textMuted} />
+                <Ionicons name="book-outline" size={13} color={colors.textMuted} />
                 <Text style={styles.skillTag}>{item.skillName}</Text>
               </View>
             ) : null}
           </View>
 
-          <View style={[styles.statusBadge, { backgroundColor: cfg.bg }]}>
-            <Ionicons name={cfg.icon as any} size={13} color={cfg.color} style={{ marginRight: 3 }} />
-            <Text style={[styles.statusText, { color: cfg.color }]}>{cfg.label}</Text>
+          <View style={[styles.statusBadge, { backgroundColor: isDark ? cfg.darkBg : cfg.bg }]}>
+            <Ionicons name={cfg.icon as any} size={13} color={isDark ? cfg.darkColor : cfg.color} style={{ marginRight: 3 }} />
+            <Text style={[styles.statusText, { color: isDark ? cfg.darkColor : cfg.color }]}>{cfg.label}</Text>
           </View>
         </View>
 
@@ -580,24 +583,40 @@ export default function InvitationsScreen() {
               style={[styles.btnOpenChat, { flex: 1, marginTop: 0 }]}
               onPress={() => openChatFromInvitation(router, item.id)}
             >
-              <Ionicons name="chatbubble-ellipses-outline" size={16} color="#0D9488" />
+              <Ionicons name="chatbubble-ellipses-outline" size={16} color={isDark ? colors.secondary : '#0D9488'} />
               <Text style={styles.btnOpenChatText}>Nhắn tin</Text>
             </TouchableOpacity>
             {item.status === 'ACCEPTED' && item.activeAppointmentId ? (
               <TouchableOpacity
-                style={[styles.btnOpenChat, { flex: 1, marginTop: 0, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                style={[
+                  styles.btnOpenChat,
+                  {
+                    flex: 1,
+                    marginTop: 0,
+                    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : '#EFF6FF',
+                    borderColor: isDark ? 'rgba(96, 165, 250, 0.4)' : '#BFDBFE',
+                  },
+                ]}
                 onPress={() => router.push(`/appointment/${item.activeAppointmentId}` as any)}
               >
-                <Ionicons name="calendar" size={16} color="#2563EB" />
-                <Text style={[styles.btnOpenChatText, { color: '#2563EB' }]}>Xem lịch hẹn</Text>
+                <Ionicons name="calendar" size={16} color={isDark ? '#60A5FA' : '#2563EB'} />
+                <Text style={[styles.btnOpenChatText, { color: isDark ? '#60A5FA' : '#2563EB' }]}>Xem lịch hẹn</Text>
               </TouchableOpacity>
             ) : item.status === 'ACCEPTED' ? (
               <TouchableOpacity
-                style={[styles.btnOpenChat, { flex: 1, marginTop: 0, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                style={[
+                  styles.btnOpenChat,
+                  {
+                    flex: 1,
+                    marginTop: 0,
+                    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : '#EFF6FF',
+                    borderColor: isDark ? 'rgba(96, 165, 250, 0.4)' : '#BFDBFE',
+                  },
+                ]}
                 onPress={() => openCreateAptModal(item)}
               >
-                <Ionicons name="calendar-outline" size={16} color="#2563EB" />
-                <Text style={[styles.btnOpenChatText, { color: '#2563EB' }]}>Tạo buổi học</Text>
+                <Ionicons name="calendar-outline" size={16} color={isDark ? '#60A5FA' : '#2563EB'} />
+                <Text style={[styles.btnOpenChatText, { color: isDark ? '#60A5FA' : '#2563EB' }]}>Tạo buổi học</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -613,7 +632,7 @@ export default function InvitationsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.navIcon}>
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lời mời hỗ trợ</Text>
         <View style={{ width: 38 }} />
@@ -628,7 +647,7 @@ export default function InvitationsScreen() {
           <Ionicons
             name="mail-unread-outline"
             size={16}
-            color={activeTab === 'RECEIVED' ? Colors.primary : Colors.textMuted}
+            color={activeTab === 'RECEIVED' ? colors.primary : colors.textMuted}
             style={{ marginRight: 5 }}
           />
           <Text style={[styles.tabText, activeTab === 'RECEIVED' && styles.tabTextActive]}>
@@ -643,7 +662,7 @@ export default function InvitationsScreen() {
           <Ionicons
             name="send-outline"
             size={16}
-            color={activeTab === 'SENT' ? Colors.primary : Colors.textMuted}
+            color={activeTab === 'SENT' ? colors.primary : colors.textMuted}
             style={{ marginRight: 5 }}
           />
           <Text style={[styles.tabText, activeTab === 'SENT' && styles.tabTextActive]}>
@@ -655,11 +674,11 @@ export default function InvitationsScreen() {
       {/* List */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : displayList.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="mail-outline" size={52} color={Colors.textMuted} />
+          <Ionicons name="mail-outline" size={52} color={colors.textMuted} />
           <Text style={styles.emptyTitle}>
             {activeTab === 'RECEIVED' ? 'Chưa có lời mời nào' : 'Bạn chưa gửi lời mời nào'}
           </Text>
@@ -877,15 +896,16 @@ export default function InvitationsScreen() {
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                 paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
-                borderWidth: 1.5, borderColor: '#0D9488', backgroundColor: '#F0FDFA', marginBottom: 12
+                borderWidth: 1.5, borderColor: '#0D9488',
+                backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA', marginBottom: 12
               }}
               onPress={() => setPickerMode('date')}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="calendar-outline" size={20} color="#0D9488" style={{ marginRight: 10 }} />
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A' }}>{aptDate || 'Chọn ngày'}</Text>
+                <Ionicons name="calendar-outline" size={20} color={colors.secondary} style={{ marginRight: 10 }} />
+                <Text style={{ fontSize: 14, fontWeight: 'bold', color: colors.textPrimary }}>{aptDate || 'Chọn ngày'}</Text>
               </View>
-              <Ionicons name="chevron-down" size={20} color="#0D9488" />
+              <Ionicons name="chevron-down" size={20} color={colors.secondary} />
             </TouchableOpacity>
 
             {/* Chọn Time Credit */}
@@ -898,8 +918,8 @@ export default function InvitationsScreen() {
                     key={opt.tc}
                     style={{
                       flex: 1, paddingVertical: 8, borderRadius: 10,
-                      borderWidth: 1.5, borderColor: active ? '#0D9488' : '#E2E8F0',
-                      backgroundColor: active ? '#0D9488' : '#F8FAFC',
+                      borderWidth: 1.5, borderColor: active ? '#0D9488' : colors.border,
+                      backgroundColor: active ? '#0D9488' : colors.surfaceContainer,
                       alignItems: 'center'
                     }}
                     onPress={() => {
@@ -907,8 +927,8 @@ export default function InvitationsScreen() {
                       updateEndTime(aptStart, opt.tc);
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: active ? '#fff' : '#334155' }}>{opt.label}</Text>
-                    <Text style={{ fontSize: 10, color: active ? '#CCFBF1' : '#64748B' }}>{opt.desc}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: active ? '#fff' : colors.textPrimary }}>{opt.label}</Text>
+                    <Text style={{ fontSize: 10, color: active ? '#CCFBF1' : colors.textMuted }}>{opt.desc}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -920,20 +940,21 @@ export default function InvitationsScreen() {
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                 paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
-                borderWidth: 1.5, borderColor: '#0D9488', backgroundColor: '#F0FDFA', marginBottom: 12
+                borderWidth: 1.5, borderColor: '#0D9488',
+                backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA', marginBottom: 12
               }}
               onPress={() => setPickerMode('time')}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="time-outline" size={20} color="#0D9488" style={{ marginRight: 10 }} />
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A' }}>{aptStart || 'Chọn giờ'}</Text>
+                <Ionicons name="time-outline" size={20} color={colors.secondary} style={{ marginRight: 10 }} />
+                <Text style={{ fontSize: 14, fontWeight: 'bold', color: colors.textPrimary }}>{aptStart || 'Chọn giờ'}</Text>
               </View>
-              <Ionicons name="chevron-down" size={20} color="#0D9488" />
+              <Ionicons name="chevron-down" size={20} color={colors.secondary} />
             </TouchableOpacity>
-            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#CCFBF1', marginBottom: 16 }}>
-              <Ionicons name="time" size={16} color="#0D9488" style={{ marginRight: 8 }} />
-              <Text style={{ fontSize: 12, color: '#0F172A' }}>
-                Khung giờ hỗ trợ: <Text style={{ fontWeight: 'bold', color: '#0D9488' }}>{aptStart} ➔ {aptEnd}</Text> ({aptCredit} Time Credit)
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(45, 212, 191, 0.3)' : '#CCFBF1', marginBottom: 16 }}>
+              <Ionicons name="time" size={16} color={colors.secondary} style={{ marginRight: 8 }} />
+              <Text style={{ fontSize: 12, color: colors.textPrimary }}>
+                Khung giờ hỗ trợ: <Text style={{ fontWeight: 'bold', color: colors.secondary }}>{aptStart} ➔ {aptEnd}</Text> ({aptCredit} Time Credit)
               </Text>
             </View>
 
@@ -996,43 +1017,43 @@ export default function InvitationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 12,
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   navIcon: { padding: 4 },
 
   tabBar: {
-    flexDirection: 'row', backgroundColor: '#fff',
-    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    flexDirection: 'row', backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   tabItem: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     paddingVertical: 14,
   },
-  tabItemActive: { borderBottomWidth: 2, borderBottomColor: Colors.primary },
-  tabText: { fontSize: 14, fontWeight: '500', color: Colors.textMuted },
-  tabTextActive: { color: Colors.primary, fontWeight: 'bold' },
+  tabItemActive: { borderBottomWidth: 2, borderBottomColor: colors.primary },
+  tabText: { fontSize: 14, fontWeight: '500', color: colors.textMuted },
+  tabTextActive: { color: colors.primary, fontWeight: 'bold' },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  emptyTitle: { fontSize: 17, fontWeight: 'bold', color: '#0F172A', marginTop: 14, textAlign: 'center' },
-  emptyDesc: { fontSize: 13, color: Colors.textMuted, marginTop: 8, textAlign: 'center', lineHeight: 20, maxWidth: 280 },
+  emptyTitle: { fontSize: 17, fontWeight: 'bold', color: colors.textPrimary, marginTop: 14, textAlign: 'center' },
+  emptyDesc: { fontSize: 13, color: colors.textMuted, marginTop: 8, textAlign: 'center', lineHeight: 20, maxWidth: 280 },
   exploreBtn: {
     flexDirection: 'row', alignItems: 'center',
-    marginTop: 20, backgroundColor: Colors.primary,
+    marginTop: 20, backgroundColor: colors.primary,
     paddingHorizontal: 20, paddingVertical: 12, borderRadius: Radius.lg,
   },
-  exploreBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+  exploreBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
 
   card: {
-    backgroundColor: '#fff', marginHorizontal: 16, marginVertical: 7,
+    backgroundColor: colors.surfaceCard, marginHorizontal: 16, marginVertical: 7,
     borderRadius: 16, padding: 16,
-    borderWidth: 1, borderColor: '#E2E8F0',
+    borderWidth: 1, borderColor: colors.border,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04, shadowRadius: 6, elevation: 2,
   },
@@ -1042,12 +1063,12 @@ const styles = StyleSheet.create({
   avatarImage: { width: 44, height: 44, borderRadius: 22 },
   avatarCircle: {
     width: 44, height: 44, borderRadius: 22,
-    backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
   },
-  avatarLetter: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  otherName: { fontSize: 15, fontWeight: 'bold', color: '#0F172A' },
+  avatarLetter: { color: colors.onPrimary, fontSize: 18, fontWeight: 'bold' },
+  otherName: { fontSize: 15, fontWeight: 'bold', color: colors.textPrimary },
   skillTagRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
-  skillTag: { fontSize: 12, color: Colors.textMuted },
+  skillTag: { fontSize: 12, color: colors.textMuted },
 
   statusBadge: {
     flexDirection: 'row', alignItems: 'center',
@@ -1056,41 +1077,43 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 11, fontWeight: '600' },
 
   createdTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10 },
-  createdTimeText: { fontSize: 12, color: '#64748B', fontWeight: '500' },
+  createdTimeText: { fontSize: 12, color: colors.textMuted, fontWeight: '500' },
 
-  content: { fontSize: 14, color: '#334155', lineHeight: 21, marginBottom: 10 },
+  content: { fontSize: 14, color: colors.textPrimary, lineHeight: 21, marginBottom: 10 },
 
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   metaPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#F8FAFC', paddingHorizontal: 9, paddingVertical: 4,
-    borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceContainer, paddingHorizontal: 9, paddingVertical: 4,
+    borderRadius: 12, borderWidth: 1, borderColor: colors.border,
   },
-  metaText: { fontSize: 12, color: '#475569', fontWeight: '500' },
+  metaText: { fontSize: 12, color: colors.textSecondary, fontWeight: '500' },
 
   messageBox: {
     flexDirection: 'row', alignItems: 'flex-start',
-    backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10,
-    borderLeftWidth: 3, borderLeftColor: Colors.primary,
+    backgroundColor: colors.surfaceContainer, padding: 10, borderRadius: 10,
+    borderLeftWidth: 3, borderLeftColor: colors.primary,
     marginBottom: 10,
   },
-  messageText: { flex: 1, fontSize: 13, color: '#475569', fontStyle: 'italic', lineHeight: 18 },
+  messageText: { flex: 1, fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', lineHeight: 18 },
 
   rescheduleBox: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#EFF6FF', padding: 12, borderRadius: 12, marginBottom: 10,
-    borderWidth: 1, borderColor: '#BFDBFE',
+    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.14)' : '#EFF6FF',
+    padding: 12, borderRadius: 12, marginBottom: 10,
+    borderWidth: 1, borderColor: isDark ? 'rgba(96, 165, 250, 0.35)' : '#BFDBFE',
   },
-  rescheduleLabel: { fontSize: 12, color: '#3B82F6', fontWeight: '500' },
-  rescheduleTime: { fontSize: 14, color: '#1D4ED8', fontWeight: 'bold', marginTop: 2 },
+  rescheduleLabel: { fontSize: 12, color: isDark ? '#93C5FD' : '#3B82F6', fontWeight: '500' },
+  rescheduleTime: { fontSize: 14, color: isDark ? '#60A5FA' : '#1D4ED8', fontWeight: 'bold', marginTop: 2 },
 
   rejectBox: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#FFF1F2', padding: 10, borderRadius: 10, marginBottom: 10,
-    borderWidth: 1, borderColor: '#FECDD3',
+    backgroundColor: isDark ? 'rgba(225, 29, 72, 0.16)' : '#FFF1F2',
+    padding: 10, borderRadius: 10, marginBottom: 10,
+    borderWidth: 1, borderColor: isDark ? 'rgba(251, 113, 133, 0.35)' : '#FECDD3',
   },
-  rejectText: { fontSize: 13, color: '#BE123C' },
-  charCount: { fontSize: 11, color: '#94A3B8', textAlign: 'right', marginTop: -4, marginBottom: 14 },
+  rejectText: { fontSize: 13, color: isDark ? '#FDA4AF' : '#BE123C' },
+  charCount: { fontSize: 11, color: colors.textMuted, textAlign: 'right', marginTop: -4, marginBottom: 14 },
 
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   btnDisabled: { opacity: 0.55 },
@@ -1098,79 +1121,87 @@ const styles = StyleSheet.create({
   btnReject: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 4, paddingVertical: 10, borderRadius: Radius.lg,
-    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA',
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+    borderWidth: 1, borderColor: isDark ? 'rgba(248, 113, 113, 0.35)' : '#FECACA',
   },
-  btnRejectText: { fontSize: 13, fontWeight: '600', color: '#DC2626' },
+  btnRejectText: { fontSize: 13, fontWeight: '600', color: colors.danger },
 
   btnReschedule: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 4, paddingVertical: 10, borderRadius: Radius.lg,
-    backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE',
+    backgroundColor: isDark ? 'rgba(37, 99, 235, 0.16)' : '#EFF6FF',
+    borderWidth: 1, borderColor: isDark ? 'rgba(96, 165, 250, 0.35)' : '#BFDBFE',
   },
-  btnRescheduleText: { fontSize: 13, fontWeight: '600', color: '#2563EB' },
+  btnRescheduleText: { fontSize: 13, fontWeight: '600', color: isDark ? '#60A5FA' : '#2563EB' },
 
   btnAccept: {
     flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 4, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: Colors.primary,
+    gap: 4, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: colors.primary,
   },
-  btnAcceptText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  btnAcceptText: { fontSize: 13, fontWeight: '600', color: colors.onPrimary },
 
   btnCancel: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 6, paddingVertical: 10, marginTop: 4,
-    borderRadius: Radius.lg, backgroundColor: '#FEF2F2',
-    borderWidth: 1, borderColor: '#FECACA',
+    borderRadius: Radius.lg,
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+    borderWidth: 1, borderColor: isDark ? 'rgba(248, 113, 113, 0.35)' : '#FECACA',
   },
-  btnCancelText: { fontSize: 14, fontWeight: '600', color: '#DC2626' },
+  btnCancelText: { fontSize: 14, fontWeight: '600', color: colors.danger },
 
   btnOpenChat: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 6, paddingVertical: 10, marginTop: 8,
-    borderRadius: Radius.lg, backgroundColor: '#F0FDFA',
-    borderWidth: 1.5, borderColor: '#0D9488',
+    borderRadius: Radius.lg,
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.14)' : '#F0FDFA',
+    borderWidth: 1.5, borderColor: colors.secondary,
   },
-  btnOpenChatText: { fontSize: 14, fontWeight: '600', color: '#0D9488' },
+  btnOpenChatText: { fontSize: 14, fontWeight: '600', color: colors.secondary },
 
   // ── Reschedule Modal ────────────────────────────────────────────────────────
   modalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end',
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end',
   },
   rescheduleModalBox: {
-    backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    backgroundColor: colors.surface,
+    borderTopWidth: isDark ? 1 : 0, borderColor: colors.border,
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingHorizontal: 20, paddingTop: 16, paddingBottom: Platform.OS === 'ios' ? 44 : 24,
   },
   modalHandle: {
-    width: 40, height: 5, borderRadius: 3, backgroundColor: '#CBD5E1',
+    width: 40, height: 5, borderRadius: 3, backgroundColor: colors.outlineVariant,
     alignSelf: 'center', marginBottom: 20,
   },
   modalTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
-  modalSubtitle: { fontSize: 13, color: '#64748B', marginBottom: 14, lineHeight: 20 },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
+  modalSubtitle: { fontSize: 13, color: colors.textSecondary, marginBottom: 14, lineHeight: 20 },
 
   originalTimeBox: {
-    backgroundColor: '#FFF7ED', padding: 12, borderRadius: 12,
-    borderWidth: 1, borderColor: '#FED7AA', marginBottom: 16,
+    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFF7ED',
+    padding: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: isDark ? 'rgba(251, 191, 36, 0.35)' : '#FED7AA', marginBottom: 16,
   },
   originalTimeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
-  originalTimeLabel: { fontSize: 12, color: '#92400E' },
-  originalTimeVal: { fontSize: 14, fontWeight: 'bold', color: '#92400E' },
+  originalTimeLabel: { fontSize: 12, color: isDark ? '#FDE68A' : '#92400E' },
+  originalTimeVal: { fontSize: 14, fontWeight: 'bold', color: isDark ? '#FBBF24' : '#92400E' },
 
-  inputLabel: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 8 },
+  inputLabel: { fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 8 },
   rescheduleInput: {
-    borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 14,
-    padding: 14, fontSize: 14, color: '#0F172A',
-    backgroundColor: '#F8FAFC', minHeight: 70,
+    borderWidth: 1.5, borderColor: colors.border, borderRadius: 14,
+    padding: 14, fontSize: 14, color: colors.textPrimary,
+    backgroundColor: colors.surfaceContainer, minHeight: 70,
     marginBottom: 10,
   },
   inputHintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginBottom: 20 },
-  inputHint: { flex: 1, fontSize: 12, color: '#94A3B8', lineHeight: 18 },
+  inputHint: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 18 },
 
   modalBtnRow: { flexDirection: 'row', gap: 12, alignItems: 'center', marginTop: 4 },
   modalBtnCancel: {
     flex: 1, height: 48, borderRadius: Radius.lg,
-    backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: isDark ? colors.surfaceContainerHigh : '#F1F5F9',
+    alignItems: 'center', justifyContent: 'center',
   },
-  modalBtnCancelText: { fontSize: 15, fontWeight: '600', color: '#64748B' },
+  modalBtnCancelText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
   modalBtnConfirm: {
     flex: 2, height: 48, flexDirection: 'row', borderRadius: Radius.lg,
     backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center',

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Animated, TouchableOpacity,
   PanResponder, Dimensions,
@@ -10,6 +10,7 @@ import NotificationApi from '@api/notification';
 import { useAuthStore } from '@store/authStore';
 import Avatar from '@components/Avatar';
 import { notificationTarget } from '@utils/notificationNav';
+import { useTheme, type ColorScheme } from '@theme';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const TOAST_DURATION = 4500; // ms hiển thị tự động
@@ -85,6 +86,8 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
  */
 export default function NotificationToast() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isAuthenticated, user } = useAuthStore();
   const { unreadCount, setUnreadCount } = useNotificationStore();
 
@@ -246,7 +249,7 @@ export default function NotificationToast() {
             )}
           </View>
         ) : (
-          <View style={[styles.iconWrap, { backgroundColor: cfg.bg }]}>
+          <View style={[styles.iconWrap, { backgroundColor: isDark ? `${cfg.color}26` : cfg.bg }]}>
             <Ionicons name={cfg.icon as any} size={22} color={cfg.color} />
           </View>
         )}
@@ -259,7 +262,7 @@ export default function NotificationToast() {
 
         {/* Close */}
         <TouchableOpacity style={styles.closeBtn} onPress={dismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons name="close" size={18} color="#94A3B8" />
+          <Ionicons name="close" size={18} color={colors.textMuted} />
         </TouchableOpacity>
       </TouchableOpacity>
 
@@ -271,7 +274,7 @@ export default function NotificationToast() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme) => StyleSheet.create({
   container: {
     position: 'absolute',
     top: 52,   // Bên dưới status bar
@@ -283,17 +286,17 @@ const styles = StyleSheet.create({
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderRadius: 18,
     paddingVertical: 13,
     paddingHorizontal: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.22,
     shadowRadius: 16,
     elevation: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   iconWrap: {
     width: 44, height: 44, borderRadius: 14,
@@ -306,18 +309,18 @@ const styles = StyleSheet.create({
     right: -2, bottom: -2,
     width: 18, height: 18, borderRadius: 9,
     justifyContent: 'center', alignItems: 'center',
-    borderWidth: 2, borderColor: '#fff',
+    borderWidth: 2, borderColor: colors.surfaceCard,
   },
   textWrap: { flex: 1 },
   toastTitle: {
-    fontSize: 14, fontWeight: '700', color: '#0F172A', marginBottom: 2,
+    fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 2,
   },
   toastBody: {
-    fontSize: 13, color: '#64748B', lineHeight: 18,
+    fontSize: 13, color: colors.textSecondary, lineHeight: 18,
   },
   closeBtn: { marginLeft: 8, padding: 2 },
   progressBarBg: {
-    height: 3, backgroundColor: '#E2E8F0',
+    height: 3, backgroundColor: colors.border,
     borderBottomLeftRadius: 4, borderBottomRightRadius: 4,
     marginHorizontal: 8, marginTop: -1, overflow: 'hidden',
   },

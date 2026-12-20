@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -36,7 +36,8 @@ import { safeGoBack } from '@utils/navigation';
 import { useChatStore } from '@store/chatStore';
 import { useAuthStore } from '@store/authStore';
 import { initFirebaseAuth, isRealtimeReady, listenToMessages } from '@lib/firebase';
-import { Colors } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import {
   formatTime,
   formatDateSeparator,
@@ -139,6 +140,8 @@ const CREDIT_OPTIONS = [
 ];
 
 export default function ChatRoomScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const { id, otherName, otherUserId, otherAvatarUrl, skillName, sourceType } = useLocalSearchParams<{
     id: string;
@@ -1013,10 +1016,10 @@ export default function ChatRoomScreen() {
     
     const bubbleBody = isRecalled ? (
       <>
-       <Text style={[styles.msgText, { fontStyle: 'italic', color: '#64748B' }]}>
+       <Text style={[styles.msgText, { fontStyle: 'italic', color: colors.textMuted }]}>
          Tin nhắn đã bị thu hồi
        </Text>
-       <Text style={[styles.msgTime, { color: '#94A3B8' }]}>
+       <Text style={[styles.msgTime, { color: colors.textMuted }]}>
          {formatTime(item.createdAt)}
        </Text>
       </>
@@ -1039,7 +1042,7 @@ export default function ChatRoomScreen() {
           >
             {failedImageIds.has(item.id) || !item.attachmentUrl ? (
               <View style={[styles.msgImage, styles.imageError]}>
-                <Ionicons name="image-outline" size={30} color={Colors.textMuted} />
+                <Ionicons name="image-outline" size={30} color={colors.textMuted} />
                 <Text style={styles.imageErrorText}>Không tải được ảnh</Text>
                 {!!item.attachmentUrl && <Text style={styles.imageRetryText}>Nhấn để thử lại</Text>}
               </View>
@@ -1066,7 +1069,7 @@ export default function ChatRoomScreen() {
             <Ionicons
               name={fileIconOf(item.originalName) as any}
               size={26}
-              color={isMine ? '#FFFFFF' : Colors.secondary}
+              color={isMine ? '#FFFFFF' : colors.secondary}
             />
             <View style={{ flex: 1 }}>
               <Text style={[styles.fileName, isMine && styles.msgTextMine]} numberOfLines={1}>
@@ -1088,7 +1091,7 @@ export default function ChatRoomScreen() {
               )
             }
           >
-            <Ionicons name="location" size={24} color={isMine ? '#FFFFFF' : Colors.danger} />
+            <Ionicons name="location" size={24} color={isMine ? '#FFFFFF' : colors.danger} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.fileName, isMine && styles.msgTextMine]}>
                 {item.locationLabel || 'Vị trí được chia sẻ'}
@@ -1105,7 +1108,7 @@ export default function ChatRoomScreen() {
             style={styles.cardRow}
             onPress={() => item.meetingLink && Linking.openURL(item.meetingLink)}
           >
-            <Ionicons name="videocam" size={24} color={isMine ? '#FFFFFF' : Colors.secondary} />
+            <Ionicons name="videocam" size={24} color={isMine ? '#FFFFFF' : colors.secondary} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.fileName, isMine && styles.msgTextMine]}>Phòng họp online</Text>
               <Text
@@ -1121,7 +1124,7 @@ export default function ChatRoomScreen() {
         {item.type === 'RESCHEDULE_PROPOSAL' && (
           <View style={{ gap: 4 }}>
             <View style={styles.cardRow}>
-              <Ionicons name="calendar" size={24} color={isMine ? '#FFFFFF' : Colors.warning} />
+              <Ionicons name="calendar" size={24} color={isMine ? '#FFFFFF' : colors.warning} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.fileName, isMine && styles.msgTextMine]}>
                   Đề xuất đổi lịch
@@ -1149,32 +1152,32 @@ export default function ChatRoomScreen() {
           const canAccept = canRespond && !isExpired;
           return (
             <View style={{
-              backgroundColor: isMine ? '#F0FDFA' : '#FFFFFF',
+              backgroundColor: isDark ? colors.surfaceCard : (isMine ? '#F0FDFA' : '#FFFFFF'),
               borderRadius: 12, padding: 12, minWidth: 220,
-              borderWidth: 1, borderColor: isMine ? '#14B8A6' : '#E2E8F0'
+              borderWidth: 1, borderColor: isMine ? (isDark ? 'rgba(45,212,191,0.45)' : '#14B8A6') : colors.border
             }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
-                <Ionicons name="calendar" size={18} color="#0D9488" style={{ marginRight: 6 }} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }} numberOfLines={2}>
+                <Ionicons name="calendar" size={18} color={colors.secondary} style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary, flex: 1 }} numberOfLines={2}>
                   {aptData.title || 'Lịch hẹn mới'}
                 </Text>
               </View>
               <View style={{ gap: 4, marginBottom: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="calendar-outline" size={13} color="#0D9488" />
-                  <Text style={{ fontSize: 12, color: '#334155' }}>
+                  <Ionicons name="calendar-outline" size={13} color={colors.secondary} />
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
                     {aptData.date} · {aptData.start?.slice(0,5)} → {aptData.end?.slice(0,5)}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name={aptData.meetingType === 'ONLINE' ? 'videocam-outline' : 'location-outline'} size={13} color="#0D9488" />
-                  <Text style={{ fontSize: 12, color: '#334155' }} numberOfLines={1}>
+                  <Ionicons name={aptData.meetingType === 'ONLINE' ? 'videocam-outline' : 'location-outline'} size={13} color={colors.secondary} />
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }} numberOfLines={1}>
                     {aptData.meetingType === 'ONLINE' ? 'Trực tuyến' : 'Trực tiếp'}{aptData.locationOrLink ? ` · ${aptData.locationOrLink}` : ''}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="time-outline" size={13} color="#0D9488" />
-                  <Text style={{ fontSize: 12, color: '#334155' }}>
+                  <Ionicons name="time-outline" size={13} color={colors.secondary} />
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
                     {aptData.timeCreditAmount} Time Credit
                   </Text>
                 </View>
@@ -1203,7 +1206,7 @@ export default function ChatRoomScreen() {
                     <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>✓ Đồng ý</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={{ flex: 1, backgroundColor: '#FEE2E2', borderRadius: 8, paddingVertical: 7, alignItems: 'center', borderWidth: 1, borderColor: '#FECACA' }}
+                    style={{ flex: 1, backgroundColor: isDark ? 'rgba(220,38,38,0.18)' : '#FEE2E2', borderRadius: 8, paddingVertical: 7, alignItems: 'center', borderWidth: 1, borderColor: isDark ? 'rgba(248,113,113,0.4)' : '#FECACA' }}
                     onPress={() => {
                       setCancelAppointmentTarget({
                         id: item.appointmentId!.toString(),
@@ -1211,33 +1214,33 @@ export default function ChatRoomScreen() {
                       });
                     }}
                   >
-                    <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 12 }}>✗ Từ chối</Text>
+                    <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 12 }}>✗ Từ chối</Text>
                   </TouchableOpacity>
                 </View>
               )}
               {isAwaitingResponse && !canAccept && (
-                <View style={{ backgroundColor: '#FEF3C7', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#B45309' }}>
+                <View style={{ backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#FBBF24' : '#B45309' }}>
                     {isExpired ? 'Đã quá giờ · mở chi tiết để đổi lịch' : 'Đang chờ người còn lại phản hồi'}
                   </Text>
                 </View>
               )}
               {!isAwaitingResponse && (
-                <View style={{ backgroundColor: aptData.status === 'CONFIRMED' ? '#DCFCE7' : '#FEE2E2', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: aptData.status === 'CONFIRMED' ? '#15803D' : '#DC2626' }}>
+                <View style={{ backgroundColor: aptData.status === 'CONFIRMED' ? (isDark ? 'rgba(16,185,129,0.18)' : '#DCFCE7') : (isDark ? 'rgba(220,38,38,0.18)' : '#FEE2E2'), borderRadius: 6, paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: aptData.status === 'CONFIRMED' ? (isDark ? '#34D399' : '#15803D') : colors.danger }}>
                     {aptData.status === 'CONFIRMED' ? '✓ Đã xác nhận' : aptData.status === 'CANCELLED' ? '✗ Đã hủy' : aptData.status}
                   </Text>
                 </View>
               )}
               {item.appointmentId && (
                 <TouchableOpacity
-                  style={{ marginTop: 8, backgroundColor: isMine ? '#CCFBF1' : '#F1F5F9', borderRadius: 6, paddingVertical: 6, alignItems: 'center' }}
+                  style={{ marginTop: 8, backgroundColor: isDark ? colors.surfaceContainer : (isMine ? '#CCFBF1' : '#F1F5F9'), borderRadius: 6, paddingVertical: 6, alignItems: 'center' }}
                   onPress={() => {
                     setSelectedAptDetails(aptData);
                     setAptDetailsModalVisible(true);
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: isMine ? '#0D9488' : '#475569' }}>Xem chi tiết</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: isMine ? colors.secondary : colors.textSecondary }}>Xem chi tiết</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -1285,7 +1288,11 @@ export default function ChatRoomScreen() {
                 </View>
               ) : (
                 <LinearGradient
-                  colors={isRecalled ? ['#F1F5F9', '#F1F5F9'] : [Colors.secondary, Colors.primary]}
+                  colors={
+                    isRecalled
+                      ? (isDark ? [colors.surfaceContainer, colors.surfaceContainer] : ['#F1F5F9', '#F1F5F9'])
+                      : (isDark ? ['#0F766E', '#047857'] : [colors.secondary, colors.primary])
+                  }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={[styles.bubble, { borderTopRightRadius: isNextSame ? 4 : 18, borderBottomRightRadius: isPrevSame ? 4 : 18 }]}
@@ -1315,7 +1322,7 @@ export default function ChatRoomScreen() {
       {/* ── Header ─────────────────────────────────────────────── */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/chat')} style={styles.headerBtn}>
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
 
         {/* Bấm vào avatar hoặc tên để xem hồ sơ chi tiết */}
@@ -1331,7 +1338,7 @@ export default function ChatRoomScreen() {
               <Text style={styles.headerName} numberOfLines={1}>
                 {peerName ?? 'Cuộc trò chuyện'}
               </Text>
-              <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
+              <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
             </View>
             <Text style={styles.headerSub} numberOfLines={1}>
               {peerSkill || (realtime ? 'Đang hoạt động' : 'Chế độ ngoại tuyến')}
@@ -1348,7 +1355,7 @@ export default function ChatRoomScreen() {
             <Ionicons
               name={conversation?.activeAppointmentId ? 'calendar' : 'calendar-outline'}
               size={23}
-              color={Colors.primary}
+              color={colors.primary}
             />
           </TouchableOpacity>
         )}
@@ -1357,10 +1364,10 @@ export default function ChatRoomScreen() {
           onPress={() => setMeetingVisible(true)}
           disabled={!canInteract}
         >
-          <Ionicons name="videocam-outline" size={23} color={Colors.textPrimary} />
+          <Ionicons name="videocam-outline" size={23} color={colors.textPrimary} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.headerBtn} onPress={() => setMenuVisible(true)}>
-          <Ionicons name="ellipsis-vertical" size={20} color={Colors.textPrimary} />
+          <Ionicons name="ellipsis-vertical" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -1372,7 +1379,7 @@ export default function ChatRoomScreen() {
       >
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={Colors.primary} />
+            <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
           <FlatList
@@ -1396,7 +1403,7 @@ export default function ChatRoomScreen() {
         {interactionBlocked ? (
           <View style={styles.blockedNotice}>
             <View style={styles.blockedNoticeIcon}>
-              <Ionicons name="shield-outline" size={20} color={Colors.danger} />
+              <Ionicons name="shield-outline" size={20} color={colors.danger} />
             </View>
             <View style={styles.blockedNoticeBody}>
               <Text style={styles.blockedNoticeTitle}>
@@ -1419,7 +1426,7 @@ export default function ChatRoomScreen() {
                 disabled={blockActionBusy}
               >
                 {blockActionBusy ? (
-                  <ActivityIndicator size="small" color={Colors.secondary} />
+                  <ActivityIndicator size="small" color={colors.secondary} />
                 ) : (
                   <Text style={styles.noticeUnblockText}>Bỏ chặn</Text>
                 )}
@@ -1433,12 +1440,12 @@ export default function ChatRoomScreen() {
               style={styles.attachBtn}
               disabled={sending || pickerBusy || loading || !canInteract}
             >
-              <Ionicons name="attach" size={24} color={Colors.textMuted} />
+              <Ionicons name="attach" size={24} color={colors.textMuted} />
             </TouchableOpacity>
             <TextInput
               style={styles.composerInput}
               placeholder="Nhập tin nhắn..."
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={input}
               onChangeText={setInput}
               editable={canInteract}
@@ -1451,12 +1458,12 @@ export default function ChatRoomScreen() {
               disabled={!input.trim() || sending || !canInteract}
             >
               {sending ? (
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <ActivityIndicator size="small" color={colors.primary} />
               ) : (
                 <Ionicons
                   name="send"
                   size={20}
-                  color={input.trim() && canInteract ? Colors.primary : Colors.textMuted}
+                  color={input.trim() && canInteract ? colors.primary : colors.textMuted}
                 />
               )}
             </TouchableOpacity>
@@ -1482,38 +1489,38 @@ export default function ChatRoomScreen() {
             <Text style={styles.sheetTitle}>Thông tin chi tiết</Text>
             {selectedAptDetails && (
               <ScrollView style={{ marginTop: 16, maxHeight: 400 }}>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 12 }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: 12 }}>
                   {selectedAptDetails.title || 'Lịch hẹn'}
                 </Text>
                 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>Ngày hẹn:</Text>
-                  <Text style={{ flex: 2, color: '#0F172A', fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.date}</Text>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>Ngày hẹn:</Text>
+                  <Text style={{ flex: 2, color: colors.textPrimary, fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.date}</Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>Thời gian:</Text>
-                  <Text style={{ flex: 2, color: '#0F172A', fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.start?.slice(0,5)} - {selectedAptDetails.end?.slice(0,5)}</Text>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>Thời gian:</Text>
+                  <Text style={{ flex: 2, color: colors.textPrimary, fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.start?.slice(0,5)} - {selectedAptDetails.end?.slice(0,5)}</Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>Hình thức:</Text>
-                  <Text style={{ flex: 2, color: '#0F172A', fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.meetingType === 'ONLINE' ? 'Trực tuyến' : 'Trực tiếp'}</Text>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>Hình thức:</Text>
+                  <Text style={{ flex: 2, color: colors.textPrimary, fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.meetingType === 'ONLINE' ? 'Trực tuyến' : 'Trực tiếp'}</Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>{selectedAptDetails.meetingType === 'ONLINE' ? 'Link/Phòng:' : 'Địa điểm:'}</Text>
-                  <Text style={{ flex: 2, color: '#0F172A', fontSize: 14, fontWeight: '500' }} selectable>{selectedAptDetails.locationOrLink || 'Chưa cung cấp'}</Text>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>{selectedAptDetails.meetingType === 'ONLINE' ? 'Link/Phòng:' : 'Địa điểm:'}</Text>
+                  <Text style={{ flex: 2, color: colors.textPrimary, fontSize: 14, fontWeight: '500' }} selectable>{selectedAptDetails.locationOrLink || 'Chưa cung cấp'}</Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>Tín dụng:</Text>
-                  <Text style={{ flex: 2, color: '#0F172A', fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.timeCreditAmount} Time Credit</Text>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>Tín dụng:</Text>
+                  <Text style={{ flex: 2, color: colors.textPrimary, fontSize: 14, fontWeight: '500' }}>{selectedAptDetails.timeCreditAmount} Time Credit</Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                  <Text style={{ flex: 1, color: Colors.textMuted, fontSize: 14 }}>Trạng thái:</Text>
-                  <Text style={{ flex: 2, color: selectedAptDetails.status === 'CONFIRMED' ? '#15803D' : (selectedAptDetails.status === 'CANCELLED' ? '#DC2626' : '#0F172A'), fontSize: 14, fontWeight: '700' }}>
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14 }}>Trạng thái:</Text>
+                  <Text style={{ flex: 2, color: selectedAptDetails.status === 'CONFIRMED' ? (isDark ? '#34D399' : '#15803D') : (selectedAptDetails.status === 'CANCELLED' ? colors.danger : colors.textPrimary), fontSize: 14, fontWeight: '700' }}>
                     {selectedAptDetails.status === 'PENDING' ? 'Chờ xác nhận' :
                      selectedAptDetails.status === 'CONFIRMED' ? 'Đã xác nhận' :
                      selectedAptDetails.status === 'UPCOMING' ? 'Sắp diễn ra' :
@@ -1527,11 +1534,11 @@ export default function ChatRoomScreen() {
                 </View>
 
                 {!!selectedAptDetails.cancelReason && (
-                  <View style={{ marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
-                    <Text style={{ color: '#991B1B', fontSize: 13, fontWeight: '700', marginBottom: 5 }}>
+                  <View style={{ marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: isDark ? 'rgba(220,38,38,0.16)' : '#FEF2F2', borderWidth: 1, borderColor: isDark ? 'rgba(248,113,113,0.4)' : '#FECACA' }}>
+                    <Text style={{ color: isDark ? '#FCA5A5' : '#991B1B', fontSize: 13, fontWeight: '700', marginBottom: 5 }}>
                       Thông tin phản hồi
                     </Text>
-                    <Text style={{ color: '#DC2626', fontSize: 13, lineHeight: 19 }}>
+                    <Text style={{ color: colors.danger, fontSize: 13, lineHeight: 19 }}>
                       <Text style={{ fontWeight: '700' }}>Lý do hủy: </Text>
                       {selectedAptDetails.cancelReason}
                     </Text>
@@ -1567,7 +1574,7 @@ export default function ChatRoomScreen() {
                 setProfileVisible(true);
               }}
             >
-              <Ionicons name="person-outline" size={22} color={Colors.textPrimary} />
+              <Ionicons name="person-outline" size={22} color={colors.textPrimary} />
               <Text style={styles.menuText}>Xem hồ sơ</Text>
             </TouchableOpacity>
             {!isCommunityChat && (
@@ -1580,8 +1587,8 @@ export default function ChatRoomScreen() {
                     openCreateAppointmentModal();
                   }}
                 >
-                  <Ionicons name="calendar" size={22} color={Colors.primary} />
-                  <Text style={[styles.menuText, { color: Colors.primary, fontWeight: '700' }]}>
+                  <Ionicons name="calendar" size={22} color={colors.primary} />
+                  <Text style={[styles.menuText, { color: colors.primary, fontWeight: '700' }]}>
                     {conversation?.activeAppointmentId ? 'Xem lịch hẹn hiện tại' : 'Tạo buổi học tiếp theo'}
                   </Text>
                 </TouchableOpacity>
@@ -1593,7 +1600,7 @@ export default function ChatRoomScreen() {
                     setRescheduleVisible(true);
                   }}
                 >
-                  <Ionicons name="calendar-outline" size={22} color={Colors.textPrimary} />
+                  <Ionicons name="calendar-outline" size={22} color={colors.textPrimary} />
                   <Text style={styles.menuText}>Đề xuất đổi lịch</Text>
                 </TouchableOpacity>
               </>
@@ -1604,8 +1611,8 @@ export default function ChatRoomScreen() {
                 onPress={confirmUnblock}
                 disabled={!conversation || blockActionBusy}
               >
-                <Ionicons name="lock-open-outline" size={22} color={Colors.secondary} />
-                <Text style={[styles.menuText, { color: Colors.secondary }]}>Bỏ chặn người dùng</Text>
+                <Ionicons name="lock-open-outline" size={22} color={colors.secondary} />
+                <Text style={[styles.menuText, { color: colors.secondary }]}>Bỏ chặn người dùng</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
@@ -1613,8 +1620,8 @@ export default function ChatRoomScreen() {
                 onPress={confirmBlock}
                 disabled={!conversation || blockActionBusy}
               >
-                <Ionicons name="ban-outline" size={22} color={Colors.danger} />
-                <Text style={[styles.menuText, { color: Colors.danger }]}>Chặn người dùng</Text>
+                <Ionicons name="ban-outline" size={22} color={colors.danger} />
+                <Text style={[styles.menuText, { color: colors.danger }]}>Chặn người dùng</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity 
@@ -1624,8 +1631,8 @@ export default function ChatRoomScreen() {
                 router.push({ pathname: '/report/create', params: { targetId: peerId, targetType: 'USER' } });
               }}
             >
-              <Ionicons name="alert-circle-outline" size={22} color={Colors.danger} />
-              <Text style={[styles.menuText, { color: Colors.danger }]}>Báo cáo người dùng</Text>
+              <Ionicons name="alert-circle-outline" size={22} color={colors.danger} />
+              <Text style={[styles.menuText, { color: colors.danger }]}>Báo cáo người dùng</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -1651,7 +1658,7 @@ export default function ChatRoomScreen() {
                 <Ionicons
                   name={r.icon as any}
                   size={20}
-                  color={reportReason === r.value ? Colors.primary : Colors.textMuted}
+                  color={reportReason === r.value ? colors.primary : colors.textMuted}
                 />
                 <Text
                   style={[styles.reasonText, reportReason === r.value && styles.reasonTextActive]}
@@ -1665,7 +1672,7 @@ export default function ChatRoomScreen() {
               <TextInput
                 style={styles.sheetInput}
                 placeholder="Mô tả chi tiết vấn đề..."
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={reportNote}
                 onChangeText={setReportNote}
                 multiline
@@ -1707,7 +1714,7 @@ export default function ChatRoomScreen() {
             <TextInput
               style={styles.sheetInput}
               placeholder="VD: Tối thứ Bảy 19:00"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={rescheduleTime}
               onChangeText={setRescheduleTime}
             />
@@ -1751,8 +1758,8 @@ export default function ChatRoomScreen() {
                 disabled={pickerBusy || sending}
                 onPress={() => void sendImage()}
               >
-                <View style={[styles.attachOptionIcon, { backgroundColor: '#E0F2FE' }]}>
-                  <Ionicons name="image" size={26} color="#0284C7" />
+                <View style={[styles.attachOptionIcon, { backgroundColor: isDark ? 'rgba(2,132,199,0.2)' : '#E0F2FE' }]}>
+                  <Ionicons name="image" size={26} color={isDark ? '#38BDF8' : '#0284C7'} />
                 </View>
                 <Text style={styles.attachOptionText}>Hình ảnh</Text>
               </TouchableOpacity>
@@ -1762,30 +1769,30 @@ export default function ChatRoomScreen() {
                 disabled={pickerBusy || sending}
                 onPress={() => void sendDocument()}
               >
-                <View style={[styles.attachOptionIcon, { backgroundColor: '#F3E8FF' }]}>
-                  <Ionicons name="document-text" size={26} color="#9333EA" />
+                <View style={[styles.attachOptionIcon, { backgroundColor: isDark ? 'rgba(147,51,234,0.2)' : '#F3E8FF' }]}>
+                  <Ionicons name="document-text" size={26} color={isDark ? '#C084FC' : '#9333EA'} />
                 </View>
                 <Text style={styles.attachOptionText}>Tài liệu</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.attachOption} onPress={() => { setAttachSheetVisible(false); sendLocation(); }}>
-                <View style={[styles.attachOptionIcon, { backgroundColor: '#DCFCE7' }]}>
-                  <Ionicons name="location" size={26} color="#16A34A" />
+                <View style={[styles.attachOptionIcon, { backgroundColor: isDark ? 'rgba(22,163,74,0.2)' : '#DCFCE7' }]}>
+                  <Ionicons name="location" size={26} color={isDark ? '#4ADE80' : '#16A34A'} />
                 </View>
                 <Text style={styles.attachOptionText}>Vị trí</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.attachOption} onPress={() => { setAttachSheetVisible(false); setMeetingVisible(true); }}>
-                <View style={[styles.attachOptionIcon, { backgroundColor: '#FFEDD5' }]}>
-                  <Ionicons name="videocam" size={26} color="#EA580C" />
+                <View style={[styles.attachOptionIcon, { backgroundColor: isDark ? 'rgba(234,88,12,0.2)' : '#FFEDD5' }]}>
+                  <Ionicons name="videocam" size={26} color={isDark ? '#FB923C' : '#EA580C'} />
                 </View>
                 <Text style={styles.attachOptionText}>Phòng họp</Text>
               </TouchableOpacity>
 
               {!isCommunityChat && (
                 <TouchableOpacity style={styles.attachOption} onPress={() => { setAttachSheetVisible(false); openCreateAppointmentModal(); }}>
-                  <View style={[styles.attachOptionIcon, { backgroundColor: '#FEF9C3' }]}>
-                    <Ionicons name="calendar" size={26} color="#CA8A04" />
+                  <View style={[styles.attachOptionIcon, { backgroundColor: isDark ? 'rgba(202,138,4,0.2)' : '#FEF9C3' }]}>
+                    <Ionicons name="calendar" size={26} color={isDark ? '#FACC15' : '#CA8A04'} />
                   </View>
                   <Text style={styles.attachOptionText}>
                     {conversation?.activeAppointmentId ? 'Xem lịch' : 'Buổi tiếp'}
@@ -1812,7 +1819,7 @@ export default function ChatRoomScreen() {
                 setMessageActionMsg(null);
               }}
             >
-              <Ionicons name="copy-outline" size={22} color={Colors.textPrimary} />
+              <Ionicons name="copy-outline" size={22} color={colors.textPrimary} />
               <Text style={styles.menuText}>Sao chép nội dung</Text>
             </TouchableOpacity>
 
@@ -1831,7 +1838,7 @@ export default function ChatRoomScreen() {
                 }
               }}
             >
-              <Ionicons name="trash-bin-outline" size={22} color={Colors.textPrimary} />
+              <Ionicons name="trash-bin-outline" size={22} color={colors.textPrimary} />
               <Text style={styles.menuText}>Xóa ở phía tôi</Text>
             </TouchableOpacity>
 
@@ -1851,8 +1858,8 @@ export default function ChatRoomScreen() {
                   }
                 }}
               >
-                <Ionicons name="arrow-undo-outline" size={22} color={Colors.danger} />
-                <Text style={[styles.menuText, { color: Colors.danger }]}>Thu hồi tin nhắn</Text>
+                <Ionicons name="arrow-undo-outline" size={22} color={colors.danger} />
+                <Text style={[styles.menuText, { color: colors.danger }]}>Thu hồi tin nhắn</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1872,7 +1879,7 @@ export default function ChatRoomScreen() {
             <TextInput
               style={styles.sheetInput}
               placeholder="https://meet.google.com/..."
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={meetingLink}
               onChangeText={setMeetingLink}
               autoCapitalize="none"
@@ -1958,7 +1965,7 @@ export default function ChatRoomScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Đóng đề xuất lịch hẹn"
               >
-                <Ionicons name="close" size={22} color={Colors.textMuted} />
+                <Ionicons name="close" size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
             <Text style={styles.sheetDesc}>Điền thông tin bên dưới, người kia sẽ thấy và có thể phản hồi trong chat</Text>
@@ -1974,34 +1981,34 @@ export default function ChatRoomScreen() {
                 if (appointmentLocationFocusedRef.current) revealAppointmentLocation();
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 4 }}>Tiêu đề *</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 4 }}>Tiêu đề *</Text>
               <TextInput
                 style={[styles.sheetInput, { marginBottom: 12 }]}
                 placeholder="VD: Học lập trình Java buổi 1..."
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={aptTitle}
                 onChangeText={setAptTitle}
               />
 
             {/* Chọn Ngày */}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Ngày hẹn *</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>Ngày hẹn *</Text>
             <TouchableOpacity
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                 paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
-                borderWidth: 1.5, borderColor: '#0D9488', backgroundColor: '#F0FDFA', marginBottom: 12
+                borderWidth: 1.5, borderColor: colors.secondary, backgroundColor: isDark ? 'rgba(45,212,191,0.12)' : '#F0FDFA', marginBottom: 12
               }}
               onPress={() => setPickerMode('date')}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="calendar-outline" size={20} color="#0D9488" style={{ marginRight: 10 }} />
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A' }}>{aptDate || 'Chọn ngày'}</Text>
+                <Ionicons name="calendar-outline" size={20} color={colors.secondary} style={{ marginRight: 10 }} />
+                <Text style={{ fontSize: 14, fontWeight: 'bold', color: colors.textPrimary }}>{aptDate || 'Chọn ngày'}</Text>
               </View>
-              <Ionicons name="chevron-down" size={20} color="#0D9488" />
+              <Ionicons name="chevron-down" size={20} color={colors.secondary} />
             </TouchableOpacity>
 
             {/* Chọn Time Credit */}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Số Time Credit (1 TC = 1 giờ) *</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>Số Time Credit (1 TC = 1 giờ) *</Text>
             <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
               {CREDIT_OPTIONS.map((opt) => {
                 const active = aptCredit === opt.tc;
@@ -2010,8 +2017,8 @@ export default function ChatRoomScreen() {
                     key={opt.tc}
                     style={{
                       flex: 1, paddingVertical: 8, borderRadius: 10,
-                      borderWidth: 1.5, borderColor: active ? '#0D9488' : '#E2E8F0',
-                      backgroundColor: active ? '#0D9488' : '#F8FAFC',
+                      borderWidth: 1.5, borderColor: active ? '#0D9488' : colors.border,
+                      backgroundColor: active ? '#0D9488' : (isDark ? colors.surfaceContainer : '#F8FAFC'),
                       alignItems: 'center'
                     }}
                     onPress={() => {
@@ -2019,38 +2026,38 @@ export default function ChatRoomScreen() {
                       updateEndTime(aptStart, opt.tc);
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: active ? '#fff' : '#334155' }}>{opt.label}</Text>
-                    <Text style={{ fontSize: 10, color: active ? '#CCFBF1' : '#64748B' }}>{opt.desc}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: active ? '#fff' : colors.textPrimary }}>{opt.label}</Text>
+                    <Text style={{ fontSize: 10, color: active ? '#CCFBF1' : colors.textMuted }}>{opt.desc}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
             {/* Chọn Khung Giờ */}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Khung giờ bắt đầu *</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>Khung giờ bắt đầu *</Text>
             <TouchableOpacity
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                 paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
-                borderWidth: 1.5, borderColor: '#0D9488', backgroundColor: '#F0FDFA', marginBottom: 8
+                borderWidth: 1.5, borderColor: colors.secondary, backgroundColor: isDark ? 'rgba(45,212,191,0.12)' : '#F0FDFA', marginBottom: 8
               }}
               onPress={() => setPickerMode('time')}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="time-outline" size={20} color="#0D9488" style={{ marginRight: 10 }} />
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A' }}>{aptStart || 'Chọn giờ'}</Text>
+                <Ionicons name="time-outline" size={20} color={colors.secondary} style={{ marginRight: 10 }} />
+                <Text style={{ fontSize: 14, fontWeight: 'bold', color: colors.textPrimary }}>{aptStart || 'Chọn giờ'}</Text>
               </View>
-              <Ionicons name="chevron-down" size={20} color="#0D9488" />
+              <Ionicons name="chevron-down" size={20} color={colors.secondary} />
             </TouchableOpacity>
-            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#CCFBF1', marginBottom: 12 }}>
-              <Ionicons name="time" size={16} color="#0D9488" style={{ marginRight: 8 }} />
-              <Text style={{ fontSize: 12, color: '#0F172A' }}>
-                Khung giờ: <Text style={{ fontWeight: 'bold', color: '#0D9488' }}>{aptStart} ➔ {aptEnd}</Text> ({aptCredit} TC)
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(45,212,191,0.12)' : '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(45,212,191,0.35)' : '#CCFBF1', marginBottom: 12 }}>
+              <Ionicons name="time" size={16} color={colors.secondary} style={{ marginRight: 8 }} />
+              <Text style={{ fontSize: 12, color: colors.textPrimary }}>
+                Khung giờ: <Text style={{ fontWeight: 'bold', color: colors.secondary }}>{aptStart} ➔ {aptEnd}</Text> ({aptCredit} TC)
               </Text>
             </View>
 
             {/* Chọn Hình Thức */}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Hình thức gặp mặt *</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>Hình thức gặp mặt *</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
               {(['ONLINE', 'OFFLINE'] as const).map((fmt) => {
                 const active = aptFormat === fmt;
@@ -2060,16 +2067,16 @@ export default function ChatRoomScreen() {
                     style={{
                       flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                       paddingVertical: 10, borderRadius: 10, gap: 6,
-                      borderWidth: 1.5, borderColor: active ? '#0D9488' : '#E2E8F0',
-                      backgroundColor: active ? '#F0FDFA' : '#F8FAFC',
+                      borderWidth: 1.5, borderColor: active ? colors.secondary : colors.border,
+                      backgroundColor: active ? (isDark ? 'rgba(45,212,191,0.14)' : '#F0FDFA') : (isDark ? colors.surfaceContainer : '#F8FAFC'),
                     }}
                     onPress={() => {
                       setAptFormat(fmt);
                       setAptLocation('');
                     }}
                   >
-                    <Ionicons name={fmt === 'ONLINE' ? 'videocam-outline' : 'location-outline'} size={16} color={active ? '#0D9488' : '#64748B'} />
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: active ? '#0D9488' : '#64748B' }}>
+                    <Ionicons name={fmt === 'ONLINE' ? 'videocam-outline' : 'location-outline'} size={16} color={active ? colors.secondary : colors.textMuted} />
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: active ? colors.secondary : colors.textMuted }}>
                       {fmt === 'ONLINE' ? 'Trực tuyến' : 'Trực tiếp'}
                     </Text>
                   </TouchableOpacity>
@@ -2078,13 +2085,13 @@ export default function ChatRoomScreen() {
             </View>
 
             {/* Link họp / Địa điểm */}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>
               {aptFormat === 'ONLINE' ? 'Link họp *' : 'Địa điểm gặp mặt'}
             </Text>
             <TextInput
               style={[styles.sheetInput, { marginBottom: aptFormat === 'OFFLINE' ? 8 : 16 }]}
               placeholder={aptFormat === 'ONLINE' ? 'https://meet.google.com/...' : 'Nhà sách, quán café, trường... (không bắt buộc)'}
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={aptLocation}
               onChangeText={setAptLocation}
               autoCapitalize="none"
@@ -2101,11 +2108,11 @@ export default function ChatRoomScreen() {
             />
             {aptFormat === 'OFFLINE' && (
               <TouchableOpacity 
-                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#0D9488', marginBottom: 16 }}
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(45,212,191,0.12)' : '#F0FDFA', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.secondary, marginBottom: 16 }}
                 onPress={() => setMapPickerVisible(true)}
               >
-                <Ionicons name="map-outline" size={18} color="#0D9488" style={{ marginRight: 6 }} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#0D9488' }}>Chọn trên bản đồ</Text>
+                <Ionicons name="map-outline" size={18} color={colors.secondary} style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.secondary }}>Chọn trên bản đồ</Text>
               </TouchableOpacity>
             )}
             </ScrollView>
@@ -2123,7 +2130,7 @@ export default function ChatRoomScreen() {
                 disabled={creatingApt}
               >
                 {creatingApt ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
                 ) : (
                   <Text style={styles.sheetBtnPrimaryText}>Xác nhận tạo</Text>
                 )}
@@ -2159,8 +2166,8 @@ export default function ChatRoomScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   // Header
@@ -2170,23 +2177,23 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 6,
     paddingVertical: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
   headerPerson: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
   headerNameRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  headerName: { fontSize: 15, fontWeight: '700', color: '#0F172A', flexShrink: 1 },
-  headerSub: { fontSize: 12, color: Colors.primary },
+  headerName: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, flexShrink: 1 },
+  headerSub: { fontSize: 12, color: colors.primary },
   controlDisabled: { opacity: 0.45 },
 
   // Dải ngày
   dateWrap: { alignItems: 'center', marginVertical: 10 },
   dateText: {
     fontSize: 11,
-    color: Colors.textMuted,
-    backgroundColor: '#E2E8F0',
+    color: colors.textMuted,
+    backgroundColor: isDark ? colors.surfaceContainer : '#E2E8F0',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 10,
@@ -2197,9 +2204,9 @@ const styles = StyleSheet.create({
   systemWrap: { alignItems: 'center', marginVertical: 10, paddingHorizontal: 30 },
   systemText: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#EFF6FF',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
@@ -2214,27 +2221,27 @@ const styles = StyleSheet.create({
   bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
   bubbleMine: { borderBottomRightRadius: 6 },
   bubbleTheirs: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderBottomLeftRadius: 6,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
-  msgText: { fontSize: 14, color: '#1E293B', lineHeight: 20 },
+  msgText: { fontSize: 14, color: colors.textPrimary, lineHeight: 20 },
   msgTextMine: { color: '#FFFFFF' },
-  msgTime: { fontSize: 10, color: Colors.textMuted, alignSelf: 'flex-end', marginTop: 4 },
+  msgTime: { fontSize: 10, color: colors.textMuted, alignSelf: 'flex-end', marginTop: 4 },
   msgTimeMine: { color: '#D1FAE5' },
 
-  msgImage: { width: 210, height: 210, borderRadius: 12, backgroundColor: '#E2E8F0' },
+  msgImage: { width: 210, height: 210, borderRadius: 12, backgroundColor: isDark ? colors.surfaceContainer : '#E2E8F0' },
   imageError: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
-  imageErrorText: { marginTop: 8, fontSize: 13, fontWeight: '600', color: '#475569' },
-  imageRetryText: { marginTop: 3, fontSize: 11, color: Colors.secondary },
+  imageErrorText: { marginTop: 8, fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  imageRetryText: { marginTop: 3, fontSize: 11, color: colors.secondary },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 180 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 190 },
-  fileName: { fontSize: 13, fontWeight: '600', color: '#1E293B' },
-  fileMeta: { fontSize: 11, color: Colors.textMuted, marginTop: 1 },
+  fileName: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  fileMeta: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
 
   emptyWrap: { paddingVertical: 40, alignItems: 'center', transform: [{ scaleY: -1 }] },
-  emptyText: { fontSize: 13, color: Colors.textMuted, textAlign: 'center' },
+  emptyText: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
 
   // Ô soạn tin
   composer: {
@@ -2243,20 +2250,20 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
   },
   attachBtn: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
   composerInput: {
     flex: 1,
     maxHeight: 110,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9',
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#0F172A',
+    color: colors.textPrimary,
   },
   sendBtn: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
   sendBtnDisabled: { opacity: 0.6 },
@@ -2266,9 +2273,9 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: isDark ? 'rgba(234,88,12,0.14)' : '#FFF7ED',
     borderTopWidth: 1,
-    borderTopColor: '#FED7AA',
+    borderTopColor: isDark ? 'rgba(251,146,60,0.35)' : '#FED7AA',
   },
   blockedNoticeIcon: {
     width: 36,
@@ -2276,11 +2283,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: isDark ? 'rgba(220,38,38,0.2)' : '#FEE2E2',
   },
   blockedNoticeBody: { flex: 1 },
-  blockedNoticeTitle: { color: '#9A3412', fontSize: 13, fontWeight: '700' },
-  blockedNoticeText: { color: '#7C2D12', fontSize: 11, lineHeight: 16, marginTop: 2 },
+  blockedNoticeTitle: { color: isDark ? '#FDBA74' : '#9A3412', fontSize: 13, fontWeight: '700' },
+  blockedNoticeText: { color: isDark ? '#FED7AA' : '#7C2D12', fontSize: 11, lineHeight: 16, marginTop: 2 },
   noticeUnblockButton: {
     minWidth: 72,
     minHeight: 36,
@@ -2288,24 +2295,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 18,
     paddingHorizontal: 12,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0',
   },
-  noticeUnblockText: { color: Colors.secondary, fontSize: 12, fontWeight: '700' },
+  noticeUnblockText: { color: colors.secondary, fontSize: 12, fontWeight: '700' },
 
   // Modal chung
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
   modalHandle: {
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: colors.border,
     alignSelf: 'center',
     marginBottom: 14,
   },
   menuSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: 12,
@@ -2313,10 +2320,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15 },
-  menuText: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
+  menuText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
 
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: 12,
@@ -2347,19 +2354,19 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
   },
-  sheetTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
-  sheetDesc: { fontSize: 13, color: Colors.textMuted, marginTop: 4, marginBottom: 14, lineHeight: 18 },
+  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  sheetDesc: { fontSize: 13, color: colors.textMuted, marginTop: 4, marginBottom: 14, lineHeight: 18 },
   sheetInput: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDark ? colors.surfaceContainer : '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: '#0F172A',
+    color: colors.textPrimary,
     marginTop: 10,
     minHeight: 46,
   },
@@ -2371,19 +2378,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     marginBottom: 8,
   },
-  reasonRowActive: { backgroundColor: '#ECFDF5', borderColor: Colors.primary },
-  reasonText: { fontSize: 14, color: '#334155' },
-  reasonTextActive: { color: Colors.secondary, fontWeight: '600' },
+  reasonRowActive: { backgroundColor: isDark ? 'rgba(16,185,129,0.16)' : '#ECFDF5', borderColor: colors.primary },
+  reasonText: { fontSize: 14, color: colors.textSecondary },
+  reasonTextActive: { color: colors.secondary, fontWeight: '600' },
 
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 16, alignItems: 'center' },
   sheetBtn: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  sheetBtnGhost: { backgroundColor: '#F1F5F9' },
-  sheetBtnGhostText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
-  sheetBtnPrimary: { backgroundColor: Colors.primary },
-  sheetBtnPrimaryText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+  sheetBtnGhost: { backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9' },
+  sheetBtnGhostText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+  sheetBtnPrimary: { backgroundColor: colors.primary },
+  sheetBtnPrimaryText: { fontSize: 14, fontWeight: '700', color: colors.onPrimary },
 
   imageOverlay: {
     flex: 1,
@@ -2414,5 +2421,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  attachOptionText: { fontSize: 12, color: '#334155', fontWeight: '500' }
+  attachOptionText: { fontSize: 12, color: colors.textSecondary, fontWeight: '500' }
 });

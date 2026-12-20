@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Colors, Fonts, Spacing, Radius } from '@constants/Colors';
+import { Fonts, Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import Logo from '@components/Logo';
 import { StatusBar } from 'expo-status-bar';
 
@@ -33,6 +35,8 @@ const SLIDES = [
 ];
 
 export default function OnboardingScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
@@ -62,7 +66,7 @@ export default function OnboardingScreen() {
           <Text style={styles.title}>{item.title}</Text>
           <Text style={[
             styles.subtitle, 
-            { color: item.id === '2' ? Colors.accent : (item.id === '3' ? '#0284C7' : Colors.primary) }
+            { color: item.id === '2' ? colors.accent : (item.id === '3' ? (isDark ? '#38BDF8' : '#0284C7') : colors.primary) }
           ]}>
             {item.subtitle}
           </Text>
@@ -74,7 +78,7 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={styles.header}>
         <TouchableOpacity onPress={handleSkip}>
           <Text style={styles.skipText}>Bỏ qua</Text>
@@ -102,7 +106,7 @@ export default function OnboardingScreen() {
               style={[
                 styles.dot,
                 currentIndex === index && styles.dotActive,
-                currentIndex === index && index === 1 && { backgroundColor: Colors.accent } // Orange dot for 2nd screen
+                currentIndex === index && index === 1 && { backgroundColor: colors.accent } // Orange dot for 2nd screen
               ]}
             />
           ))}
@@ -118,10 +122,10 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.bgLight,
+    backgroundColor: colors.bgScreen,
   },
   header: {
     flexDirection: 'row',
@@ -130,7 +134,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
   },
   skipText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 16,
     fontFamily: Fonts.medium,
   },
@@ -147,7 +151,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
   },
   placeholderText: {
-    color: 'rgba(0,0,0,0.05)',
+    color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
     fontSize: 40,
     fontWeight: 'bold',
   },
@@ -157,7 +161,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: 'bold',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontFamily: Fonts.bold,
     marginBottom: Spacing.sm,
   },
@@ -169,7 +173,7 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 15,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontFamily: Fonts.regular,
     lineHeight: 24,
   },
@@ -186,22 +190,22 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.border,
     marginHorizontal: 4,
   },
   dotActive: {
     width: 24,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   nextButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     height: 56,
     borderRadius: Radius.lg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   nextButtonText: {
-    color: '#FFF',
+    color: colors.onPrimary,
     fontSize: 18,
     fontWeight: 'bold',
     fontFamily: Fonts.bold,

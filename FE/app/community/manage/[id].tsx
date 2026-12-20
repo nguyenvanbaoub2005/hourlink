@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput, Image, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import CommunityApi from '@api/community';
 import UserProfileSheet from '@components/UserProfileSheet';
 import { safeGoBack } from '@utils/navigation';
 import type { ActivityResponse, ParticipantResponse } from '@types';
 
 export default function ManageParticipantsScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [participants, setParticipants] = useState<ParticipantResponse[]>([]);
@@ -153,14 +157,14 @@ export default function ManageParticipantsScreen() {
               <Ionicons
                 name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
                 size={24}
-                color={isSelected ? Colors.primary : Colors.border}
+                color={isSelected ? colors.primary : colors.border}
               />
             ) : item.status === 'CONFIRMED' ? (
-              <Ionicons name="checkmark-done-circle" size={24} color="#059669" />
+              <Ionicons name="checkmark-done-circle" size={24} color={isDark ? '#34D399' : '#059669'} />
             ) : item.status === 'ABSENT' ? (
-              <Ionicons name="close-circle" size={24} color="#DC2626" />
+              <Ionicons name="close-circle" size={24} color={colors.danger} />
             ) : (
-              <Ionicons name="ban" size={24} color={Colors.textMuted} />
+              <Ionicons name="ban" size={24} color={colors.textMuted} />
             )}
           </TouchableOpacity>
 
@@ -186,7 +190,7 @@ export default function ManageParticipantsScreen() {
                 <Text style={styles.statusCancelled}>Đã hủy</Text>
               )}
             </View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
 
           {isRegistered && isSelected && (
@@ -196,6 +200,7 @@ export default function ManageParticipantsScreen() {
               onChangeText={(value) => setHoursById(current => ({ ...current, [item.id]: value }))}
               keyboardType="decimal-pad"
               placeholder="Giờ"
+              placeholderTextColor={colors.textMuted}
             />
           )}
         </View>
@@ -203,7 +208,7 @@ export default function ManageParticipantsScreen() {
         {!!item.evidence?.length && (
           <View style={styles.evidenceSection}>
             <View style={styles.evidenceHeader}>
-              <Ionicons name="camera-outline" size={17} color="#0D9488" />
+              <Ionicons name="camera-outline" size={17} color={colors.secondary} />
               <Text style={styles.evidenceTitle}>Minh chứng ({item.evidence.length} ảnh)</Text>
               {!!item.evidenceSubmittedAt && (
                 <Text style={styles.evidenceDate}>
@@ -229,14 +234,14 @@ export default function ManageParticipantsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/community/mine')} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Quản lý người tham gia</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></View>
+        <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
       ) : (
         <>
           <View style={styles.topActions}>
@@ -275,7 +280,7 @@ export default function ManageParticipantsScreen() {
               value={confirmNote}
               onChangeText={setConfirmNote}
               placeholder="Ghi chú xác nhận / lý do vắng mặt"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
             />
             <Text style={styles.creditRule}>Credit được cộng theo quy đổi 1 giờ thực tế = 1 TC.</Text>
             <View style={styles.actionRow}>
@@ -285,7 +290,7 @@ export default function ManageParticipantsScreen() {
                 disabled={selectedIds.size === 0 || confirming || markingAbsent}
               >
                 {markingAbsent
-                  ? <ActivityIndicator color="#DC2626" />
+                  ? <ActivityIndicator color={colors.danger} />
                   : <Text style={styles.absentBtnText}>Đánh dấu vắng</Text>}
               </TouchableOpacity>
               <TouchableOpacity
@@ -293,7 +298,7 @@ export default function ManageParticipantsScreen() {
                 onPress={handleConfirm}
                 disabled={selectedIds.size === 0 || confirming || markingAbsent}
               >
-                {confirming ? <ActivityIndicator color="#fff" /> : <Text style={styles.confirmBtnText}>Xác nhận & Tặng Credit</Text>}
+                {confirming ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.confirmBtnText}>Xác nhận & Tặng Credit</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -318,56 +323,56 @@ export default function ManageParticipantsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   
-  topActions: { flexDirection: 'row', justifyContent: 'space-between', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  selectAllText: { color: Colors.primary, fontWeight: 'bold' },
-  countText: { color: Colors.textMuted },
+  topActions: { flexDirection: 'row', justifyContent: 'space-between', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  selectAllText: { color: colors.primary, fontWeight: 'bold' },
+  countText: { color: colors.textMuted },
   
   list: { padding: Spacing.md },
-  card: { backgroundColor: '#fff', padding: Spacing.md, borderRadius: Radius.md, marginBottom: 8, borderWidth: 1, borderColor: Colors.border },
-  cardSelected: { borderColor: Colors.primary, backgroundColor: '#F0FDF4' },
+  card: { backgroundColor: colors.surfaceCard, padding: Spacing.md, borderRadius: Radius.md, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
+  cardSelected: { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(16,185,129,0.14)' : '#F0FDF4' },
   cardRow: { flexDirection: 'row', alignItems: 'center' },
   selectButton: { paddingVertical: 8, paddingRight: 12 },
   profileButton: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   userInfo: { flex: 1, minWidth: 0 },
-  evidenceSection: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0' },
+  evidenceSection: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
   evidenceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  evidenceTitle: { color: '#0D9488', fontWeight: '700', fontSize: 13 },
-  evidenceDate: { marginLeft: 'auto', color: Colors.textMuted, fontSize: 11 },
+  evidenceTitle: { color: colors.secondary, fontWeight: '700', fontSize: 13 },
+  evidenceDate: { marginLeft: 'auto', color: colors.textMuted, fontSize: 11 },
   evidenceImages: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 },
-  evidenceThumbnail: { width: 64, height: 64, borderRadius: Radius.sm, backgroundColor: '#E2E8F0' },
-  evidenceNote: { color: Colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 8 },
+  evidenceThumbnail: { width: 64, height: 64, borderRadius: Radius.sm, backgroundColor: isDark ? colors.surfaceContainer : '#E2E8F0' },
+  evidenceNote: { color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 8 },
   
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  avatarLetter: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  userName: { fontSize: 16, fontWeight: 'bold', color: Colors.textPrimary, marginBottom: 4 },
-  statusRegistered: { color: '#D97706', fontSize: 13 },
-  statusConfirmed: { color: '#059669', fontSize: 13, fontWeight: 'bold' },
-  statusAbsent: { color: '#DC2626', fontSize: 13, fontWeight: '600' },
-  statusCancelled: { color: '#EF4444', fontSize: 13 },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  avatarLetter: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' },
+  userName: { fontSize: 16, fontWeight: 'bold', color: colors.textPrimary, marginBottom: 4 },
+  statusRegistered: { color: isDark ? '#FBBF24' : '#D97706', fontSize: 13 },
+  statusConfirmed: { color: isDark ? '#34D399' : '#059669', fontSize: 13, fontWeight: 'bold' },
+  statusAbsent: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+  statusCancelled: { color: colors.danger, fontSize: 13 },
   
-  emptyText: { textAlign: 'center', color: Colors.textMuted, marginTop: 40 },
+  emptyText: { textAlign: 'center', color: colors.textMuted, marginTop: 40 },
   
-  bottomBar: { padding: Spacing.md, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: Colors.border },
+  bottomBar: { padding: Spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   hoursInputRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  hoursLabel: { fontSize: 15, fontWeight: '500', marginRight: 12 },
-  hoursInput: { borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, flex: 1, fontSize: 16 },
-  itemHours: { width: 64, borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 6, textAlign: 'center' },
-  noteInput: { borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
-  notice: { marginHorizontal: Spacing.md, marginTop: 10, padding: 10, backgroundColor: '#FEF3C7', borderRadius: Radius.md },
-  noticeText: { color: '#92400E', fontSize: 13 },
-  creditRule: { color: Colors.textMuted, fontSize: 12, marginBottom: 10 },
+  hoursLabel: { fontSize: 15, fontWeight: '500', marginRight: 12, color: colors.textPrimary },
+  hoursInput: { borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, flex: 1, fontSize: 16, color: colors.textPrimary, backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard },
+  itemHours: { width: 64, borderWidth: 1, borderColor: colors.primary, borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 6, textAlign: 'center', color: colors.textPrimary, backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard },
+  noteInput: { borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12, color: colors.textPrimary, backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard },
+  notice: { marginHorizontal: Spacing.md, marginTop: 10, padding: 10, backgroundColor: isDark ? 'rgba(245,158,11,0.16)' : '#FEF3C7', borderRadius: Radius.md },
+  noticeText: { color: isDark ? '#FDE68A' : '#92400E', fontSize: 13 },
+  creditRule: { color: colors.textMuted, fontSize: 12, marginBottom: 10 },
   actionRow: { flexDirection: 'row', gap: 10 },
-  absentBtn: { flex: 1, borderWidth: 1, borderColor: '#DC2626', padding: 14, borderRadius: Radius.md, alignItems: 'center' },
-  absentBtnText: { color: '#DC2626', fontSize: 14, fontWeight: 'bold' },
-  confirmBtn: { flex: 1.4, backgroundColor: Colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
-  confirmBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  absentBtn: { flex: 1, borderWidth: 1, borderColor: colors.danger, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
+  absentBtnText: { color: colors.danger, fontSize: 14, fontWeight: 'bold' },
+  confirmBtn: { flex: 1.4, backgroundColor: colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
+  confirmBtnText: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' },
   disabledBtn: { opacity: 0.5 },
   previewOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' },
   previewClose: { position: 'absolute', right: 18, top: 50, zIndex: 2, padding: 8 },

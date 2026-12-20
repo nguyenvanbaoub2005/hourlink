@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -13,6 +14,8 @@ import { safeGoBack } from '@utils/navigation';
 
 export default function EditProfileScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<ProfileUpdateRequest>({
@@ -103,7 +106,7 @@ export default function EditProfileScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </SafeAreaView>
     );
   }
@@ -112,7 +115,7 @@ export default function EditProfileScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chỉnh sửa hồ sơ</Text>
         <TouchableOpacity onPress={handleSave} disabled={saving}>
@@ -147,7 +150,7 @@ export default function EditProfileScreen() {
             value={profile.fullName}
             onChangeText={(text) => setProfile({ ...profile, fullName: text })}
             placeholder="Nhập họ và tên"
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
         </View>
 
@@ -158,7 +161,7 @@ export default function EditProfileScreen() {
             value={profile.bio}
             onChangeText={(text) => setProfile({ ...profile, bio: text })}
             placeholder="Viết vài dòng giới thiệu về bản thân..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
             multiline
             numberOfLines={4}
             textAlignVertical="top"
@@ -172,7 +175,7 @@ export default function EditProfileScreen() {
             value={profile.occupation}
             onChangeText={(text) => setProfile({ ...profile, occupation: text })}
             placeholder="Sinh viên, Kỹ sư, Lập trình viên..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
         </View>
 
@@ -191,7 +194,7 @@ export default function EditProfileScreen() {
             value={profile.languages}
             onChangeText={(text) => setProfile({ ...profile, languages: text })}
             placeholder="Tiếng Việt, Tiếng Anh..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
         </View>
 
@@ -202,7 +205,7 @@ export default function EditProfileScreen() {
             value={profile.phone}
             onChangeText={(text) => setProfile({ ...profile, phone: text })}
             placeholder="Số điện thoại liên lạc"
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
             keyboardType="phone-pad"
           />
         </View>
@@ -213,7 +216,7 @@ export default function EditProfileScreen() {
             style={[styles.input, styles.readOnlyInput]}
             value={profile.email}
             placeholder="Địa chỉ email"
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
             keyboardType="email-address"
             autoCapitalize="none"
             editable={false}
@@ -227,53 +230,56 @@ export default function EditProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  loadingContainer: { flex: 1, backgroundColor: Colors.bgScreen, justifyContent: 'center', alignItems: 'center' },
-  container: { flex: 1, backgroundColor: Colors.bgScreen },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  loadingContainer: { flex: 1, backgroundColor: colors.bgScreen, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '600', color: Colors.textPrimary },
-  saveText: { color: Colors.primary, fontSize: 16, fontWeight: '600', padding: 4 },
+  headerTitle: { fontSize: 18, fontWeight: '600', color: colors.textPrimary },
+  saveText: { color: colors.primary, fontSize: 16, fontWeight: '600', padding: 4 },
   content: { padding: Spacing.md },
   avatarSection: { alignItems: 'center', marginBottom: Spacing.xl, marginTop: Spacing.sm },
   avatarWrapper: { position: 'relative' },
   avatar: { width: 100, height: 100, borderRadius: 50 },
-  avatarPlaceholder: { backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
-  avatarInitial: { color: '#fff', fontSize: 40, fontWeight: 'bold' },
+  avatarPlaceholder: { backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  avatarInitial: { color: colors.onPrimary, fontSize: 40, fontWeight: 'bold' },
   editIconBadge: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     width: 28,
     height: 28,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#fff'
+    borderColor: colors.bgScreen,
   },
   formGroup: { marginBottom: Spacing.md },
-  label: { fontSize: 14, color: Colors.textSecondary, marginBottom: Spacing.xs, fontWeight: '500' },
+  label: { fontSize: 14, color: colors.textSecondary, marginBottom: Spacing.xs, fontWeight: '500' },
   input: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.md,
     padding: Spacing.md,
     fontSize: 16,
-    color: Colors.textPrimary
+    color: colors.textPrimary,
   },
-  readOnlyInput: { backgroundColor: '#F1F5F9', color: Colors.textSecondary },
-  fieldHint: { color: Colors.textMuted, fontSize: 12, marginTop: 6 },
-  textArea: { minHeight: 100 }
+  readOnlyInput: {
+    backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9',
+    color: colors.textSecondary,
+  },
+  fieldHint: { color: colors.textMuted, fontSize: 12, marginTop: 6 },
+  textArea: { minHeight: 100 },
 });

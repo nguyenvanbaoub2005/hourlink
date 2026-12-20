@@ -18,7 +18,8 @@ import Avatar from '@components/Avatar';
 import { useChatStore } from '@store/chatStore';
 import { safeGoBack } from '@utils/navigation';
 import { initFirebaseAuth, isRealtimeReady } from '@lib/firebase';
-import { Colors } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import { formatConversationTime } from '@utils/chatFormat';
 import type { Conversation, MessageType } from '@types';
 
@@ -32,6 +33,8 @@ const PREVIEW_LABEL: Partial<Record<MessageType, string>> = {
 };
 
 export default function ConversationListScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const { conversations, setConversations, setRealtimeReady } = useChatStore();
 
@@ -171,7 +174,7 @@ export default function ConversationListScreen() {
       {/* ── Header ─────────────────────────────────────────────── */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Tin nhắn</Text>
         <View style={{ width: 38 }} />
@@ -179,18 +182,18 @@ export default function ConversationListScreen() {
 
       {/* ── Ô tìm kiếm ─────────────────────────────────────────── */}
       <View style={styles.searchWrap}>
-        <Ionicons name="search" size={18} color={Colors.textMuted} />
+        <Ionicons name="search" size={18} color={colors.textMuted} />
         <TextInput
           style={styles.searchInput}
           placeholder="Tìm kiếm cuộc trò chuyện..."
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
           returnKeyType="search"
         />
         {search.length > 0 && (
           <TouchableOpacity onPress={() => setSearch('')}>
-            <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -198,11 +201,11 @@ export default function ConversationListScreen() {
       {/* ── Danh sách ──────────────────────────────────────────── */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : filtered.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="chatbubbles-outline" size={52} color={Colors.textMuted} />
+          <Ionicons name="chatbubbles-outline" size={52} color={colors.textMuted} />
           <Text style={styles.emptyTitle}>
             {search ? 'Không tìm thấy cuộc trò chuyện' : 'Chưa có cuộc trò chuyện nào'}
           </Text>
@@ -231,7 +234,7 @@ export default function ConversationListScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={Colors.primary}
+              tintColor={colors.primary}
             />
           }
         />
@@ -240,8 +243,8 @@ export default function ConversationListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
 
   header: {
     flexDirection: 'row',
@@ -251,20 +254,22 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   backBtn: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
+  headerTitle: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
 
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9',
     marginHorizontal: 16,
     marginBottom: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 14,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.border,
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#0F172A', padding: 0 },
+  searchInput: { flex: 1, fontSize: 14, color: colors.textPrimary, padding: 0 },
 
   row: {
     flexDirection: 'row',
@@ -273,37 +278,37 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 12,
   },
-  separator: { height: 1, backgroundColor: '#F1F5F9', marginLeft: 76 },
+  separator: { height: 1, backgroundColor: colors.border, marginLeft: 76 },
 
   rowBody: { flex: 1, gap: 2 },
-  name: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  skill: { fontSize: 12, color: Colors.secondary },
-  preview: { fontSize: 13, color: Colors.textMuted },
-  previewUnread: { color: '#334155', fontWeight: '600' },
+  name: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  skill: { fontSize: 12, color: colors.secondary },
+  preview: { fontSize: 13, color: colors.textMuted },
+  previewUnread: { color: colors.textPrimary, fontWeight: '600' },
 
   rowMeta: { alignItems: 'flex-end', gap: 6 },
-  time: { fontSize: 11, color: Colors.textMuted },
-  timeUnread: { color: Colors.secondary, fontWeight: '600' },
+  time: { fontSize: 11, color: colors.textMuted },
+  timeUnread: { color: colors.secondary, fontWeight: '600' },
   badge: {
     minWidth: 20,
     height: 20,
     paddingHorizontal: 6,
     borderRadius: 10,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  badgeText: { color: colors.onPrimary, fontSize: 11, fontWeight: '700' },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40, gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginTop: 8 },
-  emptyDesc: { fontSize: 13, color: Colors.textMuted, textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginTop: 8 },
+  emptyDesc: { fontSize: 13, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
   emptyBtn: {
     marginTop: 14,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingHorizontal: 22,
     paddingVertical: 11,
     borderRadius: 12,
   },
-  emptyBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  emptyBtnText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
 });

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { InfoCard, ProfilePage, SettingsGroup, SettingsRow } from '@components/ProfilePage';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 
 const FAQS = [
   {
@@ -38,6 +39,8 @@ const FAQS = [
 
 export default function HelpScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [expanded, setExpanded] = useState<number | null>(0);
 
   return (
@@ -65,7 +68,7 @@ export default function HelpScreen() {
                 <Ionicons
                   name={isOpen ? 'chevron-up' : 'chevron-down'}
                   size={19}
-                  color={Colors.textMuted}
+                  color={colors.textMuted}
                 />
               </View>
               {isOpen ? <Text style={styles.answer}>{item.answer}</Text> : null}
@@ -115,19 +118,19 @@ export default function HelpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  heading: { color: Colors.textPrimary, fontSize: 17, fontWeight: '700', marginBottom: 10 },
+const createStyles = (colors: ColorScheme) => StyleSheet.create({
+  heading: { color: colors.textPrimary, fontSize: 17, fontWeight: '700', marginBottom: 10 },
   faqList: { marginBottom: Spacing.lg },
   faqItem: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     marginBottom: 9,
   },
   questionRow: { flexDirection: 'row', alignItems: 'center' },
-  question: { flex: 1, color: Colors.textPrimary, fontSize: 15, fontWeight: '600', paddingRight: 8 },
-  answer: { color: Colors.textSecondary, fontSize: 14, lineHeight: 21, marginTop: 10 },
-  contact: { color: Colors.textMuted, fontSize: 12, textAlign: 'center', marginTop: -Spacing.sm },
+  question: { flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: '600', paddingRight: 8 },
+  answer: { color: colors.textSecondary, fontSize: 14, lineHeight: 21, marginTop: 10 },
+  contact: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginTop: -Spacing.sm },
 });

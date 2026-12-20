@@ -1,12 +1,14 @@
 import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Colors, Spacing } from '@constants/Colors';
+import { Spacing } from '@constants/Colors';
+import { useTheme } from '@theme';
 import { ProfilePage, SettingsGroup, SettingsRow } from '@components/ProfilePage';
 import { showAppAlert } from '@components/AppAlertModal';
 import { useAuthStore } from '@store/authStore';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const logout = useAuthStore(state => state.logout);
 
   const confirmLogout = () => {
@@ -102,14 +104,13 @@ export default function SettingsScreen() {
         />
       </SettingsGroup>
 
-      <Text style={styles.version}>HourLink · Phiên bản 1.0.0</Text>
+      <Text style={[styles.version, { color: colors.textMuted }]}>HourLink · Phiên bản 1.0.0</Text>
     </ProfilePage>
   );
 }
 
 const styles = StyleSheet.create({
   version: {
-    color: Colors.textMuted,
     textAlign: 'center',
     fontSize: 12,
     marginTop: -Spacing.sm,

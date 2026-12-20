@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ActivityIndicator, Alert, TextInput, ScrollView
@@ -6,13 +6,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import AppointmentApi from '@api/appointment';
 import { safeGoBack } from '@utils/navigation';
 import type { AppointmentVerificationItem } from '@types';
 
 export default function OtpInputScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { id, allowEarlyStart } = useLocalSearchParams<{
     id: string;
     allowEarlyStart?: string | string[];
@@ -74,7 +77,7 @@ export default function OtpInputScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/appointments')} style={styles.headerBack}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Xác Thực Buổi Hỗ Trợ (OTP)</Text>
         <View style={{ width: 28 }} />
@@ -86,7 +89,7 @@ export default function OtpInputScreen() {
           style={[styles.modeBtn, mode === 'INPUT' && styles.modeBtnActive]}
           onPress={() => setMode('INPUT')}
         >
-          <Ionicons name="keypad-outline" size={18} color={mode === 'INPUT' ? Colors.primary : Colors.textSecondary} />
+          <Ionicons name="keypad-outline" size={18} color={mode === 'INPUT' ? colors.primary : colors.textSecondary} />
           <Text style={[styles.modeText, mode === 'INPUT' && styles.modeTextActive]}>Nhập Mã OTP</Text>
         </TouchableOpacity>
 
@@ -94,7 +97,7 @@ export default function OtpInputScreen() {
           style={[styles.modeBtn, mode === 'VIEW' && styles.modeBtnActive]}
           onPress={() => setMode('VIEW')}
         >
-          <Ionicons name="eye-outline" size={18} color={mode === 'VIEW' ? Colors.primary : Colors.textSecondary} />
+          <Ionicons name="eye-outline" size={18} color={mode === 'VIEW' ? colors.primary : colors.textSecondary} />
           <Text style={[styles.modeText, mode === 'VIEW' && styles.modeTextActive]}>Xem Mã OTP Buổi Học</Text>
         </TouchableOpacity>
       </View>
@@ -114,7 +117,7 @@ export default function OtpInputScreen() {
               <TextInput
                 style={styles.otpInput}
                 placeholder="--- ---"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={otpCode}
                 onChangeText={setOtpCode}
                 keyboardType="numeric"
@@ -133,7 +136,7 @@ export default function OtpInputScreen() {
           </View>
         ) : (
           <View style={styles.card}>
-            <View style={[styles.iconCircle, { backgroundColor: '#FEF3C7' }]}>
+            <View style={[styles.iconCircle, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7' }]}>
               <Ionicons name="key-outline" size={32} color="#D97706" />
             </View>
             <Text style={styles.cardTitle}>Mã OTP của Buổi Hỗ Trợ</Text>
@@ -143,7 +146,7 @@ export default function OtpInputScreen() {
 
             {loading ? (
               <View style={styles.loadingBox}>
-                <ActivityIndicator size="large" color={Colors.primary} />
+                <ActivityIndicator size="large" color={colors.primary} />
                 <Text style={styles.loadingText}>Đang lấy mã OTP...</Text>
               </View>
             ) : verification?.code ? (
@@ -157,7 +160,7 @@ export default function OtpInputScreen() {
               </View>
             ) : (
               <View style={styles.errorBox}>
-                <Ionicons name="alert-circle-outline" size={48} color={Colors.danger} />
+                <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
                 <Text style={styles.errorText}>Không thể hiển thị mã OTP.</Text>
                 <TouchableOpacity style={styles.retryBtn} onPress={fetchVerificationCode}>
                   <Text style={styles.retryText}>Thử lại</Text>
@@ -171,46 +174,47 @@ export default function OtpInputScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.bgScreen },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md, paddingVertical: 12, backgroundColor: '#FFF',
-    borderBottomWidth: 1, borderBottomColor: Colors.border,
+    paddingHorizontal: Spacing.md, paddingVertical: 12, backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   headerBack: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
 
   modeBar: {
-    flexDirection: 'row', backgroundColor: '#FFF',
-    paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border,
+    flexDirection: 'row', backgroundColor: colors.surface,
+    paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   modeBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent', gap: 6,
   },
-  modeBtnActive: { borderBottomColor: Colors.primary },
-  modeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
-  modeTextActive: { color: Colors.primary },
+  modeBtnActive: { borderBottomColor: colors.primary },
+  modeText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  modeTextActive: { color: colors.primary },
 
   content: { padding: Spacing.md, paddingBottom: 40 },
   card: {
-    backgroundColor: '#FFF', borderRadius: Radius.lg, padding: Spacing.lg,
-    borderWidth: 1, borderColor: Colors.border, alignItems: 'center',
+    backgroundColor: colors.surfaceCard, borderRadius: Radius.lg, padding: Spacing.lg,
+    borderWidth: 1, borderColor: colors.border, alignItems: 'center',
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 2,
   },
   iconCircle: {
-    width: 64, height: 64, borderRadius: Radius.full, backgroundColor: '#CCFBF1',
+    width: 64, height: 64, borderRadius: Radius.full,
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.18)' : '#CCFBF1',
     justifyContent: 'center', alignItems: 'center', marginBottom: 14,
   },
-  cardTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary, marginBottom: 6, textAlign: 'center' },
-  cardSub: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginBottom: 24, lineHeight: 18, paddingHorizontal: 8 },
+  cardTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginBottom: 6, textAlign: 'center' },
+  cardSub: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginBottom: 24, lineHeight: 18, paddingHorizontal: 8 },
 
   inputBox: { width: '100%', marginBottom: 24 },
   otpInput: {
-    borderWidth: 2, borderColor: '#0D9488', borderRadius: Radius.md,
-    paddingVertical: 16, fontSize: 28, fontWeight: '700', color: Colors.textPrimary,
-    letterSpacing: 8, backgroundColor: '#F0FDFA',
+    borderWidth: 2, borderColor: colors.secondary, borderRadius: Radius.md,
+    paddingVertical: 16, fontSize: 28, fontWeight: '700', color: colors.textPrimary,
+    letterSpacing: 8, backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA',
   },
   submitBtn: {
     width: '100%', backgroundColor: '#0D9488', paddingVertical: 14,
@@ -219,18 +223,20 @@ const styles = StyleSheet.create({
   submitBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
 
   loadingBox: { paddingVertical: 40, alignItems: 'center' },
-  loadingText: { marginTop: 12, color: Colors.textSecondary, fontSize: 14 },
+  loadingText: { marginTop: 12, color: colors.textSecondary, fontSize: 14 },
 
   codeContainer: { alignItems: 'center', width: '100%' },
   codeBox: {
-    backgroundColor: '#FEF3C7', paddingHorizontal: 32, paddingVertical: 18,
-    borderRadius: Radius.lg, borderWidth: 1, borderColor: '#FDE68A', marginBottom: 14,
+    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
+    paddingHorizontal: 32, paddingVertical: 18,
+    borderRadius: Radius.lg, borderWidth: 1,
+    borderColor: isDark ? 'rgba(251, 191, 36, 0.4)' : '#FDE68A', marginBottom: 14,
   },
-  otpDisplay: { fontSize: 32, fontWeight: '700', color: '#B45309', letterSpacing: 6 },
-  expiresText: { fontSize: 12, color: Colors.textMuted },
+  otpDisplay: { fontSize: 32, fontWeight: '700', color: isDark ? '#FBBF24' : '#B45309', letterSpacing: 6 },
+  expiresText: { fontSize: 12, color: colors.textMuted },
 
   errorBox: { paddingVertical: 30, alignItems: 'center' },
-  errorText: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary, marginTop: 12, marginBottom: 16 },
-  retryBtn: { paddingHorizontal: 20, paddingVertical: 10, backgroundColor: Colors.primary, borderRadius: Radius.md },
-  retryText: { color: '#FFF', fontWeight: '600' },
+  errorText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginTop: 12, marginBottom: 16 },
+  retryBtn: { paddingHorizontal: 20, paddingVertical: 10, backgroundColor: colors.primary, borderRadius: Radius.md },
+  retryText: { color: colors.onPrimary, fontWeight: '600' },
 });

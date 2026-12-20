@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Platform
@@ -6,7 +6,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import InvitationApi from '@api/invitation';
 import { safeGoBack } from '@utils/navigation';
 
@@ -36,6 +37,8 @@ const TIME_SUGGESTIONS = [
 
 export default function SendInvitationScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const params = useLocalSearchParams<{
     receiverId: string;
     receiverName: string;
@@ -103,7 +106,7 @@ export default function SendInvitationScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/profile/invitations')} style={styles.navIcon}>
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gửi lời mời hỗ trợ</Text>
         <View style={{ width: 38 }} />
@@ -130,12 +133,12 @@ export default function SendInvitationScreen() {
               <Text style={styles.receiverName}>{params.receiverName ?? '—'}</Text>
               {params.skillName ? (
                 <View style={styles.receiverSkillRow}>
-                  <Ionicons name="book-outline" size={13} color={Colors.textMuted} />
+                  <Ionicons name="book-outline" size={13} color={colors.textMuted} />
                   <Text style={styles.receiverSkill}>Kỹ năng: {params.skillName}</Text>
                 </View>
               ) : null}
             </View>
-            <Ionicons name="send" size={22} color={Colors.primary} />
+            <Ionicons name="send" size={22} color={colors.primary} />
           </View>
 
           {/* Nội dung yêu cầu */}
@@ -146,7 +149,7 @@ export default function SendInvitationScreen() {
             <TextInput
               style={[styles.textArea, { height: 110 }]}
               placeholder="Mô tả chi tiết bạn cần được hỗ trợ gì, trình độ hiện tại và mục tiêu muốn đạt được..."
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               multiline
               value={content}
               onChangeText={setContent}
@@ -171,7 +174,7 @@ export default function SendInvitationScreen() {
                   <Ionicons
                     name={opt.icon}
                     size={15}
-                    color={format === opt.value ? Colors.primary : '#475569'}
+                    color={format === opt.value ? colors.primary : colors.textSecondary}
                   />
                   <Text style={[styles.optionText, format === opt.value && styles.optionTextActive]}>
                     {opt.label}
@@ -205,7 +208,7 @@ export default function SendInvitationScreen() {
             <TextInput
               style={styles.input}
               placeholder="Ví dụ: Tối thứ Bảy 19:00"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={proposedTime}
               onChangeText={setProposedTime}
               maxLength={200}
@@ -234,7 +237,7 @@ export default function SendInvitationScreen() {
             <TextInput
               style={[styles.textArea, { height: 80 }]}
               placeholder="Giới thiệu bản thân và lý do bạn muốn học với người này..."
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={colors.textMuted}
               multiline
               value={message}
               onChangeText={setMessage}
@@ -274,94 +277,101 @@ export default function SendInvitationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 12,
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   navIcon: { padding: 4 },
 
   scrollContent: { padding: Spacing.md, paddingBottom: 20 },
 
   receiverCard: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', padding: 16, borderRadius: 16,
-    borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, padding: 16, borderRadius: 16,
+    borderWidth: 1, borderColor: colors.border,
     marginBottom: 16,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04, shadowRadius: 6, elevation: 2,
   },
   receiverAvatar: {
     width: 48, height: 48, borderRadius: 24,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     justifyContent: 'center', alignItems: 'center',
     marginRight: 12,
   },
-  receiverLetter: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-  receiverLabel: { fontSize: 12, color: Colors.textMuted },
-  receiverName: { fontSize: 16, fontWeight: 'bold', color: '#0F172A', marginTop: 2 },
+  receiverLetter: { color: colors.onPrimary, fontSize: 20, fontWeight: 'bold' },
+  receiverLabel: { fontSize: 12, color: colors.textMuted },
+  receiverName: { fontSize: 16, fontWeight: 'bold', color: colors.textPrimary, marginTop: 2 },
   receiverSkillRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
-  receiverSkill: { fontSize: 12, color: Colors.textMuted },
+  receiverSkill: { fontSize: 12, color: colors.textMuted },
 
   fieldGroup: { marginBottom: 18 },
-  fieldLabel: { fontSize: 14, fontWeight: '700', color: '#0F172A', marginBottom: 8 },
-  required: { color: '#EF4444' },
+  fieldLabel: { fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
+  required: { color: colors.danger },
 
   input: {
-    backgroundColor: '#fff', borderRadius: Radius.lg,
-    borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, borderRadius: Radius.lg,
+    borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: 14, paddingVertical: 12,
-    fontSize: 14, color: '#0F172A',
+    fontSize: 14, color: colors.textPrimary,
   },
   textArea: {
-    backgroundColor: '#fff', borderRadius: Radius.lg,
-    borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, borderRadius: Radius.lg,
+    borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: 14, paddingTop: 12,
-    fontSize: 14, color: '#0F172A',
+    fontSize: 14, color: colors.textPrimary,
   },
-  charCount: { fontSize: 11, color: Colors.textMuted, textAlign: 'right', marginTop: 4 },
+  charCount: { fontSize: 11, color: colors.textMuted, textAlign: 'right', marginTop: 4 },
 
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   optionBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 14, paddingVertical: 10, borderRadius: Radius.lg,
-    backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, borderWidth: 1.5, borderColor: colors.border,
   },
   optionBtnSm: {
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.lg,
-    backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, borderWidth: 1.5, borderColor: colors.border,
   },
-  optionBtnActive: { backgroundColor: '#ECFDF5', borderColor: Colors.primary },
-  optionText: { fontSize: 13, color: '#475569', fontWeight: '500' },
-  optionTextActive: { color: Colors.primary, fontWeight: '700' },
+  optionBtnActive: {
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
+    borderColor: colors.primary,
+  },
+  optionText: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+  optionTextActive: { color: colors.primary, fontWeight: '700' },
 
   timeSuggest: {
     paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14,
-    backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.border,
   },
-  timeSuggestActive: { backgroundColor: '#EFF6FF', borderColor: '#3B82F6' },
-  timeSuggestText: { fontSize: 12, color: '#475569' },
-  timeSuggestTextActive: { color: '#1D4ED8', fontWeight: '600' },
+  timeSuggestActive: {
+    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF',
+    borderColor: '#3B82F6',
+  },
+  timeSuggestText: { fontSize: 12, color: colors.textSecondary },
+  timeSuggestTextActive: { color: isDark ? '#93C5FD' : '#1D4ED8', fontWeight: '600' },
 
   infoBox: {
     flexDirection: 'row', alignItems: 'flex-start',
-    backgroundColor: '#E0F2FE', padding: 14, borderRadius: 12,
-    borderWidth: 1, borderColor: '#BAE6FD', marginBottom: 8,
+    backgroundColor: isDark ? 'rgba(2, 132, 199, 0.14)' : '#E0F2FE',
+    padding: 14, borderRadius: 12,
+    borderWidth: 1, borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : '#BAE6FD', marginBottom: 8,
   },
-  infoText: { flex: 1, fontSize: 13, color: '#0369A1', lineHeight: 19 },
+  infoText: { flex: 1, fontSize: 13, color: isDark ? '#7DD3FC' : '#0369A1', lineHeight: 19 },
 
   footer: {
-    padding: 16, backgroundColor: '#fff',
-    borderTopWidth: 1, borderTopColor: '#E2E8F0',
+    padding: 16, backgroundColor: colors.surface,
+    borderTopWidth: 1, borderTopColor: colors.border,
   },
   sendBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: Colors.primary, paddingVertical: 15, borderRadius: Radius.lg,
+    backgroundColor: colors.primary, paddingVertical: 15, borderRadius: Radius.lg,
   },
   sendBtnDisabled: { opacity: 0.6 },
-  sendBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  sendBtnText: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' },
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import { useAuthStore } from '@store/authStore';
 import { useChatStore } from '@store/chatStore';
 import CommunityApi from '@api/community';
@@ -18,6 +20,8 @@ import ChatApi from '@api/chat';
 import type { ActivityResponse } from '@types';
 
 export default function OrganizationHomeScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const { user } = useAuthStore();
   const { totalUnread: chatUnread, setTotalUnread: setChatUnread } = useChatStore();
@@ -59,6 +63,7 @@ export default function OrganizationHomeScreen() {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
+          tintColor={colors.primary}
           onRefresh={async () => {
             setRefreshing(true);
             await load();
@@ -80,7 +85,7 @@ export default function OrganizationHomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Tin nhắn${chatUnread > 0 ? `, ${chatUnread} chưa đọc` : ''}`}
             >
-              <Ionicons name="chatbubble-ellipses-outline" size={24} color={Colors.textPrimary} />
+              <Ionicons name="chatbubble-ellipses-outline" size={24} color={colors.textPrimary} />
               {chatUnread > 0 && (
                 <View style={styles.chatBadge}>
                   <Text style={styles.chatBadgeText}>
@@ -92,19 +97,23 @@ export default function OrganizationHomeScreen() {
           </View>
 
           <View style={styles.stats}>
-            <Stat value={activities.length} label="Hoạt động" />
-            <Stat value={totalRegistrations} label="Đang đăng ký" />
+            <Stat value={activities.length} label="Hoạt động" styles={styles} />
+            <Stat value={totalRegistrations} label="Đang đăng ký" styles={styles} />
           </View>
 
           <View style={styles.quickRow}>
             <Quick
               icon="plus-circle"
               label="Tạo hoạt động"
+              colors={colors}
+              styles={styles}
               onPress={() => router.push('/community/create' as any)}
             />
             <Quick
               icon="list"
               label="Quản lý tất cả"
+              colors={colors}
+              styles={styles}
               onPress={() => router.push('/community/mine' as any)}
             />
           </View>
@@ -115,7 +124,7 @@ export default function OrganizationHomeScreen() {
               <Text style={styles.link}>Xem tất cả</Text>
             </TouchableOpacity>
           </View>
-          {loading && <ActivityIndicator color={Colors.primary} />}
+          {loading && <ActivityIndicator color={colors.primary} />}
         </>
       }
       ListEmptyComponent={
@@ -146,7 +155,7 @@ export default function OrganizationHomeScreen() {
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({ value, label, styles }: { value: number; label: string; styles: ReturnType<typeof createStyles> }) {
   return (
     <View style={styles.stat}>
       <Text style={styles.statValue}>{value}</Text>
@@ -155,22 +164,22 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 
-function Quick({ icon, label, onPress }: { icon: any; label: string; onPress: () => void }) {
+function Quick({ icon, label, onPress, colors, styles }: { icon: any; label: string; onPress: () => void; colors: ColorScheme; styles: ReturnType<typeof createStyles> }) {
   return (
     <TouchableOpacity style={styles.quick} onPress={onPress}>
-      <Feather name={icon} size={20} color="#fff" />
+      <Feather name={icon} size={20} color={colors.onPrimary} />
       <Text style={styles.quickText}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bgScreen },
   container: { padding: Spacing.lg, paddingBottom: 40 },
   welcomeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   welcomeText: { flex: 1 },
-  greeting: { color: Colors.textSecondary },
-  name: { fontSize: 23, fontWeight: 'bold', color: Colors.textPrimary, marginTop: 2 },
+  greeting: { color: colors.textSecondary },
+  name: { fontSize: 23, fontWeight: 'bold', color: colors.textPrimary, marginTop: 2 },
   chatButton: {
     width: 44,
     height: 44,
@@ -178,8 +187,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceCard,
   },
   chatBadge: {
     position: 'absolute',
@@ -191,27 +200,27 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.danger,
+    backgroundColor: colors.danger,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: colors.surfaceCard,
   },
   chatBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   stats: { flexDirection: 'row', gap: 12 },
   stat: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: 16,
     alignItems: 'center',
   },
-  statValue: { fontSize: 25, fontWeight: 'bold', color: Colors.primary },
-  statLabel: { color: Colors.textMuted, marginTop: 4 },
+  statValue: { fontSize: 25, fontWeight: 'bold', color: colors.primary },
+  statLabel: { color: colors.textMuted, marginTop: 4 },
   quickRow: { flexDirection: 'row', gap: 10, marginVertical: 18 },
   quick: {
     flex: 1,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: Radius.md,
     padding: 12,
     flexDirection: 'row',
@@ -219,22 +228,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  quickText: { color: '#fff', fontWeight: 'bold' },
+  quickText: { color: colors.onPrimary, fontWeight: 'bold' },
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  sectionTitle: { fontSize: 17, fontWeight: 'bold' },
-  link: { color: Colors.primary, fontWeight: '600' },
+  sectionTitle: { fontSize: 17, fontWeight: 'bold', color: colors.textPrimary },
+  link: { color: colors.primary, fontWeight: '600' },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: 14,
     marginBottom: 10,
   },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { flex: 1, fontWeight: 'bold', fontSize: 15 },
-  badge: { color: Colors.primary, fontSize: 11, fontWeight: '600' },
-  meta: { color: Colors.textMuted, marginTop: 6 },
-  pending: { color: '#D97706', marginTop: 7, fontWeight: '600' },
-  empty: { textAlign: 'center', color: Colors.textMuted, marginTop: 30 },
+  cardTitle: { flex: 1, fontWeight: 'bold', fontSize: 15, color: colors.textPrimary },
+  badge: { color: colors.primary, fontSize: 11, fontWeight: '600' },
+  meta: { color: colors.textMuted, marginTop: 6 },
+  pending: { color: isDark ? '#FBBF24' : '#D97706', marginTop: 7, fontWeight: '600' },
+  empty: { textAlign: 'center', color: colors.textMuted, marginTop: 30 },
 });

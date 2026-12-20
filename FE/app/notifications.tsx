@@ -228,7 +228,7 @@ export default function NotificationsScreen() {
         <View style={{ flex: 1, marginLeft: 4 }}>
           <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Thông báo</Text>
           {unreadCount > 0 && (
-            <Text style={[styles.headerSub, { color: colors.primary }]}>{unreadCount} thông báo chưa đọc</Text>
+            <Text style={[styles.headerSub, { color: isDark ? colors.primary : '#047857' }]}>{unreadCount} thông báo chưa đọc</Text>
           )}
         </View>
         {unreadCount > 0 && (
@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#fff',
   },
   notifTitle: { fontSize: 14, color: '#334155', lineHeight: 20, marginBottom: 2 },
-  notifTitleBold: { fontWeight: '700', color: '#0F172A' },
+  notifTitleBold: { fontWeight: '700' },
   notifBody: { fontSize: 13, color: '#64748B', lineHeight: 18, marginBottom: 4 },
   notifTime: { fontSize: 11, color: '#94A3B8' },
 });
