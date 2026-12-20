@@ -87,6 +87,10 @@ export default function ProfileScreen() {
       router.push('/profile/learning-analytics' as any);
       return;
     }
+    if (label === 'Lịch rảnh theo tuần') {
+      router.push('/profile/availability' as any);
+      return;
+    }
     if (label === 'Chứng nhận kỹ năng') {
       router.push('/profile/certificates' as any);
       return;
@@ -390,6 +394,7 @@ export default function ProfileScreen() {
             { icon: 'wallet-outline', color: '#059669', bg: '#D1FAE5', label: 'Ví Time Credit', badge: 0 },
             { icon: 'document-text-outline', color: '#2563EB', bg: '#DBEAFE', label: 'Bài tập', badge: assignmentBadge },
             { icon: 'stats-chart-outline', color: '#0D9488', bg: '#CCFBF1', label: 'Tiến bộ học tập', badge: 0 },
+            { icon: 'calendar-outline', color: '#10B981', bg: '#D1FAE5', label: 'Lịch rảnh theo tuần', badge: 0 },
             { icon: 'book-outline', color: '#0284C7', bg: '#E0F2FE', label: 'Yêu cầu của tôi', badge: 0 },
             { icon: 'star-outline', color: '#D97706', bg: '#FFEDD5', label: 'Đánh giá & Uy tín', badge: 0 },
             { icon: 'ribbon-outline', color: '#7C3AED', bg: '#EDE9FE', label: 'Huy hiệu của tôi', badge: 0 },

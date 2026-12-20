@@ -47,6 +47,38 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
 
     Optional<Appointment> findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(UUID previousAppointmentId);
 
+    /** Các lịch giữ chỗ của 1 người dùng bị giao khung giờ [startTime, endTime) trong cùng ngày. */
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE (a.provider.id = :userId OR a.receiver.id = :userId)
+              AND a.appointmentDate = :date
+              AND a.status IN :statuses
+              AND a.startTime < :endTime
+              AND a.endTime > :startTime
+              AND (:excludeId IS NULL OR a.id <> :excludeId)
+            ORDER BY a.startTime ASC
+            """)
+    List<Appointment> findOverlappingAppointments(
+            @Param("userId") UUID userId,
+            @Param("date") java.time.LocalDate date,
+            @Param("startTime") java.time.LocalTime startTime,
+            @Param("endTime") java.time.LocalTime endTime,
+            @Param("statuses") List<AppointmentStatus> statuses,
+            @Param("excludeId") UUID excludeId);
+
+    /** Tất cả lịch giữ chỗ của 1 người dùng trong một ngày, sắp theo giờ bắt đầu tăng dần. */
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE (a.provider.id = :userId OR a.receiver.id = :userId)
+              AND a.appointmentDate = :date
+              AND a.status IN :statuses
+            ORDER BY a.startTime ASC
+            """)
+    List<Appointment> findBookedOnDate(
+            @Param("userId") UUID userId,
+            @Param("date") java.time.LocalDate date,
+            @Param("statuses") List<AppointmentStatus> statuses);
+
     /** Lịch đang hoạt động mới nhất của một cặp người, không phụ thuộc lời mời nào. */
     @Query("""
             SELECT a FROM Appointment a

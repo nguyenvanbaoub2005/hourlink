@@ -64,6 +64,12 @@ public class AppointmentService {
             AppointmentStatus.DISPUTED
     );
 
+    public static final List<AppointmentStatus> SCHEDULE_HOLDING_STATUSES = List.of(
+            AppointmentStatus.CONFIRMED,
+            AppointmentStatus.UPCOMING,
+            AppointmentStatus.IN_PROGRESS
+    );
+
     private static final List<AppointmentStatus> LIFECYCLE_STATUSES = List.of(
             AppointmentStatus.PENDING,
             AppointmentStatus.CONFIRMED,
@@ -142,6 +148,7 @@ public class AppointmentService {
         }
 
         validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
+        validateNoTimeConflict(currentUser, provider, receiver, req.getAppointmentDate(), req.getStartTime(), req.getEndTime(), null);
         String resolvedLocation = resolveAndValidateMeetingDetails(req.getMeetingType(), req.getLocationOrLink());
         if (req.getTimeCreditAmount() != null
                 && (req.getTimeCreditAmount() < 0.5 || req.getTimeCreditAmount() > 24.0)) {
@@ -302,6 +309,7 @@ public class AppointmentService {
         }
 
         validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
+        validateNoTimeConflict(currentUser, provider, receiver, req.getAppointmentDate(), req.getStartTime(), req.getEndTime(), null);
 
         SessionFormat resolvedMeetingType = req.getMeetingType() != null ? req.getMeetingType() : source.getMeetingType();
         String resolvedLocation = resolveAndValidateMeetingDetails(resolvedMeetingType, req.getLocationOrLink());
@@ -496,6 +504,8 @@ public class AppointmentService {
                     && appointment.getProposedBy().getId().equals(currentUser.getId())) {
                 throw new AppException(ErrorCode.ACCESS_DENIED, "Người tạo đề xuất không thể tự chấp nhận lịch hẹn.");
             }
+            validateNoTimeConflict(currentUser, appointment.getProvider(), appointment.getReceiver(),
+                    appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(), appointment.getId());
             String currentLocation = appointment.getLocationOrLink();
             boolean needsOnlineLink = appointment.getMeetingType() == SessionFormat.ONLINE
                     && (isBlank(currentLocation) || !currentLocation.trim().matches("(?i)^https?://.+"));
@@ -548,6 +558,8 @@ public class AppointmentService {
                         "Vui lòng cung cấp đầy đủ ngày, giờ bắt đầu và giờ kết thúc mới.");
             }
             validateSchedule(req.getNewAppointmentDate(), req.getNewStartTime(), req.getNewEndTime());
+            validateNoTimeConflict(currentUser, appointment.getProvider(), appointment.getReceiver(),
+                    req.getNewAppointmentDate(), req.getNewStartTime(), req.getNewEndTime(), appointment.getId());
             AppointmentStatus previousStatus = appointment.getStatus();
             if (previousStatus == AppointmentStatus.CONFIRMED || previousStatus == AppointmentStatus.UPCOMING) {
                 walletService.releaseCredit(appointment);
@@ -769,6 +781,43 @@ public class AppointmentService {
         if (LocalDateTime.of(date, endTime).isBefore(LocalDateTime.now())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tạo hoặc đổi sang lịch hẹn đã kết thúc.");
         }
+    }
+
+    private void validateNoTimeConflict(
+            User currentUser,
+            User provider,
+            User receiver,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            UUID excludeAppointmentId) {
+        checkUserTimeConflict(currentUser, provider, date, startTime, endTime, excludeAppointmentId);
+        checkUserTimeConflict(currentUser, receiver, date, startTime, endTime, excludeAppointmentId);
+    }
+
+    private void checkUserTimeConflict(
+            User currentUser,
+            User participant,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            UUID excludeAppointmentId) {
+        List<Appointment> conflicts = appointmentRepository.findOverlappingAppointments(
+                participant.getId(), date, startTime, endTime, SCHEDULE_HOLDING_STATUSES, excludeAppointmentId);
+        if (conflicts.isEmpty()) {
+            return;
+        }
+        Appointment conflict = conflicts.get(0);
+        String range = formatTimeHHmm(conflict.getStartTime()) + "–" + formatTimeHHmm(conflict.getEndTime());
+        boolean isCurrentUser = currentUser.getId().equals(participant.getId());
+        String subject = isCurrentUser ? "Bạn" : participant.getFullName();
+        throw new AppException(ErrorCode.APPOINTMENT_TIME_CONFLICT,
+                subject + " đã có lịch hẹn khác trong khung giờ " + range + " ngày " + date + ".");
+    }
+
+    private String formatTimeHHmm(LocalTime time) {
+        String s = time.toString();
+        return s.length() >= 5 ? s.substring(0, 5) : s;
     }
 
     @Transactional

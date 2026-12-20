@@ -13,7 +13,6 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -91,18 +90,15 @@ class FlywayMigrationValidationTest {
     }
 
     @Test
-    void baselineMigration_definesTablesForAllJpaEntities() throws Exception {
+    void allMigrations_defineTablesForAllJpaEntities() throws Exception {
         Resource[] resources = loadMigrations();
-        Resource v1 = Arrays.stream(resources)
-                .filter(r -> "V1__baseline_schema.sql".equals(r.getFilename()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("Không tìm thấy V1__baseline_schema.sql"));
-
-        String v1Sql = v1.getContentAsString(StandardCharsets.UTF_8);
         Set<String> declaredTables = new HashSet<>();
-        Matcher matcher = CREATE_TABLE_PATTERN.matcher(v1Sql);
-        while (matcher.find()) {
-            declaredTables.add(matcher.group(1).toLowerCase(Locale.ROOT));
+        for (Resource resource : resources) {
+            String sql = resource.getContentAsString(StandardCharsets.UTF_8);
+            Matcher matcher = CREATE_TABLE_PATTERN.matcher(sql);
+            while (matcher.find()) {
+                declaredTables.add(matcher.group(1).toLowerCase(Locale.ROOT));
+            }
         }
 
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
@@ -131,7 +127,7 @@ class FlywayMigrationValidationTest {
                 .filter(table -> !declaredTables.contains(table))
                 .toList();
         assertTrue(missingTables.isEmpty(),
-                "V1__baseline_schema.sql còn thiếu bảng cho các JPA Entity/JoinTable: " + missingTables);
+                "Các migration Flyway còn thiếu bảng cho các JPA Entity/JoinTable: " + missingTables);
     }
 
     private Resource[] loadMigrations() throws Exception {

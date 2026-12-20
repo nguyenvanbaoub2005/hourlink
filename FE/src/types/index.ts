@@ -378,6 +378,7 @@ export interface AppointmentVerification {
 }
 
 export * from './appointment';
+export * from './availability';
 
 
 // ─── Wallet ──────────────────────────────────────────────────

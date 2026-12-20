@@ -98,6 +98,14 @@ export default function SettingsScreen() {
           onPress={() => router.push('/profile/edit' as any)}
         />
         <SettingsRow
+          icon="calendar-outline"
+          iconColor="#059669"
+          iconBackground="#ECFDF5"
+          title="Lịch rảnh theo tuần"
+          subtitle="Thiết lập khung giờ trống để tránh trùng lịch hẹn"
+          onPress={() => router.push('/profile/availability' as any)}
+        />
+        <SettingsRow
           icon="lock-closed-outline"
           iconColor="#2563EB"
           iconBackground="#EFF6FF"
