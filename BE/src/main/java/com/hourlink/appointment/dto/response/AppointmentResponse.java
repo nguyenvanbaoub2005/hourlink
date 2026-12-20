@@ -47,6 +47,12 @@ public class AppointmentResponse {
     String rescheduleProposedTime;
     ExtraCreditStatus extraCreditStatus;
 
+    UUID previousAppointmentId;
+    String previousAppointmentTitle;
+    Integer sessionNumber;
+    UUID followUpAppointmentId;
+    AppointmentStatus followUpAppointmentStatus;
+
     Instant createdAt;
     Instant updatedAt;
 
@@ -77,8 +83,20 @@ public class AppointmentResponse {
                 .cancelReason(a.getCancelReason())
                 .rescheduleProposedTime(a.getRescheduleProposedTime())
                 .extraCreditStatus(a.getExtraCreditStatus())
+                .previousAppointmentId(a.getPreviousAppointment() != null ? a.getPreviousAppointment().getId() : null)
+                .previousAppointmentTitle(a.getPreviousAppointment() != null ? a.getPreviousAppointment().getTitle() : null)
+                .sessionNumber(a.getSessionNumber())
                 .createdAt(a.getCreatedAt())
                 .updatedAt(a.getUpdatedAt())
                 .build();
+    }
+
+    public static AppointmentResponse fromEntity(Appointment a, Appointment followUp) {
+        AppointmentResponse response = fromEntity(a);
+        if (followUp != null) {
+            response.setFollowUpAppointmentId(followUp.getId());
+            response.setFollowUpAppointmentStatus(followUp.getStatus());
+        }
+        return response;
     }
 }

@@ -31,8 +31,25 @@ export interface AppointmentItem {
   cancelReason?: string;
   rescheduleProposedTime?: string;
   extraCreditStatus?: string;
+  previousAppointmentId?: string;
+  previousAppointmentTitle?: string;
+  sessionNumber?: number;
+  followUpAppointmentId?: string;
+  followUpAppointmentStatus?: AppointmentStatusType;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface CreateFollowUpAppointmentPayload {
+  title?: string;
+  description?: string;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  meetingType: 'ONLINE' | 'OFFLINE';
+  locationOrLink?: string;
+  timeCreditAmount: number;
+  notes?: string;
 }
 
 export interface CreateAppointmentPayload {

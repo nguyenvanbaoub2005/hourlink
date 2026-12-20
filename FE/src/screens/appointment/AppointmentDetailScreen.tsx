@@ -14,6 +14,7 @@ import RatingApi from '@api/rating';
 import Avatar from '@components/Avatar';
 import CancelAppointmentModal from '@components/CancelAppointmentModal';
 import DateTimePickerModal from '@components/DateTimePickerModal';
+import FollowUpBookingModal from '@components/FollowUpBookingModal';
 import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
 import { safeGoBack } from '@utils/navigation';
@@ -100,6 +101,7 @@ export default function AppointmentDetailScreen() {
   const [meetingLink, setMeetingLink] = useState('');
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showRescheduleModal, setShowRescheduleModal] = useState(false);
+  const [showFollowUpModal, setShowFollowUpModal] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleStart, setRescheduleStart] = useState('');
   const [rescheduleEnd, setRescheduleEnd] = useState('');
@@ -359,6 +361,20 @@ export default function AppointmentDetailScreen() {
   const endAt = Date.parse(`${appointment.appointmentDate}T${appointment.endTime?.slice(0, 8) || '00:00:00'}`);
   const isExpired = Number.isFinite(endAt) && endAt < Date.now();
   const canAccept = canRespond && !isExpired;
+  const hasSeriesInfo = Boolean(
+    appointment.previousAppointmentId ||
+    appointment.followUpAppointmentId ||
+    (appointment.sessionNumber && appointment.sessionNumber > 1)
+  );
+  const hasActiveOrDoneFollowUp = Boolean(
+    appointment.followUpAppointmentId &&
+    String(appointment.followUpAppointmentStatus || '').toUpperCase() !== 'CANCELLED'
+  );
+  const followUpStatusCfg = appointment.followUpAppointmentStatus
+    ? STATUS_CONFIG[String(appointment.followUpAppointmentStatus).toUpperCase()] || STATUS_CONFIG.PENDING
+    : null;
+  const isProvider = currentUser?.id === appointment.providerId;
+  const hasMyRating = Boolean(allRatings.find((r) => r.reviewerId === currentUser?.id));
 
   return (
     <SafeAreaView style={styles.container}>
@@ -526,6 +542,61 @@ export default function AppointmentDetailScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Lộ trình chuỗi buổi học (Follow-up Series) */}
+        {hasSeriesInfo && (
+          <View style={styles.sectionCard}>
+            <View style={styles.seriesHeaderRow}>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>Lộ trình buổi học</Text>
+              <View style={styles.sessionBadge}>
+                <Text style={styles.sessionBadgeText}>{`Buổi ${appointment.sessionNumber || 1}`}</Text>
+              </View>
+            </View>
+
+            {!!appointment.previousAppointmentId && (
+              <TouchableOpacity
+                style={styles.seriesLinkRow}
+                onPress={() => router.push(`/appointment/${appointment.previousAppointmentId}` as any)}
+                accessibilityRole="button"
+              >
+                <View style={styles.iconBox}>
+                  <Ionicons name="return-up-back-outline" size={18} color={colors.primary} />
+                </View>
+                <View style={styles.infoTextCol}>
+                  <Text style={styles.infoLabel}>Tiếp nối từ buổi trước</Text>
+                  <Text style={styles.seriesLinkText} numberOfLines={1}>
+                    {appointment.previousAppointmentTitle || 'Xem buổi học trước'}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+
+            {!!appointment.followUpAppointmentId && followUpStatusCfg && (
+              <TouchableOpacity
+                style={[styles.seriesLinkRow, !!appointment.previousAppointmentId && styles.seriesLinkRowBorder]}
+                onPress={() => router.push(`/appointment/${appointment.followUpAppointmentId}` as any)}
+                accessibilityRole="button"
+              >
+                <View style={styles.iconBox}>
+                  <Ionicons name="arrow-forward-circle-outline" size={18} color={isDark ? '#D8B4FE' : '#7E22CE'} />
+                </View>
+                <View style={styles.infoTextCol}>
+                  <Text style={styles.infoLabel}>Buổi học tiếp theo</Text>
+                  <View style={styles.seriesFollowRow}>
+                    <Text style={styles.seriesLinkText}>Xem buổi học tiếp theo</Text>
+                    <View style={[styles.seriesMiniBadge, { backgroundColor: isDark ? `${followUpStatusCfg.color}26` : followUpStatusCfg.bg }]}>
+                      <Text style={[styles.seriesMiniBadgeText, { color: isDark ? followUpStatusCfg.darkColor : followUpStatusCfg.color }]}>
+                        {followUpStatusCfg.label}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {/* Participants */}
         <View style={styles.sectionCard}>
@@ -790,32 +861,59 @@ export default function AppointmentDetailScreen() {
             </View>
           )}
 
-          {/* Nút Đánh giá — chỉ hiện khi COMPLETED và CHƯA đánh giá */}
-          {statusStr === 'COMPLETED' && !allRatings.find(r => r.reviewerId === currentUser?.id) && (() => {
-            const isProvider = currentUser?.id === appointment.providerId;
-            const otherUserId   = isProvider ? appointment.receiverId  : appointment.providerId;
-            const otherUserName  = isProvider ? appointment.receiverName : appointment.providerName;
+          {/* Nút Đánh giá & Đặt tiếp buổi học — hiện khi COMPLETED */}
+          {statusStr === 'COMPLETED' && (() => {
+            const otherUserId = isProvider ? appointment.receiverId : appointment.providerId;
+            const otherUserName = isProvider ? appointment.receiverName : appointment.providerName;
             const otherUserAvatar = isProvider ? appointment.receiverAvatarUrl : appointment.providerAvatarUrl;
             return (
-              <View style={styles.footerRow}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: '#7C3AED' }]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/rating',
-                      params: {
-                        appointmentId: appointment.id,
-                        revieweeId: otherUserId ?? '',
-                        revieweeName: otherUserName ?? '',
-                        revieweeAvatar: otherUserAvatar ?? '',
-                        appointmentTitle: titleStr,
-                      },
-                    } as any)
-                  }
-                >
-                  <Ionicons name="star" size={18} color="#FFF" style={{ marginRight: 8 }} />
-                  <Text style={styles.btnTextWhite}>Đánh giá {otherUserName ?? 'người dùng'}</Text>
-                </TouchableOpacity>
+              <View style={styles.footerStack}>
+                {!hasMyRating && (
+                  <TouchableOpacity
+                    style={[styles.footerFullBtn, { backgroundColor: '#7C3AED' }]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/rating',
+                        params: {
+                          appointmentId: appointment.id,
+                          revieweeId: otherUserId ?? '',
+                          revieweeName: otherUserName ?? '',
+                          revieweeAvatar: otherUserAvatar ?? '',
+                          appointmentTitle: titleStr,
+                        },
+                      } as any)
+                    }
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="star" size={18} color="#FFF" style={{ marginRight: 8 }} />
+                    <Text style={styles.btnTextWhite}>{`Đánh giá ${otherUserName ?? 'người dùng'}`}</Text>
+                  </TouchableOpacity>
+                )}
+
+                {hasActiveOrDoneFollowUp ? (
+                  <TouchableOpacity
+                    style={[styles.footerFullBtn, styles.followUpViewBtn]}
+                    onPress={() => router.push(`/appointment/${appointment.followUpAppointmentId}` as any)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons
+                      name="arrow-forward-circle-outline"
+                      size={18}
+                      color={isDark ? '#D8B4FE' : '#7E22CE'}
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text style={styles.followUpViewBtnText}>Xem buổi học tiếp theo</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.footerFullBtn, { backgroundColor: colors.primary }]}
+                    onPress={() => setShowFollowUpModal(true)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="calendar-outline" size={18} color={colors.onPrimary} style={{ marginRight: 8 }} />
+                    <Text style={[styles.btnTextWhite, { color: colors.onPrimary }]}>Đặt buổi học tiếp theo</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             );
           })()}
@@ -829,6 +927,25 @@ export default function AppointmentDetailScreen() {
         loading={actionLoading}
         onClose={() => setShowCancelModal(false)}
         onSubmit={submitCancellation}
+      />
+
+      <FollowUpBookingModal
+        visible={showFollowUpModal}
+        sourceAppointment={appointment}
+        currentUserId={currentUser?.id}
+        onClose={() => setShowFollowUpModal(false)}
+        onSuccess={(created) => {
+          setShowFollowUpModal(false);
+          void fetchDetail();
+          showAppAlert({
+            type: 'success',
+            title: 'Đã gửi đề xuất buổi học tiếp theo',
+            message: `Đề xuất "${created.title}" đã được gửi cho đối tác xác nhận.`,
+            confirmText: 'Xem lịch hẹn mới',
+            cancelText: 'Ở lại',
+            onConfirm: () => router.push(`/appointment/${created.id}` as any),
+          });
+        }}
       />
 
       <Modal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
@@ -1185,4 +1302,28 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
     marginTop: 10,
   },
   calendarBtnText: { color: isDark ? '#6EE7B7' : '#047857', fontSize: 13, fontWeight: '700' },
+  seriesHeaderRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12,
+  },
+  sessionBadge: {
+    backgroundColor: isDark ? 'rgba(147, 51, 234, 0.24)' : '#F3E8FF',
+    paddingHorizontal: 10, paddingVertical: 3, borderRadius: Radius.full,
+  },
+  sessionBadgeText: { fontSize: 11.5, fontWeight: '700', color: isDark ? '#D8B4FE' : '#7E22CE' },
+  seriesLinkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  seriesLinkRowBorder: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8, paddingTop: 12 },
+  seriesLinkText: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary },
+  seriesFollowRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  seriesMiniBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full },
+  seriesMiniBadgeText: { fontSize: 11, fontWeight: '700' },
+  footerStack: { flexDirection: 'column', gap: 10 },
+  footerFullBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 13, borderRadius: Radius.md,
+  },
+  followUpViewBtn: {
+    backgroundColor: isDark ? 'rgba(147, 51, 234, 0.18)' : '#F3E8FF',
+    borderWidth: 1, borderColor: isDark ? 'rgba(216, 180, 254, 0.4)' : '#D8B4FE',
+  },
+  followUpViewBtnText: { color: isDark ? '#D8B4FE' : '#7E22CE', fontWeight: '700', fontSize: 14 },
 });
