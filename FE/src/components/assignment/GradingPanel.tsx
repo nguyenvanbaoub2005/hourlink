@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@theme';
+import { container } from '@di/container';
 import { showAppAlert } from '@components/AppAlertModal';
 import type {
   AssignmentCriterionEntity,
@@ -24,6 +25,7 @@ import {
   roundTwo,
   sumBaremScores,
 } from '@utils/assignmentGrading';
+import { getAiSourceMeta, mapAiGradeToFormState } from '@utils/aiCopilotMapper';
 
 interface Props {
   assignment: AssignmentEntity;
@@ -64,6 +66,8 @@ export default function GradingPanel({
   const [showDetailedFeedback, setShowDetailedFeedback] = useState<boolean>(
     Boolean(submission.strengths || submission.improvements)
   );
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiBanner, setAiBanner] = useState<{ badgeText: string; summaryNote: string } | null>(null);
 
   useEffect(() => {
     if (isBarem) {
@@ -89,7 +93,47 @@ export default function GradingPanel({
     setMentorFeedback(submission.mentorFeedback ?? '');
     setStrengths(submission.strengths ?? '');
     setImprovements(submission.improvements ?? '');
+    setAiBanner(null);
   }, [submission.id, isRegrade]);
+
+  const handleAiSuggestGrade = async () => {
+    if (aiLoading || saving) return;
+    setAiLoading(true);
+    try {
+      const suggestion = await container.assignmentRepository.suggestGradeWithAi(
+        assignment.id,
+        submission.id
+      );
+      const mapped = mapAiGradeToFormState(suggestion, criteria, maxScore);
+      if (isBarem) {
+        setCriterionInputs(mapped.criterionInputs);
+      } else {
+        setRawScoreText(mapped.rawScoreText);
+      }
+      setMentorFeedback(mapped.mentorFeedback);
+      setStrengths(mapped.strengths);
+      setImprovements(mapped.improvements);
+      if (mapped.strengths || mapped.improvements) {
+        setShowDetailedFeedback(true);
+      }
+
+      const meta = getAiSourceMeta(suggestion.source, suggestion.model);
+      setAiBanner({
+        badgeText: meta.badgeText,
+        summaryNote:
+          suggestion.summaryNote ||
+          'Điểm và nhận xét trên chỉ là gợi ý nháp — bạn hãy kiểm tra kỹ trước khi chốt điểm.',
+      });
+    } catch (e: any) {
+      showAppAlert({
+        type: 'error',
+        title: 'Không thể tạo gợi ý chấm bài',
+        message: e?.response?.data?.message || 'Trợ lý AI đang bận, bạn vui lòng thử lại sau.',
+      });
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   // Tính preview điểm theo thời gian thực
   let previewRaw: number | null = null;
@@ -213,9 +257,9 @@ export default function GradingPanel({
   return (
     <View style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
       <View style={styles.headerRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
           <Ionicons name="create-outline" size={20} color={colors.primary} />
-          <Text style={[styles.heading, { color: colors.onSurface }]}>
+          <Text style={[styles.heading, { color: colors.onSurface }]} numberOfLines={1}>
             {isRegrade ? `Sửa điểm (Lần ${submission.attemptNo})` : `Chấm điểm bài nộp (Lần ${submission.attemptNo})`}
           </Text>
         </View>
@@ -225,6 +269,59 @@ export default function GradingPanel({
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Thanh trợ lý AI gợi ý chấm điểm & nhận xét nháp */}
+      <TouchableOpacity
+        style={[
+          styles.aiSuggestBtn,
+          {
+            backgroundColor: isDark ? 'rgba(124, 58, 237, 0.16)' : '#F5F3FF',
+            borderColor: isDark ? 'rgba(167, 139, 250, 0.4)' : '#DDD6FE',
+            opacity: aiLoading || saving ? 0.65 : 1,
+          },
+        ]}
+        onPress={handleAiSuggestGrade}
+        disabled={aiLoading || saving}
+        activeOpacity={0.8}
+      >
+        {aiLoading ? (
+          <>
+            <ActivityIndicator size="small" color={isDark ? '#C4B5FD' : '#7C3AED'} />
+            <Text style={[styles.aiSuggestText, { color: isDark ? '#EDE9FE' : '#5B21B6' }]}>
+              AI đang đọc bài nộp và soạn gợi ý...
+            </Text>
+          </>
+        ) : (
+          <>
+            <Ionicons name="sparkles" size={16} color={isDark ? '#C4B5FD' : '#7C3AED'} />
+            <Text style={[styles.aiSuggestText, { color: isDark ? '#EDE9FE' : '#5B21B6' }]}>
+              AI Gợi ý điểm & nhận xét nháp
+            </Text>
+          </>
+        )}
+      </TouchableOpacity>
+
+      {aiBanner && (
+        <View
+          style={[
+            styles.aiNoteBox,
+            {
+              backgroundColor: isDark ? 'rgba(124, 58, 237, 0.12)' : '#FAF5FF',
+              borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : '#E9D5FF',
+            },
+          ]}
+        >
+          <View style={styles.aiNoteHead}>
+            <Ionicons name="sparkles" size={14} color={isDark ? '#C4B5FD' : '#7C3AED'} />
+            <Text style={[styles.aiNoteBadge, { color: isDark ? '#DDD6FE' : '#6D28D9' }]}>
+              {aiBanner.badgeText}
+            </Text>
+          </View>
+          <Text style={[styles.aiNoteText, { color: colors.onSurfaceVariant }]}>
+            {aiBanner.summaryNote}
+          </Text>
+        </View>
+      )}
 
       {/* CHẾ ĐỘ 1: Chấm 1 điểm tổng */}
       {!isBarem && (
@@ -656,4 +753,26 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   submitBtnText: { color: '#FFF', fontSize: 14.5, fontWeight: '700' },
+  aiSuggestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  aiSuggestText: { fontSize: 13, fontWeight: '800' },
+  aiNoteBox: {
+    borderRadius: 11,
+    borderWidth: 1,
+    padding: 10,
+    marginBottom: 10,
+    gap: 4,
+  },
+  aiNoteHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  aiNoteBadge: { fontSize: 12, fontWeight: '800' },
+  aiNoteText: { fontSize: 12, lineHeight: 17 },
 });

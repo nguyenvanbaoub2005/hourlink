@@ -2,6 +2,9 @@ import { Platform } from 'react-native';
 import api from './axiosInstance';
 import type { ApiResponse } from '@types';
 import type {
+  AiAssignmentDifficulty,
+  AiGeneratedAssignmentEntity,
+  AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
@@ -11,6 +14,16 @@ import type {
   BaremTemplateEntity,
   GradingMode,
 } from '@domain/entities/Assignment';
+
+export interface AiGenerateAssignmentPayload {
+  appointmentId?: string;
+  skillTitle?: string;
+  categoryName?: string;
+  assignmentType?: AssignmentType;
+  difficulty?: AiAssignmentDifficulty;
+  focusNotes?: string;
+  includeBarem?: boolean;
+}
 
 export interface CreateAssignmentPayload {
   title: string;
@@ -109,6 +122,18 @@ const AssignmentApi = {
     api.post<ApiResponse<AssignmentDetailEntity>>(
       `/assignments/${assignmentId}/submissions/${submissionId}/grade`,
       data
+    ),
+
+  generateWithAi: (data: AiGenerateAssignmentPayload) =>
+    api.post<ApiResponse<AiGeneratedAssignmentEntity>>('/assignments/ai/generate', data, {
+      timeout: 45000,
+    }),
+
+  suggestGradeWithAi: (assignmentId: string, submissionId: string) =>
+    api.post<ApiResponse<AiGradeSuggestionEntity>>(
+      `/assignments/${assignmentId}/submissions/${submissionId}/ai-suggest-grade`,
+      undefined,
+      { timeout: 45000 }
     ),
 };
 

@@ -22,6 +22,7 @@ import { showAppAlert } from '@components/AppAlertModal';
 import BaremEditor, { type EditableCriterion } from '@components/assignment/BaremEditor';
 import AttachmentPickerSection from '@components/assignment/AttachmentPickerSection';
 import type {
+  AiAssignmentDifficulty,
   AssignmentAttachment,
   AssignmentType,
   BaremTemplateEntity,
@@ -34,6 +35,13 @@ import {
   parseDecimalInput,
   sumBaremScores,
 } from '@utils/assignmentGrading';
+import { getAiSourceMeta, mapAiDraftToCriteria } from '@utils/aiCopilotMapper';
+
+const DIFFICULTY_OPTIONS: { label: string; value: AiAssignmentDifficulty }[] = [
+  { label: 'Cơ bản', value: 'BASIC' },
+  { label: 'Trung bình', value: 'INTERMEDIATE' },
+  { label: 'Nâng cao', value: 'ADVANCED' },
+];
 
 const ATTEMPT_OPTIONS: { label: string; value: number | null }[] = [
   { label: '1 lượt', value: 1 },
@@ -91,6 +99,14 @@ export default function CreateAssignmentScreen() {
 
   const [templates, setTemplates] = useState<BaremTemplateEntity[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // AI Co-pilot soạn đề
+  const [aiExpanded, setAiExpanded] = useState(false);
+  const [aiDifficulty, setAiDifficulty] = useState<AiAssignmentDifficulty>('INTERMEDIATE');
+  const [aiFocusNotes, setAiFocusNotes] = useState('');
+  const [aiIncludeBarem, setAiIncludeBarem] = useState(true);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiDraftMeta, setAiDraftMeta] = useState<{ badgeText: string; caption: string } | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -197,6 +213,51 @@ export default function CreateAssignmentScreen() {
         maxScoreText: formatScore(c.maxScore),
       }))
     );
+  };
+
+  const handleAiGenerateDraft = async () => {
+    if (aiGenerating) return;
+    setAiGenerating(true);
+    try {
+      const draft = await container.assignmentRepository.generateWithAi({
+        appointmentId: selectedAppointmentId || undefined,
+        skillTitle: selectedSkillName || selectedAppointmentTitle || undefined,
+        categoryName: selectedCategoryName || undefined,
+        assignmentType,
+        difficulty: aiDifficulty,
+        focusNotes: aiFocusNotes.trim() || undefined,
+        includeBarem: aiIncludeBarem,
+      });
+
+      setTitle(draft.title);
+      setDescription(draft.description);
+      setPassingScoreText(formatScore(draft.passingScore ?? 5));
+
+      const mappedCriteria = mapAiDraftToCriteria(draft);
+      if (draft.gradingMode === 'CRITERIA_SUM' && mappedCriteria.length >= 2) {
+        setUseBarem(true);
+        setCriteria(mappedCriteria);
+      } else {
+        setUseBarem(false);
+        setMaxScoreText(formatScore(draft.maxScore ?? 10));
+      }
+
+      const meta = getAiSourceMeta(draft.source, draft.model);
+      setAiDraftMeta({ badgeText: meta.badgeText, caption: meta.caption });
+      showAppAlert({
+        type: 'success',
+        title: `Đã tạo đề bài (${meta.badgeText})`,
+        message: 'Đề bài và tiêu chí chấm điểm đã được điền sẵn. Bạn có thể chỉnh sửa tự do trước khi giao cho học viên.',
+      });
+    } catch (e: any) {
+      showAppAlert({
+        type: 'error',
+        title: 'Không thể tạo gợi ý AI',
+        message: e?.response?.data?.message || 'Trợ lý AI đang bận, bạn vui lòng thử lại sau.',
+      });
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   const buildDueAtIso = (): string | null => {
@@ -420,6 +481,139 @@ export default function CreateAssignmentScreen() {
               </Text>
             </View>
           )}
+
+          {/* Trợ lý AI soạn đề bài & barem */}
+          <View
+            style={[
+              styles.aiCard,
+              {
+                backgroundColor: isDark ? 'rgba(124, 58, 237, 0.14)' : '#F5F3FF',
+                borderColor: isDark ? 'rgba(167, 139, 250, 0.38)' : '#DDD6FE',
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.aiHeaderRow}
+              onPress={() => setAiExpanded((v) => !v)}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.aiIconBox, { backgroundColor: isDark ? 'rgba(167, 139, 250, 0.22)' : '#EDE9FE' }]}>
+                <Ionicons name="sparkles" size={18} color={isDark ? '#C4B5FD' : '#7C3AED'} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.aiTitle, { color: isDark ? '#EDE9FE' : '#5B21B6' }]}>
+                  Trợ lý AI soạn đề & barem
+                </Text>
+                <Text style={[styles.aiSub, { color: isDark ? '#C4B5FD' : '#6D28D9' }]}>
+                  {aiDraftMeta
+                    ? `${aiDraftMeta.badgeText} · ${aiDraftMeta.caption}`
+                    : 'Gợi ý nhanh đề bài thực tế theo kỹ năng và độ khó'}
+                </Text>
+              </View>
+              <Ionicons
+                name={aiExpanded ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={isDark ? '#C4B5FD' : '#7C3AED'}
+              />
+            </TouchableOpacity>
+
+            {aiExpanded && (
+              <View style={{ marginTop: 12, gap: 10 }}>
+                <View>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#DDD6FE' : '#5B21B6' }]}>
+                    Độ khó bài tập
+                  </Text>
+                  <View style={styles.chipRow}>
+                    {DIFFICULTY_OPTIONS.map((opt) => {
+                      const active = aiDifficulty === opt.value;
+                      return (
+                        <TouchableOpacity
+                          key={opt.value}
+                          style={[
+                            styles.choiceChip,
+                            {
+                              backgroundColor: active
+                                ? (isDark ? '#7C3AED' : '#6D28D9')
+                                : inputBg,
+                              borderColor: active
+                                ? (isDark ? '#A78BFA' : '#6D28D9')
+                                : colors.outline,
+                            },
+                          ]}
+                          onPress={() => setAiDifficulty(opt.value)}
+                        >
+                          <Text
+                            style={[
+                              styles.choiceChipText,
+                              { color: active ? '#FFFFFF' : colors.onSurface },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#DDD6FE' : '#5B21B6' }]}>
+                    Trọng tâm buổi học (tùy chọn)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: inputBg,
+                        borderColor: isDark ? 'rgba(167, 139, 250, 0.4)' : '#C4B5FD',
+                        color: colors.onSurface,
+                      },
+                    ]}
+                    value={aiFocusNotes}
+                    onChangeText={setAiFocusNotes}
+                    placeholder="VD: Tập trung hội thoại thực tế, thể bị động hoặc bài tập ngắn 30 phút..."
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={500}
+                  />
+                </View>
+
+                <View style={[styles.switchRow, { marginTop: 2 }]}>
+                  <Text style={[styles.switchLabel, { color: colors.onSurface, flex: 1 }]}>
+                    Tạo kèm barem chấm điểm (3–4 mục)
+                  </Text>
+                  <Switch
+                    value={aiIncludeBarem}
+                    onValueChange={setAiIncludeBarem}
+                    trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: '#7C3AED' }}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.aiActionBtn,
+                    {
+                      backgroundColor: isDark ? '#7C3AED' : '#6D28D9',
+                      opacity: aiGenerating ? 0.65 : 1,
+                    },
+                  ]}
+                  onPress={handleAiGenerateDraft}
+                  disabled={aiGenerating}
+                >
+                  {aiGenerating ? (
+                    <>
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <Text style={styles.aiActionBtnText}>AI đang soạn đề bài...</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+                      <Text style={styles.aiActionBtnText}>AI Gợi ý đề bài ngay</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
 
           {/* Thông tin bài tập */}
           <View style={cardStyle}>
@@ -846,4 +1040,33 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primarySubmitText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
+  aiCard: {
+    borderRadius: 15,
+    borderWidth: 1,
+    padding: 13,
+  },
+  aiHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  aiIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiTitle: { fontSize: 14.5, fontWeight: '800' },
+  aiSub: { fontSize: 12, marginTop: 2 },
+  aiActionBtn: {
+    borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  aiActionBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
 });

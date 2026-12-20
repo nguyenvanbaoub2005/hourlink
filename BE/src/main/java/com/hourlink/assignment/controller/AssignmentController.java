@@ -2,6 +2,7 @@ package com.hourlink.assignment.controller;
 
 import com.hourlink.assignment.dto.request.*;
 import com.hourlink.assignment.dto.response.*;
+import com.hourlink.assignment.service.AssignmentAiCopilotService;
 import com.hourlink.assignment.service.AssignmentService;
 import com.hourlink.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class AssignmentController {
 
     private final AssignmentService assignmentService;
+    private final AssignmentAiCopilotService assignmentAiCopilotService;
 
     @Operation(summary = "Lấy 8 bộ mẫu barem điểm và đề bài gợi ý theo danh mục kỹ năng")
     @GetMapping("/templates")
@@ -115,6 +117,23 @@ public class AssignmentController {
             @Valid @RequestBody SubmitAssignmentRequest request) {
         return ApiResponse.success("Đã nộp bài tập thành công",
                 assignmentService.submitAssignment(assignmentId, request));
+    }
+
+    @Operation(summary = "AI Co-pilot: Gợi ý đề bài tập và barem chấm điểm theo kỹ năng & độ khó")
+    @PostMapping("/ai/generate")
+    public ApiResponse<AiGeneratedAssignmentResponse> generateWithAi(
+            @Valid @RequestBody AiGenerateAssignmentRequest request) {
+        return ApiResponse.success("Đã tạo gợi ý bài tập",
+                assignmentAiCopilotService.generateAssignmentDraft(request));
+    }
+
+    @Operation(summary = "AI Co-pilot: Phân tích bài nộp và gợi ý điểm số + nhận xét nháp cho mentor")
+    @PostMapping("/{assignmentId}/submissions/{submissionId}/ai-suggest-grade")
+    public ApiResponse<AiGradeSuggestionResponse> suggestGradeWithAi(
+            @PathVariable UUID assignmentId,
+            @PathVariable UUID submissionId) {
+        return ApiResponse.success("Đã tạo gợi ý chấm điểm",
+                assignmentAiCopilotService.suggestGrade(assignmentId, submissionId));
     }
 
     @Operation(summary = "Mentor chấm điểm (hoặc sửa điểm trong vòng 24 giờ)")

@@ -1,4 +1,6 @@
 import type {
+  AiGeneratedAssignmentEntity,
+  AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
@@ -7,6 +9,7 @@ import type {
   BaremTemplateEntity,
 } from '../entities/Assignment';
 import type {
+  AiGenerateAssignmentPayload,
   CreateAssignmentPayload,
   GradeSubmissionPayload,
   SubmitAssignmentPayload,
@@ -27,4 +30,6 @@ export interface IAssignmentRepository {
   submit(assignmentId: string, payload: SubmitAssignmentPayload): Promise<AssignmentDetailEntity>;
   grade(assignmentId: string, submissionId: string, payload: GradeSubmissionPayload): Promise<AssignmentDetailEntity>;
   uploadAttachment(appointmentId: string, formData: FormData): Promise<AssignmentAttachment>;
+  generateWithAi(payload: AiGenerateAssignmentPayload): Promise<AiGeneratedAssignmentEntity>;
+  suggestGradeWithAi(assignmentId: string, submissionId: string): Promise<AiGradeSuggestionEntity>;
 }
