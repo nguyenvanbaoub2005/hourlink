@@ -3,6 +3,7 @@ package com.hourlink.assignment.repository;
 import com.hourlink.assignment.entity.Assignment;
 import com.hourlink.assignment.enums.AssignmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
+public interface AssignmentRepository extends JpaRepository<Assignment, UUID>, JpaSpecificationExecutor<Assignment> {
 
     List<Assignment> findAllByAppointment_IdAndDeletedFalseOrderByOrderIndexAscCreatedAtAsc(UUID appointmentId);
 
@@ -51,6 +52,18 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
             ORDER BY a.createdAt DESC
             """)
     List<Assignment> findAllWithDetailsByMentorId(@Param("mentorId") UUID mentorId);
+
+    @Query("""
+            SELECT a FROM Assignment a
+            JOIN FETCH a.appointment ap
+            LEFT JOIN FETCH ap.skill s
+            LEFT JOIN FETCH s.category
+            JOIN FETCH a.mentor
+            JOIN FETCH a.learner
+            WHERE a.deleted = false
+            ORDER BY a.createdAt DESC
+            """)
+    List<Assignment> findAllActiveWithDetails();
 
     long countByLearner_IdAndStatusInAndDeletedFalse(UUID learnerId, Collection<AssignmentStatus> statuses);
 
