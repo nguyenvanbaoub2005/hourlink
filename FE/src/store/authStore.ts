@@ -4,6 +4,7 @@ import { secureStorage } from '@utils/secureStorage';
 import { TOKEN_KEY, REFRESH_KEY } from '@api/axiosInstance';
 import AuthApi from '@api/auth';
 import { signOutFirebase } from '@lib/firebase';
+import { clearLocalRemindersAndUnregisterPush } from '../services/pushNotifications';
 import { container } from '../di/container';
 import type { UserResponse } from '@types';
 
@@ -69,6 +70,9 @@ export const useAuthStore = create<AuthState>((set) => ({
 
 
   logout: async () => {
+    // Hủy đăng ký Push Token & xóa lịch nhắc cục bộ trước khi vô hiệu hóa JWT
+    await clearLocalRemindersAndUnregisterPush().catch(() => {});
+
     try {
       const token = await secureStorage.getItemAsync(TOKEN_KEY);
       const refreshToken = await secureStorage.getItemAsync(REFRESH_KEY);

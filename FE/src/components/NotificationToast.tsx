@@ -10,6 +10,7 @@ import NotificationApi from '@api/notification';
 import { useAuthStore } from '@store/authStore';
 import Avatar from '@components/Avatar';
 import { notificationTarget } from '@utils/notificationNav';
+import { showWebSystemNotification, syncLocalReminders } from '../services/pushNotifications';
 import { useTheme, type ColorScheme } from '@theme';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -50,6 +51,8 @@ const TYPE_ICON: Record<string, { icon: string; color: string; bg: string }> = {
   ASSIGNMENT_SUBMITTED:        { icon: 'paper-plane-outline',     color: '#7C3AED', bg: '#EDE9FE' },
   ASSIGNMENT_GRADED:           { icon: 'checkmark-done-outline',  color: '#059669', bg: '#D1FAE5' },
   ASSIGNMENT_DEADLINE_EXTENDED:{ icon: 'time-outline',            color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_DUE_SOON:         { icon: 'alarm-outline',           color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_OVERDUE:          { icon: 'alert-circle-outline',    color: '#DC2626', bg: '#FEE2E2' },
 };
 
 /** Huy hiệu nhỏ gắn ở góc avatar, cho biết loại thông báo — giống Facebook */
@@ -78,6 +81,8 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   ASSIGNMENT_SUBMITTED:        { icon: 'paper-plane', color: '#7C3AED' },
   ASSIGNMENT_GRADED:           { icon: 'checkmark-done', color: '#059669' },
   ASSIGNMENT_DEADLINE_EXTENDED:{ icon: 'time', color: '#D97706' },
+  ASSIGNMENT_DUE_SOON:         { icon: 'alarm', color: '#D97706' },
+  ASSIGNMENT_OVERDUE:          { icon: 'alert', color: '#DC2626' },
 };
 
 /**
@@ -123,14 +128,31 @@ export default function NotificationToast() {
           // 1) Là thông báo chưa đọc mới (ID khác lần trước, bao gồm cả khi vừa đổi acc/đăng nhập vào thấy có thông báo)
           // 2) Hoặc số lượng thông báo tăng lên
           if (newest.id !== lastSeenId.current || count > prevCount.current) {
-            showToast({
+            const toastPayload: ToastData = {
               title: newest.title,
               body: newest.body,
               type: newest.type,
               referenceId: newest.referenceId,
               actorName: newest.actorName,
               actorAvatarUrl: newest.actorAvatarUrl,
+            };
+            showToast(toastPayload);
+            showWebSystemNotification(newest.title, newest.body, () => {
+              const target = notificationTarget(toastPayload);
+              if (target) {
+                router.push(
+                  (target.params
+                    ? { pathname: target.pathname, params: target.params }
+                    : target.pathname) as any
+                );
+              }
             });
+            if (
+              typeof newest.type === 'string' &&
+              (newest.type.startsWith('ASSIGNMENT_') || newest.type.startsWith('APPOINTMENT_'))
+            ) {
+              void syncLocalReminders();
+            }
             lastSeenId.current = newest.id;
           }
         }

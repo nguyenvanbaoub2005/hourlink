@@ -126,6 +126,18 @@ public class Assignment extends BaseEntity {
     @Column(name = "latest_graded_at")
     Instant latestGradedAt;
 
+    /** Mốc thời điểm đã gửi nhắc hạn trước 24 giờ (chống gửi trùng) */
+    @Column(name = "reminder_24h_sent_at")
+    Instant reminder24hSentAt;
+
+    /** Mốc thời điểm đã gửi nhắc hạn trước 2 giờ (chống gửi trùng) */
+    @Column(name = "reminder_2h_sent_at")
+    Instant reminder2hSentAt;
+
+    /** Mốc thời điểm đã gửi thông báo bài tập quá hạn (chống gửi trùng) */
+    @Column(name = "overdue_notified_at")
+    Instant overdueNotifiedAt;
+
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default
     boolean deleted = false;

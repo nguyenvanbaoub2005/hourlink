@@ -67,6 +67,8 @@ export function notificationTarget(
     'ASSIGNMENT_SUBMITTED',
     'ASSIGNMENT_GRADED',
     'ASSIGNMENT_DEADLINE_EXTENDED',
+    'ASSIGNMENT_DUE_SOON',
+    'ASSIGNMENT_OVERDUE',
   ].includes(type)) {
     return referenceId
       ? { pathname: '/assignment/[id]', params: { id: referenceId } }
