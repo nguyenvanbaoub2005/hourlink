@@ -2,6 +2,7 @@ import type {
   AiGeneratedAssignmentEntity,
   AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
+  AssignmentAnalyticsEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
   AssignmentDetailEntity,
@@ -21,6 +22,7 @@ export interface IAssignmentRepository {
   getByAppointment(appointmentId: string): Promise<AppointmentAssignmentsSummaryEntity>;
   getMyAssignments(role: 'LEARNER' | 'MENTOR', tab?: string): Promise<AssignmentEntity[]>;
   getDashboardSummary(): Promise<AssignmentDashboardSummaryEntity>;
+  getMyAnalytics(role: 'LEARNER' | 'MENTOR'): Promise<AssignmentAnalyticsEntity>;
   getDetail(assignmentId: string): Promise<AssignmentDetailEntity>;
   create(appointmentId: string, payload: CreateAssignmentPayload): Promise<AssignmentDetailEntity>;
   update(assignmentId: string, payload: CreateAssignmentPayload): Promise<AssignmentDetailEntity>;

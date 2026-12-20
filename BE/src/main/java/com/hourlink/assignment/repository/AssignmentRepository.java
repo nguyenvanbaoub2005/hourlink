@@ -26,6 +26,32 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
     List<Assignment> findAllByMentor_IdAndDeletedFalseOrderByCreatedAtDesc(UUID mentorId);
 
+    @Query("""
+            SELECT a FROM Assignment a
+            JOIN FETCH a.appointment ap
+            LEFT JOIN FETCH ap.skill s
+            LEFT JOIN FETCH s.category
+            JOIN FETCH a.mentor
+            JOIN FETCH a.learner
+            WHERE a.learner.id = :learnerId
+              AND a.deleted = false
+            ORDER BY a.createdAt DESC
+            """)
+    List<Assignment> findAllWithDetailsByLearnerId(@Param("learnerId") UUID learnerId);
+
+    @Query("""
+            SELECT a FROM Assignment a
+            JOIN FETCH a.appointment ap
+            LEFT JOIN FETCH ap.skill s
+            LEFT JOIN FETCH s.category
+            JOIN FETCH a.mentor
+            JOIN FETCH a.learner
+            WHERE a.mentor.id = :mentorId
+              AND a.deleted = false
+            ORDER BY a.createdAt DESC
+            """)
+    List<Assignment> findAllWithDetailsByMentorId(@Param("mentorId") UUID mentorId);
+
     long countByLearner_IdAndStatusInAndDeletedFalse(UUID learnerId, Collection<AssignmentStatus> statuses);
 
     long countByMentor_IdAndStatusInAndDeletedFalse(UUID mentorId, Collection<AssignmentStatus> statuses);

@@ -184,3 +184,70 @@ export interface AiGradeSuggestionEntity {
   source: AiCopilotSource;
   model: string;
 }
+
+export interface GradeBucketEntity {
+  key: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'PASS' | 'NEEDS_WORK' | string;
+  label: string;
+  count: number;
+  percent: number;
+  color: string;
+}
+
+export interface ScoreTrendPointEntity {
+  assignmentId: string;
+  title: string;
+  skillName: string;
+  score: number;
+  gradeLabel?: string | null;
+  status: AssignmentStatus;
+  gradedAt?: string | null;
+}
+
+export interface SkillBreakdownItemEntity {
+  skillName: string;
+  categoryName?: string | null;
+  totalCount: number;
+  gradedCount: number;
+  passedCount: number;
+  averageScore?: number | null;
+  passRatePercent?: number | null;
+  averageGradeLabel?: string | null;
+}
+
+export interface PortfolioHighlightItemEntity {
+  assignmentId: string;
+  title: string;
+  skillName: string;
+  partnerName: string;
+  score: number;
+  gradeLabel?: string | null;
+  gradedAt?: string | null;
+}
+
+export interface AssignmentAnalyticsEntity {
+  role: 'LEARNER' | 'MENTOR' | string;
+  totalAssignments: number;
+  requiredAssignments: number;
+  gradedCount: number;
+  passedCount: number;
+  needsRevisionCount: number;
+  failedCount: number;
+  waitingGradeCount: number;
+  notSubmittedCount: number;
+  overdueCount: number;
+  averageScore?: number | null;
+  averageGradeLabel?: string | null;
+  passRatePercent?: number | null;
+  totalSubmissions: number;
+  lateSubmissions: number;
+  onTimeRatePercent?: number | null;
+  bestScore?: number | null;
+  latestScore?: number | null;
+  scoreDelta?: number | null;
+  avgGradingHours?: number | null;
+  pendingGradeOver7DaysCount: number;
+  gradeDistribution: GradeBucketEntity[];
+  scoreTrend: ScoreTrendPointEntity[];
+  skillBreakdown: SkillBreakdownItemEntity[];
+  highlights: PortfolioHighlightItemEntity[];
+}

@@ -6,6 +6,7 @@ import type {
   AiGeneratedAssignmentEntity,
   AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
+  AssignmentAnalyticsEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
   AssignmentDetailEntity,
@@ -99,6 +100,11 @@ const AssignmentApi = {
 
   getDashboardSummary: () =>
     api.get<ApiResponse<AssignmentDashboardSummaryEntity>>('/assignments/my/summary'),
+
+  getMyAnalytics: (role: 'LEARNER' | 'MENTOR' = 'LEARNER') =>
+    api.get<ApiResponse<AssignmentAnalyticsEntity>>('/assignments/my/analytics', {
+      params: { role },
+    }),
 
   getDetail: (assignmentId: string) =>
     api.get<ApiResponse<AssignmentDetailEntity>>(`/assignments/${assignmentId}`),
