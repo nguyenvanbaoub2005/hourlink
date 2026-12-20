@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,10 +16,14 @@ import CommunityApi from '@api/community';
 import { safeGoBack } from '@utils/navigation';
 import Avatar from '@components/Avatar';
 import UserProfileSheet from '@components/UserProfileSheet';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import type { FollowedOrganizationResponse } from '@types';
 
 export default function FollowedOrganizationsScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const [organizations, setOrganizations] = useState<FollowedOrganizationResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,7 +76,7 @@ export default function FollowedOrganizationsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.headerButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Tổ Chức Đang Theo Dõi</Text>
         <View style={styles.headerButton} />
@@ -80,7 +84,7 @@ export default function FollowedOrganizationsScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -90,12 +94,13 @@ export default function FollowedOrganizationsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
+              tintColor={colors.primary}
               onRefresh={() => { setRefreshing(true); load(); }}
             />
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="people-circle-outline" size={52} color={Colors.border} />
+              <Ionicons name="people-circle-outline" size={52} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>Bạn chưa theo dõi tổ chức nào</Text>
               <Text style={styles.emptyText}>Theo dõi tổ chức để nhận thông báo khi họ tạo hoạt động mới.</Text>
             </View>
@@ -121,7 +126,7 @@ export default function FollowedOrganizationsScreen() {
                     Theo dõi từ {new Date(item.followedAt).toLocaleDateString('vi-VN')}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.unfollowButton}
@@ -129,9 +134,9 @@ export default function FollowedOrganizationsScreen() {
                 disabled={removingId === item.organizationId}
               >
                 {removingId === item.organizationId
-                  ? <ActivityIndicator size="small" color={Colors.primary} />
+                  ? <ActivityIndicator size="small" color={colors.primary} />
                   : <>
-                      <Ionicons name="checkmark" size={16} color={Colors.primary} />
+                      <Ionicons name="checkmark" size={16} color={colors.primary} />
                       <Text style={styles.unfollowText}>Đang theo dõi</Text>
                     </>}
               </TouchableOpacity>
@@ -149,22 +154,22 @@ export default function FollowedOrganizationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: Colors.border },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerButton: { width: 32, minHeight: 32, justifyContent: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { padding: Spacing.md, flexGrow: 1 },
-  card: { padding: Spacing.md, marginBottom: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.lg },
+  card: { padding: Spacing.md, marginBottom: 12, backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.lg },
   organization: { flexDirection: 'row', alignItems: 'center' },
   avatar: { marginRight: 11 },
   organizationText: { flex: 1 },
-  organizationName: { color: Colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  followedAt: { color: Colors.textMuted, fontSize: 12, marginTop: 4 },
-  unfollowButton: { marginTop: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: '#A7F3D0', borderRadius: Radius.md, backgroundColor: '#ECFDF5' },
-  unfollowText: { color: Colors.primary, fontSize: 13, fontWeight: '700' },
+  organizationName: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  followedAt: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  unfollowButton: { marginTop: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0', borderRadius: Radius.md, backgroundColor: isDark ? 'rgba(16,185,129,0.14)' : '#ECFDF5' },
+  unfollowText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
-  emptyTitle: { color: Colors.textPrimary, fontSize: 17, fontWeight: '700', marginTop: 12 },
-  emptyText: { color: Colors.textMuted, textAlign: 'center', lineHeight: 20, marginTop: 7 },
+  emptyTitle: { color: colors.textPrimary, fontSize: 17, fontWeight: '700', marginTop: 12 },
+  emptyText: { color: colors.textMuted, textAlign: 'center', lineHeight: 20, marginTop: 7 },
 });

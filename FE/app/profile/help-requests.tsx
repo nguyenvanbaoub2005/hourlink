@@ -1,10 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '@constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
+import { useTheme, type ColorScheme } from '@theme';
 import { safeGoBack } from '@utils/navigation';
 
 type RequestAction = 'close' | 'delete';
@@ -22,6 +22,8 @@ const getRequestErrorMessage = (error: any, fallback: string) => {
 
 export default function HelpRequestsScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [requests, setRequests] = useState<HelpRequestResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ACTIVE' | 'COMPLETED'>('ACTIVE');
@@ -197,7 +199,7 @@ export default function HelpRequestsScreen() {
             <Ionicons name="pencil-outline" size={18} color="#64748b" />
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.iconBtn, { backgroundColor: '#fef2f2' }, isProcessing && styles.actionDisabled]}
+            style={[styles.iconBtn, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#fef2f2' }, isProcessing && styles.actionDisabled]}
             onPress={() => handleDeleteOrClose(item)}
             disabled={isProcessing}
             accessibilityRole="button"
@@ -219,11 +221,11 @@ export default function HelpRequestsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.navIcon}>
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Yêu cầu cần hỗ trợ</Text>
         <TouchableOpacity onPress={() => router.push('/(tabs)/post' as any)} style={styles.navIcon}>
-          <Ionicons name="add" size={28} color={Colors.textPrimary} />
+          <Ionicons name="add" size={28} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -250,11 +252,11 @@ export default function HelpRequestsScreen() {
       {/* List */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : displayList.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="document-text-outline" size={48} color={Colors.textMuted} />
+          <Ionicons name="document-text-outline" size={48} color={colors.textMuted} />
           <Text style={styles.emptyText}>Chưa có yêu cầu nào</Text>
         </View>
       ) : (
@@ -270,64 +272,66 @@ export default function HelpRequestsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff',
-    borderBottomWidth: 1, borderBottomColor: '#E2E8F0'
+    paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   navIcon: { padding: 4 },
 
-  tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  tabBar: { flexDirection: 'row', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   tabItem: { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabItemActive: { borderBottomWidth: 2, borderBottomColor: Colors.primary },
-  tabText: { fontSize: 15, fontWeight: '500', color: '#64748B' },
-  tabTextActive: { color: Colors.primary, fontWeight: 'bold' },
+  tabItemActive: { borderBottomWidth: 2, borderBottomColor: colors.primary },
+  tabText: { fontSize: 15, fontWeight: '500', color: colors.textMuted },
+  tabTextActive: { color: colors.primary, fontWeight: 'bold' },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  emptyText: { fontSize: 16, color: '#64748B', marginTop: 12 },
+  emptyText: { fontSize: 16, color: colors.textMuted, marginTop: 12 },
 
   card: {
-    backgroundColor: '#fff', marginHorizontal: 16, marginVertical: 8,
-    borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceCard, marginHorizontal: 16, marginVertical: 8,
+    borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04, shadowRadius: 6, elevation: 2
+    shadowOpacity: 0.04, shadowRadius: 6, elevation: 2,
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 16, fontWeight: 'bold', color: '#0F172A', flex: 1, marginRight: 8 },
+  cardTitle: { fontSize: 16, fontWeight: 'bold', color: colors.textPrimary, flex: 1, marginRight: 8 },
 
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  badgeActive: { backgroundColor: '#FEF3C7' },
-  badgeCompleted: { backgroundColor: '#DCFCE7' },
-  badgeCancelled: { backgroundColor: '#F1F5F9' },
+  badgeActive: { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7' },
+  badgeCompleted: { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#DCFCE7' },
+  badgeCancelled: { backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9' },
 
   badgeText: { fontSize: 12, fontWeight: '600' },
-  textActive: { color: '#D97706' },
-  textCompleted: { color: '#15803d' },
-  textCancelled: { color: '#64748B' },
+  textActive: { color: isDark ? '#FBBF24' : '#D97706' },
+  textCompleted: { color: isDark ? '#34D399' : '#15803d' },
+  textCancelled: { color: colors.textMuted },
 
-  description: { fontSize: 14, color: '#64748B', marginTop: 8, lineHeight: 20 },
+  description: { fontSize: 14, color: colors.textSecondary, marginTop: 8, lineHeight: 20 },
 
   infoRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   infoItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  infoText: { fontSize: 13, color: '#64748B' },
-  tcBadge: { backgroundColor: '#FFEDD5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
-  tcText: { fontSize: 12, fontWeight: 'bold', color: '#EA580C' },
-  replyText: { fontSize: 13, fontWeight: '600', color: '#0284C7', marginLeft: 'auto' },
+  infoText: { fontSize: 13, color: colors.textSecondary },
+  tcBadge: { backgroundColor: isDark ? 'rgba(234, 88, 12, 0.2)' : '#FFEDD5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
+  tcText: { fontSize: 12, fontWeight: 'bold', color: isDark ? '#FB923C' : '#EA580C' },
+  replyText: { fontSize: 13, fontWeight: '600', color: isDark ? '#38BDF8' : '#0284C7', marginLeft: 'auto' },
 
-  divider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 12 },
+  divider: { height: 1, backgroundColor: colors.border, marginVertical: 12 },
 
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   aiButton: {
-    flex: 1, flexDirection: 'row', gap: 6, backgroundColor: '#ECFDF5', paddingVertical: 10,
-    borderRadius: 10, alignItems: 'center', justifyContent: 'center'
+    flex: 1, flexDirection: 'row', gap: 6,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
+    paddingVertical: 10, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
   },
-  aiButtonText: { fontSize: 14, fontWeight: 'bold', color: '#059669' },
+  aiButtonText: { fontSize: 14, fontWeight: 'bold', color: colors.primary },
   iconBtn: {
-    width: 40, height: 40, borderRadius: 10, backgroundColor: '#F1F5F9',
-    alignItems: 'center', justifyContent: 'center'
+    width: 40, height: 40, borderRadius: 10,
+    backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9',
+    alignItems: 'center', justifyContent: 'center',
   },
   actionDisabled: { opacity: 0.65 },
 });

@@ -1,14 +1,18 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import ReportApi from '@api/report';
 import ChatApi from '@api/chat';
 import { safeGoBack } from '@utils/navigation';
 import type { MessageReport, Report, TrackedReport } from '@types';
 
 export default function MyReportsScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const [reports, setReports] = useState<TrackedReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,13 +65,13 @@ export default function MyReportsScreen() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'PENDING': return { bg: '#FEF3C7', text: '#D97706', label: 'Đang chờ' };
-      case 'REVIEWING': return { bg: '#DBEAFE', text: '#2563EB', label: 'Đang xử lý' };
-      case 'REVIEWED': return { bg: '#DBEAFE', text: '#2563EB', label: 'Đã xem xét' };
-      case 'RESOLVED': return { bg: '#D1FAE5', text: '#059669', label: 'Đã giải quyết' };
-      case 'ACTIONED': return { bg: '#D1FAE5', text: '#059669', label: 'Đã xử lý' };
-      case 'DISMISSED': return { bg: '#F1F5F9', text: '#64748B', label: 'Bị từ chối' };
-      default: return { bg: '#F1F5F9', text: '#64748B', label: status };
+      case 'PENDING': return { bg: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7', text: isDark ? '#FBBF24' : '#D97706', label: 'Đang chờ' };
+      case 'REVIEWING': return { bg: isDark ? 'rgba(59,130,246,0.18)' : '#DBEAFE', text: isDark ? '#60A5FA' : '#2563EB', label: 'Đang xử lý' };
+      case 'REVIEWED': return { bg: isDark ? 'rgba(59,130,246,0.18)' : '#DBEAFE', text: isDark ? '#60A5FA' : '#2563EB', label: 'Đã xem xét' };
+      case 'RESOLVED': return { bg: isDark ? 'rgba(16,185,129,0.18)' : '#D1FAE5', text: isDark ? '#34D399' : '#059669', label: 'Đã giải quyết' };
+      case 'ACTIONED': return { bg: isDark ? 'rgba(16,185,129,0.18)' : '#D1FAE5', text: isDark ? '#34D399' : '#059669', label: 'Đã xử lý' };
+      case 'DISMISSED': return { bg: isDark ? colors.surfaceContainer : '#F1F5F9', text: colors.textMuted, label: 'Bị từ chối' };
+      default: return { bg: isDark ? colors.surfaceContainer : '#F1F5F9', text: colors.textMuted, label: status };
     }
   };
 
@@ -135,7 +139,7 @@ export default function MyReportsScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -143,7 +147,7 @@ export default function MyReportsScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyText}>Bạn chưa gửi báo cáo nào.</Text>
@@ -155,27 +159,27 @@ export default function MyReportsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { 
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', 
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, 
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border 
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border 
   },
   backBtn: { width: 60 },
-  backText: { color: Colors.primary, fontSize: 16 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary },
+  backText: { color: colors.primary, fontSize: 16 },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   
   listContent: { padding: Spacing.md },
   
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -186,7 +190,7 @@ const styles = StyleSheet.create({
   reasonText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -199,12 +203,12 @@ const styles = StyleSheet.create({
   },
   descText: {
     fontSize: 14,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 8,
     lineHeight: 20
   },
   adminNoteWrap: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: isDark ? colors.surfaceContainer : '#F3F4F6',
     padding: 10,
     borderRadius: Radius.md,
     marginTop: 4,
@@ -213,26 +217,26 @@ const styles = StyleSheet.create({
   adminNoteLabel: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: 2
   },
   adminNoteText: {
     fontSize: 13,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   dateText: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: colors.textMuted,
     textAlign: 'right'
   },
-  detailHint: { marginTop: 8, color: Colors.primary, fontSize: 13, fontWeight: '600' },
+  detailHint: { marginTop: 8, color: colors.primary, fontSize: 13, fontWeight: '600' },
   
   emptyWrap: {
     padding: 40,
     alignItems: 'center'
   },
   emptyText: {
-    color: Colors.textMuted,
+    color: colors.textMuted,
     fontSize: 15
   }
 });

@@ -1,8 +1,10 @@
 import { Stack, Redirect } from 'expo-router';
 import { useAuthStore } from '@store/authStore';
+import { useTheme } from '@theme';
 
 export default function AuthLayout() {
   const { isAuthenticated, isLoading } = useAuthStore();
+  const { colors } = useTheme();
 
   // Nếu đã login → redirect về tabs
   if (!isLoading && isAuthenticated) {
@@ -12,7 +14,7 @@ export default function AuthLayout() {
   return (
     <Stack screenOptions={{
       headerShown: false,
-      contentStyle: { backgroundColor: '#0F172A' },
+      contentStyle: { backgroundColor: colors.background },
       animation: 'fade',
     }}>
       <Stack.Screen name="login" />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 
 interface MapPickerModalProps {
   visible: boolean;
@@ -26,6 +28,8 @@ interface NominatimItem {
  * Sử dụng trực tiếp API OpenStreetMap Nominatim thật và Geolocation của trình duyệt.
  */
 export default function MapPickerModal({ visible, onClose, onSelect }: MapPickerModalProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [query, setQuery] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
   const [results, setResults] = useState<NominatimItem[]>([]);
@@ -98,7 +102,7 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
         <View style={styles.header}>
           <Text style={styles.title}>Chọn địa điểm gặp mặt</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <Ionicons name="close" size={22} color="#0F172A" />
+            <Ionicons name="close" size={22} color={colors.textPrimary} />
           </TouchableOpacity>
         </View>
 
@@ -116,7 +120,7 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
             }}
             onSubmitEditing={searchAddress}
             placeholder="Nhập tên đường, quán cà phê, địa điểm..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textMuted}
           />
           <TouchableOpacity style={styles.searchBtn} onPress={searchAddress} disabled={loading}>
             <Ionicons name="search" size={18} color="#FFFFFF" />
@@ -124,11 +128,11 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
         </View>
 
         <TouchableOpacity style={styles.locateBtn} onPress={locateCurrentPosition} disabled={loading}>
-          <Ionicons name="locate-outline" size={18} color="#0D9488" />
+          <Ionicons name="locate-outline" size={18} color={colors.secondary} />
           <Text style={styles.locateText}>Lấy vị trí hiện tại của trình duyệt</Text>
         </TouchableOpacity>
 
-        {loading && <ActivityIndicator size="small" color="#0D9488" style={{ marginVertical: 10 }} />}
+        {loading && <ActivityIndicator size="small" color={colors.secondary} style={{ marginVertical: 10 }} />}
         {!!errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
         {results.length > 0 && (
@@ -143,7 +147,7 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
                   setResults([]);
                 }}
               >
-                <Ionicons name="location-outline" size={18} color="#0D9488" />
+                <Ionicons name="location-outline" size={18} color={colors.secondary} />
                 <Text style={styles.resultText} numberOfLines={2}>
                   {item.display_name}
                 </Text>
@@ -167,10 +171,10 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   backdrop: {
     zIndex: 99999,
-    backgroundColor: 'rgba(15,23,42,0.55)',
+    backgroundColor: isDark ? 'rgba(0,0,0,0.72)' : 'rgba(15,23,42,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -178,9 +182,11 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 460,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderRadius: 18,
     padding: 18,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.border,
   },
   header: {
     flexDirection: 'row',
@@ -188,19 +194,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  title: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   closeBtn: { padding: 4 },
-  note: { fontSize: 12.5, color: '#64748B', lineHeight: 18, marginBottom: 12 },
+  note: { fontSize: 12.5, color: colors.textMuted, lineHeight: 18, marginBottom: 12 },
   searchRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#0F172A',
+    color: colors.textPrimary,
+    backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard,
   },
   searchBtn: {
     backgroundColor: '#0D9488',
@@ -216,8 +223,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 8,
   },
-  locateText: { color: '#0D9488', fontSize: 13.5, fontWeight: '600' },
-  errorText: { color: '#D97706', fontSize: 12.5, marginBottom: 8 },
+  locateText: { color: colors.secondary, fontSize: 13.5, fontWeight: '600' },
+  errorText: { color: isDark ? '#FBBF24' : '#D97706', fontSize: 12.5, marginBottom: 8 },
   resultList: { maxHeight: 180, marginBottom: 10 },
   resultRow: {
     flexDirection: 'row',
@@ -225,9 +232,9 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: colors.border,
   },
-  resultText: { flex: 1, fontSize: 13, color: '#1E293B' },
+  resultText: { flex: 1, fontSize: 13, color: colors.textPrimary },
   confirmBtn: {
     backgroundColor: '#0D9488',
     paddingVertical: 13,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,7 +17,9 @@ import { safeGoBack } from '@utils/navigation';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import CommunityApi from '@api/community';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import type { ActivityResponse, ParticipantResponse } from '@types';
 import { openCommunityChat } from '@utils/chatNav';
 import {
@@ -29,6 +31,8 @@ const MAX_IMAGES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export default function ActivityEvidenceScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [participant, setParticipant] = useState<ParticipantResponse | null>(null);
@@ -178,7 +182,7 @@ export default function ActivityEvidenceScreen() {
   };
 
   if (loading || !participant) {
-    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></SafeAreaView>;
+    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></SafeAreaView>;
   }
 
   const images = selected.length > 0
@@ -189,7 +193,7 @@ export default function ActivityEvidenceScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.iconButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Minh Chứng Tham Gia</Text>
         <View style={styles.iconButton} />
@@ -213,13 +217,13 @@ export default function ActivityEvidenceScreen() {
               <Text style={styles.chatTitle}>Chat với người tổ chức</Text>
               <Text style={styles.chatName}>{activity.organizerName}</Text>
             </View>
-            <Ionicons name="chatbubble-ellipses-outline" size={23} color={Colors.primary} />
+            <Ionicons name="chatbubble-ellipses-outline" size={23} color={colors.primary} />
           </TouchableOpacity>
         )}
 
         {!canSubmit && (
           <View style={styles.notice}>
-            <Ionicons name="information-circle-outline" size={20} color="#92400E" />
+            <Ionicons name="information-circle-outline" size={20} color={isDark ? '#FBBF24' : '#92400E'} />
             <Text style={styles.noticeText}>
               {participant.status === 'CANCELLED'
                 ? 'Đăng ký này đã bị hủy nên không thể gửi minh chứng.'
@@ -232,7 +236,7 @@ export default function ActivityEvidenceScreen() {
 
         {participant.status === 'CONFIRMED' && (
           <View style={styles.confirmedNotice}>
-            <Ionicons name="checkmark-circle-outline" size={20} color="#047857" />
+            <Ionicons name="checkmark-circle-outline" size={20} color={isDark ? '#34D399' : '#047857'} />
             <Text style={styles.confirmedNoticeText}>Bạn đã được xác nhận và nhận Credit. Minh chứng gửi thêm sẽ được lưu vào hồ sơ hoạt động.</Text>
           </View>
         )}
@@ -257,7 +261,7 @@ export default function ActivityEvidenceScreen() {
           </View>
         ) : (
           <TouchableOpacity style={styles.emptyPicker} onPress={pickImages}>
-            <Ionicons name="images-outline" size={42} color={Colors.primary} />
+            <Ionicons name="images-outline" size={42} color={colors.primary} />
             <Text style={styles.emptyTitle}>Chọn ảnh tham gia hoạt động</Text>
             <Text style={styles.helper}>Ảnh check-in, ảnh hoạt động hoặc giấy xác nhận</Text>
           </TouchableOpacity>
@@ -267,21 +271,21 @@ export default function ActivityEvidenceScreen() {
         {aiAnalysis && (
           <View
             style={{
-              backgroundColor: '#EFF6FF',
-              borderColor: '#BFDBFE',
+              backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#EFF6FF',
+              borderColor: isDark ? 'rgba(96,165,250,0.4)' : '#BFDBFE',
               borderWidth: 1,
               borderRadius: Radius.md,
               padding: 12,
               marginBottom: 10,
             }}
           >
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#1D4ED8' }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#93C5FD' : '#1D4ED8' }}>
               🤖 Phân tích ảnh trên thiết bị ({aiAnalysis.engine} · {aiAnalysis.inferenceTimeMs}ms)
             </Text>
-            <Text style={{ fontSize: 13, color: '#1E3A8A', marginTop: 4 }}>
+            <Text style={{ fontSize: 13, color: isDark ? '#DBEAFE' : '#1E3A8A', marginTop: 4 }}>
               • Phân loại: {aiAnalysis.labelVi} (Độ tin cậy {Math.round(aiAnalysis.confidence * 100)}%)
             </Text>
-            <Text style={{ fontSize: 13, color: '#1E3A8A', marginTop: 2 }}>
+            <Text style={{ fontSize: 13, color: isDark ? '#DBEAFE' : '#1E3A8A', marginTop: 2 }}>
               • Điểm chất lượng ảnh: {aiAnalysis.qualityScore}/100
             </Text>
           </View>
@@ -294,7 +298,7 @@ export default function ActivityEvidenceScreen() {
           multiline
           maxLength={500}
           placeholder="Mô tả ngắn về quá trình tham gia (không bắt buộc)"
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
         />
         <Text style={styles.counter}>{note.length}/500</Text>
 
@@ -308,7 +312,7 @@ export default function ActivityEvidenceScreen() {
           disabled={submitting}
         >
           {submitting
-            ? <ActivityIndicator color="#FFFFFF" />
+            ? <ActivityIndicator color={colors.onPrimary} />
             : <Text style={styles.submitText}>{participant.evidence?.length ? 'Cập nhật minh chứng' : 'Gửi minh chứng'}</Text>}
         </TouchableOpacity>
       </ScrollView>
@@ -325,39 +329,39 @@ export default function ActivityEvidenceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: Colors.border },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgScreen },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   iconButton: { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   content: { padding: Spacing.md, paddingBottom: 36 },
-  activityTitle: { fontSize: 21, fontWeight: '700', color: Colors.textPrimary },
-  meta: { color: Colors.textMuted, marginTop: 6, marginBottom: 18 },
-  chatButton: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, backgroundColor: '#FFFFFF', marginBottom: 18 },
-  chatAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary, marginRight: 10 },
-  chatAvatarText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+  activityTitle: { fontSize: 21, fontWeight: '700', color: colors.textPrimary },
+  meta: { color: colors.textMuted, marginTop: 6, marginBottom: 18 },
+  chatButton: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, backgroundColor: colors.surfaceCard, marginBottom: 18 },
+  chatAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, marginRight: 10 },
+  chatAvatarText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
   chatBody: { flex: 1 },
-  chatTitle: { color: Colors.textPrimary, fontWeight: '700', fontSize: 14 },
-  chatName: { color: Colors.textMuted, fontSize: 12, marginTop: 2 },
-  notice: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: '#FEF3C7', borderRadius: Radius.md, marginBottom: 18 },
-  noticeText: { flex: 1, color: '#92400E', lineHeight: 19 },
-  confirmedNotice: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: '#D1FAE5', borderRadius: Radius.md, marginBottom: 18 },
-  confirmedNoticeText: { flex: 1, color: '#047857', lineHeight: 19 },
+  chatTitle: { color: colors.textPrimary, fontWeight: '700', fontSize: 14 },
+  chatName: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+  notice: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: isDark ? 'rgba(245,158,11,0.16)' : '#FEF3C7', borderRadius: Radius.md, marginBottom: 18 },
+  noticeText: { flex: 1, color: isDark ? '#FDE68A' : '#92400E', lineHeight: 19 },
+  confirmedNotice: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: isDark ? 'rgba(16,185,129,0.16)' : '#D1FAE5', borderRadius: Radius.md, marginBottom: 18 },
+  confirmedNoticeText: { flex: 1, color: isDark ? '#6EE7B7' : '#047857', lineHeight: 19 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary, marginTop: 12, marginBottom: 8 },
-  changeText: { color: Colors.primary, fontWeight: '700', marginTop: 12 },
-  helper: { color: Colors.textMuted, fontSize: 13, lineHeight: 18 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginTop: 12, marginBottom: 8 },
+  changeText: { color: colors.primary, fontWeight: '700', marginTop: 12 },
+  helper: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   imageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginVertical: 14 },
-  thumbnail: { width: 96, height: 96, borderRadius: Radius.md, backgroundColor: '#E2E8F0' },
-  emptyPicker: { height: 170, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.primary, borderRadius: Radius.lg, marginVertical: 14, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F0FDFA' },
-  emptyTitle: { color: Colors.primary, fontWeight: '700' },
-  noteInput: { minHeight: 110, padding: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, backgroundColor: '#FFFFFF', color: Colors.textPrimary, textAlignVertical: 'top' },
-  counter: { textAlign: 'right', color: Colors.textMuted, fontSize: 12, marginTop: 4 },
-  replaceWarning: { color: '#B45309', fontSize: 13, marginTop: 8 },
-  submitButton: { marginTop: 20, padding: 15, borderRadius: Radius.md, backgroundColor: Colors.primary, alignItems: 'center' },
-  submitText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
-  disabled: { backgroundColor: '#F1F5F9' },
+  thumbnail: { width: 96, height: 96, borderRadius: Radius.md, backgroundColor: isDark ? colors.surfaceContainer : '#E2E8F0' },
+  emptyPicker: { height: 170, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary, borderRadius: Radius.lg, marginVertical: 14, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: isDark ? 'rgba(16,185,129,0.1)' : '#F0FDFA' },
+  emptyTitle: { color: colors.primary, fontWeight: '700' },
+  noteInput: { minHeight: 110, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, backgroundColor: colors.surfaceCard, color: colors.textPrimary, textAlignVertical: 'top' },
+  counter: { textAlign: 'right', color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  replaceWarning: { color: isDark ? '#FBBF24' : '#B45309', fontSize: 13, marginTop: 8 },
+  submitButton: { marginTop: 20, padding: 15, borderRadius: Radius.md, backgroundColor: colors.primary, alignItems: 'center' },
+  submitText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
+  disabled: { backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9' },
   disabledButton: { opacity: 0.5 },
   previewOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' },
   previewClose: { position: 'absolute', right: 18, top: 50, zIndex: 2, padding: 8 },

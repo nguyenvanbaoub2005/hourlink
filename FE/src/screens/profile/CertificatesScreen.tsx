@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,10 +16,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import PracticeApi, { type PracticeAssessmentResponse } from '@api/practice';
 import { safeGoBack } from '@utils/navigation';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 
 export default function CertificatesScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [tab, setTab] = useState<'EARNED' | 'ISSUED'>('EARNED');
   const [earned, setEarned] = useState<PracticeAssessmentResponse[]>([]);
   const [issued, setIssued] = useState<PracticeAssessmentResponse[]>([]);
@@ -83,7 +86,7 @@ export default function CertificatesScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#0F172A" />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 8 }}>
           <Text style={styles.headerTitle}>Chứng nhận Kỹ năng số</Text>
@@ -93,13 +96,13 @@ export default function CertificatesScreen() {
 
       {/* Thanh tra cứu xác thực mã chứng nhận */}
       <View style={styles.verifyBar}>
-        <Ionicons name="shield-checkmark-outline" size={18} color="#047857" />
+        <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
         <TextInput
           style={styles.verifyInput}
           value={verifyCode}
           onChangeText={setVerifyCode}
           placeholder="Nhập mã xác thực (VD: HL-CERT-2026-XXXXXX)"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.textMuted}
           autoCapitalize="characters"
         />
         <TouchableOpacity
@@ -137,7 +140,7 @@ export default function CertificatesScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : data.length === 0 ? (
         <View style={styles.emptyBox}>
@@ -242,10 +245,10 @@ export default function CertificatesScreen() {
                     <Text style={{ color: '#FFF', fontWeight: '700' }}>Chia sẻ</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#E2E8F0', paddingHorizontal: 18 }]}
+                    style={[styles.actionBtn, { backgroundColor: isDark ? colors.surfaceContainerHigh : '#E2E8F0', paddingHorizontal: 18 }]}
                     onPress={() => setSelectedCert(null)}
                   >
-                    <Text style={{ color: '#0F172A', fontWeight: '700' }}>Đóng</Text>
+                    <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Đóng</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -257,34 +260,34 @@ export default function CertificatesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
-  headerSub: { fontSize: 12, color: '#64748B', marginTop: 1 },
+  headerTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary },
+  headerSub: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
   verifyBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     marginHorizontal: 16,
     marginTop: 12,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: isDark ? 'rgba(52, 211, 153, 0.35)' : '#A7F3D0',
     gap: 8,
   },
-  verifyInput: { flex: 1, fontSize: 13, color: '#0F172A', paddingVertical: 6 },
+  verifyInput: { flex: 1, fontSize: 13, color: colors.textPrimary, paddingVertical: 6 },
   verifyBtn: {
     backgroundColor: '#047857',
     paddingHorizontal: 12,
@@ -296,23 +299,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: isDark ? colors.surfaceContainer : '#E2E8F0',
     borderRadius: Radius.md,
     padding: 3,
   },
   tabBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 8 },
-  tabBtnActive: { backgroundColor: '#FFFFFF' },
-  tabText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
-  tabTextActive: { color: '#0F172A', fontWeight: '700' },
+  tabBtnActive: { backgroundColor: colors.surfaceCard },
+  tabText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  tabTextActive: { color: colors.textPrimary, fontWeight: '700' },
   list: { padding: 16, gap: 12 },
   certCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: isDark ? 'rgba(251, 191, 36, 0.35)' : '#FDE68A',
     marginBottom: 10,
     gap: 12,
   },
@@ -320,77 +323,85 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
     alignItems: 'center',
     justifyContent: 'center',
   },
   levelBadge: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#047857',
-    backgroundColor: '#D1FAE5',
+    color: isDark ? '#6EE7B7' : '#047857',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  codeText: { fontSize: 11, fontWeight: '700', color: '#B45309' },
-  skillTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginTop: 4 },
-  assignTitle: { fontSize: 12, color: '#475569', marginTop: 2 },
-  metaText: { fontSize: 12, color: '#64748B', marginTop: 4 },
+  codeText: { fontSize: 11, fontWeight: '700', color: isDark ? '#FBBF24' : '#B45309' },
+  skillTitle: { fontSize: 15, fontWeight: '800', color: colors.textPrimary, marginTop: 4 },
+  assignTitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  metaText: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A', marginTop: 12 },
-  emptyDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 20, marginTop: 6 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 12 },
+  emptyDesc: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', lineHeight: 20, marginTop: 6 },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     justifyContent: 'center',
     padding: 18,
   },
   certificateFrame: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: isDark ? '#1C1917' : '#FFFBEB',
     borderRadius: 18,
     padding: 6,
     borderWidth: 3,
     borderColor: '#D97706',
   },
   certificateInner: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderRadius: 13,
     padding: 18,
     borderWidth: 1.5,
-    borderColor: '#FCD34D',
+    borderColor: isDark ? '#B45309' : '#FCD34D',
     alignItems: 'center',
   },
   certSeal: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
     borderWidth: 2,
     borderColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
-  certOrg: { fontSize: 10, fontWeight: '800', color: '#B45309', letterSpacing: 1.4 },
-  certHeading: { fontSize: 20, fontWeight: '900', color: '#065F46', marginTop: 4 },
-  certSubHeading: { fontSize: 10, fontWeight: '700', color: '#64748B', letterSpacing: 1, marginBottom: 12 },
-  certPresentText: { fontSize: 12, color: '#64748B', marginTop: 4 },
-  certLearnerName: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginVertical: 4 },
-  certSkillName: { fontSize: 16, fontWeight: '800', color: '#0D9488', marginTop: 4, textAlign: 'center' },
-  certAssignment: { fontSize: 12, color: '#475569', fontStyle: 'italic', marginTop: 3, textAlign: 'center' },
+  certOrg: { fontSize: 10, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309', letterSpacing: 1.4 },
+  certHeading: { fontSize: 20, fontWeight: '900', color: isDark ? '#34D399' : '#065F46', marginTop: 4 },
+  certSubHeading: { fontSize: 10, fontWeight: '700', color: colors.textMuted, letterSpacing: 1, marginBottom: 12 },
+  certPresentText: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
+  certLearnerName: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, marginVertical: 4 },
+  certSkillName: { fontSize: 16, fontWeight: '800', color: colors.secondary, marginTop: 4, textAlign: 'center' },
+  certAssignment: { fontSize: 12, color: colors.textSecondary, fontStyle: 'italic', marginTop: 3, textAlign: 'center' },
   certScoreBadge: {
     marginTop: 12,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#6EE7B7',
+    borderColor: isDark ? 'rgba(52, 211, 153, 0.4)' : '#6EE7B7',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
-  certScoreText: { fontSize: 12, fontWeight: '800', color: '#047857' },
+  certScoreText: { fontSize: 12, fontWeight: '800', color: isDark ? '#6EE7B7' : '#047857' },
   scoreBreakdown: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, justifyContent: 'center' },
-  scoreChip: { fontSize: 11, fontWeight: '700', color: '#065F46', backgroundColor: '#F0FDF4', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  scoreChip: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: isDark ? '#6EE7B7' : '#065F46',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#F0FDF4',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
   certFooterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -398,11 +409,11 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
   },
-  certMetaLabel: { fontSize: 10, fontWeight: '700', color: '#94A3B8' },
-  certMetaValue: { fontSize: 13, fontWeight: '700', color: '#0F172A', marginTop: 2 },
-  certMetaCode: { fontSize: 12, fontWeight: '800', color: '#B45309', marginTop: 2 },
+  certMetaLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted },
+  certMetaValue: { fontSize: 13, fontWeight: '700', color: colors.textPrimary, marginTop: 2 },
+  certMetaCode: { fontSize: 12, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309', marginTop: 2 },
   actionBtn: {
     paddingVertical: 11,
     borderRadius: Radius.md,

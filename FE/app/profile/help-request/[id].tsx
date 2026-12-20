@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
 import { safeGoBack } from '@utils/navigation';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import { formatDateTimeVi } from '@utils/dateTime';
 
 const getStatusMeta = (status: string) => {
@@ -176,6 +177,8 @@ export default function HelpRequestDetailScreen() {
 
   const statusMeta = getStatusMeta(request?.status ?? 'SEARCHING');
   const formatMeta = getFormatMeta(request?.format);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const canUseAi = request?.status === 'SEARCHING' || request?.status === 'ASSIGNED';
   const duration = request?.duration || 60;
   const timeCredit = request?.timeCreditAmount ?? Number((duration / 60).toFixed(1));
@@ -189,7 +192,7 @@ export default function HelpRequestDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="chevron-back" size={25} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={25} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi tiết yêu cầu</Text>
         <TouchableOpacity
@@ -198,13 +201,13 @@ export default function HelpRequestDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel="Xem tất cả yêu cầu"
         >
-          <Ionicons name="list-outline" size={22} color={Colors.textPrimary} />
+          <Ionicons name="list-outline" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.stateDescription}>Đang tải yêu cầu...</Text>
         </View>
       ) : error || !request ? (
@@ -227,13 +230,13 @@ export default function HelpRequestDetailScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => fetchRequest(true)}
-              tintColor={Colors.primary}
+              tintColor={colors.primary}
             />
           )}
         >
           <View style={styles.heroCard}>
             <View style={styles.heroTopRow}>
-              <View style={[styles.statusBadge, { backgroundColor: statusMeta.background }]}>
+              <View style={[styles.statusBadge, { backgroundColor: isDark ? `${statusMeta.color}26` : statusMeta.background }]}>
                 <Ionicons name={statusMeta.icon} size={15} color={statusMeta.color} />
                 <Text style={[styles.statusText, { color: statusMeta.color }]}>{statusMeta.label}</Text>
               </View>
@@ -259,22 +262,22 @@ export default function HelpRequestDetailScreen() {
 
           <View style={styles.metricRow}>
             <View style={styles.metricCard}>
-              <View style={[styles.metricIcon, { backgroundColor: '#EFF6FF' }]}>
-                <Ionicons name="time-outline" size={20} color="#2563EB" />
+              <View style={[styles.metricIcon, { backgroundColor: isDark ? 'rgba(37,99,235,0.2)' : '#EFF6FF' }]}>
+                <Ionicons name="time-outline" size={20} color={isDark ? '#60A5FA' : '#2563EB'} />
               </View>
               <Text style={styles.metricValue}>{duration}</Text>
               <Text style={styles.metricLabel}>phút</Text>
             </View>
             <View style={styles.metricCard}>
-              <View style={[styles.metricIcon, { backgroundColor: '#FFF7ED' }]}>
-                <Ionicons name="hourglass-outline" size={20} color="#EA580C" />
+              <View style={[styles.metricIcon, { backgroundColor: isDark ? 'rgba(234,88,12,0.2)' : '#FFF7ED' }]}>
+                <Ionicons name="hourglass-outline" size={20} color={isDark ? '#FB923C' : '#EA580C'} />
               </View>
               <Text style={styles.metricValue}>{Number(Number(timeCredit).toFixed(1))}</Text>
               <Text style={styles.metricLabel}>Time Credit</Text>
             </View>
             <View style={styles.metricCard}>
-              <View style={[styles.metricIcon, { backgroundColor: '#F0FDFA' }]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={20} color="#0D9488" />
+              <View style={[styles.metricIcon, { backgroundColor: isDark ? 'rgba(13,148,136,0.2)' : '#F0FDFA' }]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.secondary} />
               </View>
               <Text style={styles.metricValue}>{request.responseCount ?? 0}</Text>
               <Text style={styles.metricLabel}>phản hồi</Text>
@@ -357,7 +360,7 @@ export default function HelpRequestDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Chỉnh sửa yêu cầu"
           >
-            <Ionicons name="pencil-outline" size={18} color="#334155" />
+            <Ionicons name="pencil-outline" size={18} color={colors.textPrimary} />
             <Text style={styles.editButtonText}>Chỉnh sửa yêu cầu</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -381,29 +384,30 @@ export default function HelpRequestDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingVertical: 11, backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    paddingHorizontal: 14, paddingVertical: 11, backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   headerButton: {
     width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceContainer, borderWidth: 1, borderColor: colors.border,
   },
-  headerTitle: { color: '#0F172A', fontSize: 18, fontWeight: '800' },
+  headerTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
   content: { padding: Spacing.md, paddingBottom: 36 },
   centerState: {
     flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28,
   },
   stateIconError: {
-    width: 64, height: 64, borderRadius: 22, backgroundColor: '#FEF2F2',
+    width: 64, height: 64, borderRadius: 22,
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.18)' : '#FEF2F2',
     alignItems: 'center', justifyContent: 'center', marginBottom: 14,
   },
-  stateTitle: { color: '#0F172A', fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  stateTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   stateDescription: {
-    color: '#64748B', fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8,
+    color: colors.textSecondary, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8,
   },
   retryButton: {
     flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#0F766E',
@@ -411,8 +415,8 @@ const styles = StyleSheet.create({
   },
   retryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   heroCard: {
-    backgroundColor: '#FFFFFF', borderRadius: Radius.xl, padding: 18,
-    borderWidth: 1, borderColor: '#DCE7E5', shadowColor: '#0F172A',
+    backgroundColor: colors.surfaceCard, borderRadius: Radius.xl, padding: 18,
+    borderWidth: 1, borderColor: colors.border, shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 2,
   },
   heroTopRow: {
@@ -424,67 +428,71 @@ const styles = StyleSheet.create({
   },
   statusText: { fontSize: 12, fontWeight: '800' },
   categoryBadge: {
-    flexShrink: 1, backgroundColor: '#F1F5F9', paddingHorizontal: 10,
+    flexShrink: 1, backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9', paddingHorizontal: 10,
     paddingVertical: 6, borderRadius: Radius.full,
   },
-  categoryText: { color: '#475569', fontSize: 12, fontWeight: '700' },
-  title: { color: '#0F172A', fontSize: 23, lineHeight: 31, fontWeight: '900', marginTop: 16 },
-  description: { color: '#475569', fontSize: 15, lineHeight: 23, marginTop: 9 },
+  categoryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  title: { color: colors.textPrimary, fontSize: 23, lineHeight: 31, fontWeight: '900', marginTop: 16 },
+  description: { color: colors.textSecondary, fontSize: 15, lineHeight: 23, marginTop: 9 },
   createdRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16 },
-  createdText: { color: '#64748B', fontSize: 12 },
+  createdText: { color: colors.textMuted, fontSize: 12 },
   metricRow: { flexDirection: 'row', gap: 9, marginTop: 12 },
   metricCard: {
-    flex: 1, minHeight: 120, backgroundColor: '#FFFFFF', borderWidth: 1,
-    borderColor: '#E2E8F0', borderRadius: Radius.lg, alignItems: 'center',
+    flex: 1, minHeight: 120, backgroundColor: colors.surfaceCard, borderWidth: 1,
+    borderColor: colors.border, borderRadius: Radius.lg, alignItems: 'center',
     justifyContent: 'center', paddingHorizontal: 5, paddingVertical: 12,
   },
   metricIcon: {
     width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     marginBottom: 7,
   },
-  metricValue: { color: '#0F172A', fontSize: 18, fontWeight: '900' },
-  metricLabel: { color: '#64748B', fontSize: 10, fontWeight: '600', marginTop: 2, textAlign: 'center' },
+  metricValue: { color: colors.textPrimary, fontSize: 18, fontWeight: '900' },
+  metricLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '600', marginTop: 2, textAlign: 'center' },
   infoCard: {
-    backgroundColor: '#FFFFFF', borderRadius: Radius.xl, padding: 17,
-    borderWidth: 1, borderColor: '#E2E8F0', marginTop: 12,
+    backgroundColor: colors.surfaceCard, borderRadius: Radius.xl, padding: 17,
+    borderWidth: 1, borderColor: colors.border, marginTop: 12,
   },
-  sectionHeading: { color: '#0F172A', fontSize: 16, fontWeight: '800', marginBottom: 14 },
+  sectionHeading: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 14 },
   infoItem: { flexDirection: 'row', alignItems: 'center' },
   infoIcon: {
-    width: 40, height: 40, borderRadius: 13, backgroundColor: '#F0FDFA',
+    width: 40, height: 40, borderRadius: 13,
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.14)' : '#F0FDFA',
     alignItems: 'center', justifyContent: 'center', marginRight: 12,
   },
   infoContent: { flex: 1 },
-  infoLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '600', marginBottom: 3 },
-  infoValue: { color: '#334155', fontSize: 14, lineHeight: 19, fontWeight: '700' },
-  infoDivider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 11, marginLeft: 52 },
+  infoLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600', marginBottom: 3 },
+  infoValue: { color: colors.textPrimary, fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  infoDivider: { height: 1, backgroundColor: colors.border, marginVertical: 11, marginLeft: 52 },
   aiCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#ECFDF5',
-    borderWidth: 1, borderColor: '#6EE7B7', borderRadius: Radius.xl,
-    padding: 15, marginTop: 12,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+    borderWidth: 1, borderColor: isDark ? 'rgba(52, 211, 153, 0.35)' : '#6EE7B7',
+    borderRadius: Radius.xl, padding: 15, marginTop: 12,
   },
   aiIcon: {
-    width: 48, height: 48, borderRadius: 16, backgroundColor: '#D1FAE5',
+    width: 48, height: 48, borderRadius: 16,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#D1FAE5',
     alignItems: 'center', justifyContent: 'center', marginRight: 12,
   },
   aiContent: { flex: 1 },
-  aiTitle: { color: '#065F46', fontSize: 15, fontWeight: '900' },
-  aiDescription: { color: '#047857', fontSize: 12, lineHeight: 17, marginTop: 3 },
+  aiTitle: { color: isDark ? '#6EE7B7' : '#065F46', fontSize: 15, fontWeight: '900' },
+  aiDescription: { color: isDark ? '#A7F3D0' : '#047857', fontSize: 12, lineHeight: 17, marginTop: 3 },
   aiArrow: {
     width: 34, height: 34, borderRadius: 12, backgroundColor: '#0F766E',
     alignItems: 'center', justifyContent: 'center', marginLeft: 8,
   },
   editButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1',
+    backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.border,
     borderRadius: 14, paddingVertical: 13, marginTop: 12,
   },
-  editButtonText: { color: '#334155', fontSize: 14, fontWeight: '800' },
+  editButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '800' },
   deleteButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA',
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.14)' : '#FEF2F2',
+    borderWidth: 1, borderColor: isDark ? 'rgba(248, 113, 113, 0.35)' : '#FECACA',
     borderRadius: 14, paddingVertical: 13, marginTop: 9,
   },
-  deleteButtonText: { color: '#DC2626', fontSize: 14, fontWeight: '800' },
+  deleteButtonText: { color: colors.danger, fontSize: 14, fontWeight: '800' },
   actionDisabled: { opacity: 0.65 },
 });

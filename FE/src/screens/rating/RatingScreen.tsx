@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { safeGoBack } from '@utils/navigation';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import RatingApi from '@api/rating';
 import Avatar from '@components/Avatar';
 import { executeOfflineMutation, useNetwork } from '@offline';
@@ -41,6 +42,7 @@ function StarRating({
   size?: number;
   readonly?: boolean;
 }) {
+  const { colors } = useTheme();
   return (
     <View style={starStyles.row}>
       {[1, 2, 3, 4, 5].map((star) => (
@@ -53,7 +55,7 @@ function StarRating({
           <Ionicons
             name={value >= star ? 'star' : 'star-outline'}
             size={size}
-            color={value >= star ? Colors.warning : Colors.border}
+            color={value >= star ? colors.warning : colors.border}
           />
         </TouchableOpacity>
       ))}
@@ -78,6 +80,8 @@ const starStyles = StyleSheet.create({
  */
 export default function RatingScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { isOffline } = useNetwork();
   const [queuedOffline, setQueuedOffline] = useState(false);
   const {
@@ -177,7 +181,7 @@ export default function RatingScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.successContainer}>
           <View style={styles.successIcon}>
-            <Ionicons name="checkmark-circle" size={80} color={Colors.success} />
+            <Ionicons name="checkmark-circle" size={80} color={colors.success} />
           </View>
           <Text style={styles.successTitle}>
             {queuedOffline ? 'Đã lưu đánh giá ngoại tuyến' : 'Đánh giá thành công!'}
@@ -189,7 +193,7 @@ export default function RatingScreen() {
               <>
                 Cảm ơn bạn đã đánh giá buổi hỗ trợ.{'\n'}
                 Điểm uy tín của{' '}
-                <Text style={{ color: Colors.primary, fontWeight: '700' }}>
+                <Text style={{ color: colors.primary, fontWeight: '700' }}>
                   {revieweeName}
                 </Text>{' '}
                 đã được cập nhật.
@@ -213,7 +217,7 @@ export default function RatingScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/appointments')} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Đánh giá buổi hỗ trợ</Text>
         <View style={{ width: 40 }} />
@@ -280,7 +284,7 @@ export default function RatingScreen() {
           {CRITERIA.map(({ key, label, icon }) => (
             <View key={key} style={styles.criteriaRow}>
               <View style={styles.criteriaLabel}>
-                <Ionicons name={icon as any} size={18} color={Colors.primary} />
+                <Ionicons name={icon as any} size={18} color={colors.primary} />
                 <Text style={styles.criteriaText}>{label}</Text>
               </View>
               <StarRating
@@ -300,7 +304,7 @@ export default function RatingScreen() {
             value={comment}
             onChangeText={setComment}
             placeholder="Chia sẻ trải nghiệm của bạn về buổi hỗ trợ này..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
             multiline
             numberOfLines={4}
             maxLength={1000}
@@ -311,7 +315,7 @@ export default function RatingScreen() {
 
         {/* Lưu ý */}
         <View style={styles.noteBox}>
-          <Ionicons name="information-circle-outline" size={16} color={Colors.secondary} />
+          <Ionicons name="information-circle-outline" size={16} color={colors.secondary} />
           <Text style={styles.noteText}>
             Đánh giá của bạn sẽ ảnh hưởng đến điểm uy tín của người được đánh giá
             và thứ tự hiển thị trong kết quả tìm kiếm.
@@ -349,10 +353,10 @@ export default function RatingScreen() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.bgScreen,
+    backgroundColor: colors.bgScreen,
   },
 
   // Header
@@ -362,9 +366,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    backgroundColor: Colors.bgLight,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   backBtn: {
     width: 40,
@@ -376,7 +380,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
 
   // Scroll
@@ -387,7 +391,9 @@ const styles = StyleSheet.create({
   revieweeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.bgLight,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     gap: Spacing.md,
@@ -400,7 +406,7 @@ const styles = StyleSheet.create({
   revieweeInfo: { flex: 1 },
   revieweeLabel: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: colors.textMuted,
     fontWeight: '500',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -408,18 +414,20 @@ const styles = StyleSheet.create({
   revieweeName: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginTop: 2,
   },
   appointmentTitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
 
   // Section
   section: {
-    backgroundColor: Colors.bgLight,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     gap: Spacing.sm,
@@ -432,11 +440,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   sectionHint: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: colors.textMuted,
     marginTop: -4,
   },
 
@@ -448,7 +456,7 @@ const styles = StyleSheet.create({
   starLabel: {
     textAlign: 'center',
     fontSize: 14,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
   },
 
@@ -459,7 +467,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   criteriaLabel: {
     flexDirection: 'row',
@@ -468,24 +476,24 @@ const styles = StyleSheet.create({
   },
   criteriaText: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '500',
   },
 
   // Comment
   commentInput: {
-    backgroundColor: Colors.bgCard,
+    backgroundColor: colors.surfaceContainer,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     padding: Spacing.sm,
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     minHeight: 100,
   },
   charCount: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: colors.textMuted,
     textAlign: 'right',
     marginTop: -4,
   },
@@ -494,7 +502,7 @@ const styles = StyleSheet.create({
   noteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.14)' : '#EFF6FF',
     borderRadius: Radius.md,
     padding: Spacing.sm,
     gap: 6,
@@ -502,7 +510,7 @@ const styles = StyleSheet.create({
   noteText: {
     flex: 1,
     fontSize: 12,
-    color: Colors.secondary,
+    color: colors.secondary,
     lineHeight: 18,
   },
 
@@ -512,22 +520,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: Radius.lg,
     paddingVertical: 16,
     marginTop: Spacing.sm,
-    shadowColor: Colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
   },
   submitBtnDisabled: {
-    backgroundColor: Colors.textMuted,
+    backgroundColor: colors.textMuted,
     shadowOpacity: 0,
   },
   submitBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -544,7 +552,7 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#DCFCE7',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: Spacing.sm,
@@ -552,24 +560,24 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 24,
     fontWeight: '800',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   successSubtitle: {
     fontSize: 15,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
   },
   doneBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: Radius.lg,
     paddingVertical: 14,
     paddingHorizontal: 48,
     marginTop: Spacing.md,
   },
   doneBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '700',
   },

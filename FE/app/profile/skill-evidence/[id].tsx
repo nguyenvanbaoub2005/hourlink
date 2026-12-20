@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,7 +16,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { safeGoBack } from '@utils/navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkillApi, { type SkillAttachmentResponse } from '@api/skill';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -45,6 +46,8 @@ export default function PublicSkillEvidenceScreen() {
   const skillName = Array.isArray(params.skillName) ? params.skillName[0] : params.skillName;
   const ownerName = Array.isArray(params.ownerName) ? params.ownerName[0] : params.ownerName;
 
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [attachments, setAttachments] = useState<SkillAttachmentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +164,7 @@ export default function PublicSkillEvidenceScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại hồ sơ"
         >
-          <Ionicons name="chevron-back" size={24} color="#0F172A" />
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>Minh chứng kỹ năng</Text>
@@ -172,7 +175,7 @@ export default function PublicSkillEvidenceScreen() {
 
       {loading ? (
         <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.stateDescription}>Đang tải minh chứng...</Text>
         </View>
       ) : error ? (
@@ -244,74 +247,80 @@ export default function PublicSkillEvidenceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11,
-    backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   backButton: {
     width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: colors.surfaceContainer, borderWidth: 1, borderColor: colors.border,
   },
   headerText: { flex: 1, alignItems: 'center', paddingHorizontal: 10 },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
-  headerSubtitle: { fontSize: 11, color: '#64748B', marginTop: 2, maxWidth: '100%' },
+  headerTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary },
+  headerSubtitle: { fontSize: 11, color: colors.textMuted, marginTop: 2, maxWidth: '100%' },
   headerPlaceholder: { width: 40 },
   centerState: {
     flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 34,
   },
   stateIconError: {
-    width: 70, height: 70, borderRadius: 24, backgroundColor: '#FFF7ED',
+    width: 70, height: 70, borderRadius: 24,
+    backgroundColor: isDark ? 'rgba(234, 88, 12, 0.2)' : '#FFF7ED',
     alignItems: 'center', justifyContent: 'center', marginBottom: 16,
   },
   stateIconEmpty: {
-    width: 70, height: 70, borderRadius: 24, backgroundColor: '#CCFBF1',
+    width: 70, height: 70, borderRadius: 24,
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.18)' : '#CCFBF1',
     alignItems: 'center', justifyContent: 'center', marginBottom: 16,
   },
-  stateTitle: { fontSize: 18, fontWeight: '800', color: '#0F172A', textAlign: 'center' },
-  stateDescription: { fontSize: 13, lineHeight: 20, color: '#64748B', textAlign: 'center', marginTop: 8 },
+  stateTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
+  stateDescription: { fontSize: 13, lineHeight: 20, color: colors.textSecondary, textAlign: 'center', marginTop: 8 },
   retryButton: {
-    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: Colors.primary,
+    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.primary,
     paddingHorizontal: 18, paddingVertical: 11, borderRadius: Radius.lg, marginTop: 18,
   },
-  retryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  retryText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
   listContent: { padding: Spacing.md, paddingBottom: 32 },
   introCard: {
-    flexDirection: 'row', gap: 12, backgroundColor: '#ECFDF5', borderRadius: Radius.xl,
-    borderWidth: 1, borderColor: '#A7F3D0', padding: 14, marginBottom: 14,
+    flexDirection: 'row', gap: 12,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+    borderRadius: Radius.xl, borderWidth: 1,
+    borderColor: isDark ? 'rgba(52, 211, 153, 0.35)' : '#A7F3D0',
+    padding: 14, marginBottom: 14,
   },
   introIcon: {
-    width: 42, height: 42, borderRadius: 14, backgroundColor: '#D1FAE5',
+    width: 42, height: 42, borderRadius: 14,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#D1FAE5',
     alignItems: 'center', justifyContent: 'center',
   },
   introText: { flex: 1 },
-  introTitle: { fontSize: 14, fontWeight: '800', color: '#065F46' },
-  introDescription: { fontSize: 12, lineHeight: 18, color: '#047857', marginTop: 3 },
+  introTitle: { fontSize: 14, fontWeight: '800', color: isDark ? '#6EE7B7' : '#065F46' },
+  introDescription: { fontSize: 12, lineHeight: 18, color: isDark ? '#A7F3D0' : '#047857', marginTop: 3 },
   evidenceCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF',
-    borderRadius: Radius.xl, borderWidth: 1, borderColor: '#E2E8F0', padding: 12,
-    marginBottom: 10, shadowColor: '#0F172A', shadowOffset: { width: 0, height: 2 },
+    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceCard,
+    borderRadius: Radius.xl, borderWidth: 1, borderColor: colors.border, padding: 12,
+    marginBottom: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04, shadowRadius: 6, elevation: 1,
   },
   previewBox: {
-    width: 64, height: 64, borderRadius: 14, overflow: 'hidden', backgroundColor: '#F1F5F9',
+    width: 64, height: 64, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceContainer,
     alignItems: 'center', justifyContent: 'center',
   },
-  documentPreview: { backgroundColor: '#CCFBF1' },
+  documentPreview: { backgroundColor: isDark ? 'rgba(45, 212, 191, 0.16)' : '#CCFBF1' },
   thumbnail: { width: '100%', height: '100%' },
   evidenceInfo: { flex: 1 },
-  fileName: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: '#0F172A' },
+  fileName: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: colors.textPrimary },
   fileMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   fileTypeBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7,
     paddingVertical: 3, borderRadius: 10,
   },
-  imageBadge: { backgroundColor: '#DBEAFE' },
-  documentBadge: { backgroundColor: '#FFEDD5' },
+  imageBadge: { backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#DBEAFE' },
+  documentBadge: { backgroundColor: isDark ? 'rgba(194, 65, 12, 0.2)' : '#FFEDD5' },
   fileTypeText: { fontSize: 10, fontWeight: '700' },
-  fileSize: { fontSize: 11, color: '#64748B' },
-  openHint: { fontSize: 11, color: '#0D9488', marginTop: 6, fontWeight: '600' },
+  fileSize: { fontSize: 11, color: colors.textMuted },
+  openHint: { fontSize: 11, color: colors.secondary, marginTop: 6, fontWeight: '600' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(2,6,23,0.94)', alignItems: 'center', justifyContent: 'center' },
   modalClose: {
     position: 'absolute', zIndex: 2, right: 18, top: 54, width: 44, height: 44,

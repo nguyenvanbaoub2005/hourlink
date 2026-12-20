@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import UserApi from '@api/user';
 import Avatar from '@components/Avatar';
-import { Colors, Radius } from '@constants/Colors';
+import { Radius } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import type { PublicUserProfileResponse } from '@types';
 import { getBadgeVisual } from '@utils/badgeVisual';
 
@@ -43,6 +44,8 @@ interface Props {
  */
 export default function UserProfileSheet({ visible, userId, onClose }: Props) {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [profile, setProfile] = useState<PublicUserProfileResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,11 +104,11 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
 
           {loading ? (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color={Colors.primary} />
+              <ActivityIndicator size="large" color={colors.primary} />
             </View>
           ) : error ? (
             <View style={styles.center}>
-              <Ionicons name="alert-circle-outline" size={44} color={Colors.textMuted} />
+              <Ionicons name="alert-circle-outline" size={44} color={colors.textMuted} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : !profile ? null : (
@@ -119,13 +122,13 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
                       {profile.fullName}
                     </Text>
                     {profile.isVerified && (
-                      <Ionicons name="checkmark-circle" size={17} color={Colors.primary} />
+                      <Ionicons name="checkmark-circle" size={17} color={colors.primary} />
                     )}
                   </View>
                   {!!profile.occupation && <Text style={styles.sub}>{profile.occupation}</Text>}
                   {!!profile.region && (
                     <View style={styles.metaRow}>
-                      <Ionicons name="location-outline" size={13} color={Colors.textMuted} />
+                      <Ionicons name="location-outline" size={13} color={colors.textMuted} />
                       <Text style={styles.meta}>{profile.region}</Text>
                     </View>
                   )}
@@ -182,7 +185,7 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
                       const visual = getBadgeVisual(badge.code);
                       return (
                         <View key={badge.id} style={styles.publicBadgeCard}>
-                          <View style={[styles.publicBadgeIcon, { backgroundColor: visual.background }]}>
+                          <View style={[styles.publicBadgeIcon, { backgroundColor: isDark ? `${visual.color}26` : visual.background }]}>
                             <Ionicons name={visual.icon} size={22} color={visual.color} />
                           </View>
                           <View style={styles.publicBadgeInfo}>
@@ -215,7 +218,7 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
                       accessibilityLabel={`Xem minh chứng kỹ năng ${s.name}`}
                     >
                       <View style={styles.skillIcon}>
-                        <Ionicons name="school-outline" size={18} color={Colors.secondary} />
+                        <Ionicons name="school-outline" size={18} color={colors.secondary} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.skillName} numberOfLines={1}>
@@ -232,11 +235,11 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
                             .join(' · ')}
                         </Text>
                         <View style={styles.evidenceHintRow}>
-                          <Ionicons name="shield-checkmark-outline" size={13} color="#047857" />
+                          <Ionicons name="shield-checkmark-outline" size={13} color={colors.primary} />
                           <Text style={styles.evidenceHintText}>Xem minh chứng</Text>
                         </View>
                       </View>
-                      <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                     </TouchableOpacity>
                   ))
                 ) : (
@@ -257,10 +260,12 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.58)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
+    borderTopWidth: isDark ? 1 : 0,
+    borderColor: colors.border,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: 12,
@@ -272,64 +277,65 @@ const styles = StyleSheet.create({
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: colors.outlineVariant,
     alignSelf: 'center',
     marginBottom: 16,
   },
   center: { paddingVertical: 50, alignItems: 'center', gap: 10 },
-  errorText: { fontSize: 13, color: Colors.textMuted, textAlign: 'center' },
+  errorText: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { fontSize: 19, fontWeight: '700', color: '#0F172A', flexShrink: 1 },
-  sub: { fontSize: 13, color: Colors.secondary, fontWeight: '500' },
+  name: { fontSize: 19, fontWeight: '700', color: colors.textPrimary, flexShrink: 1 },
+  sub: { fontSize: 13, color: colors.secondary, fontWeight: '500' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  meta: { fontSize: 12, color: Colors.textMuted },
+  meta: { fontSize: 12, color: colors.textMuted },
 
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.surfaceContainer,
     borderRadius: Radius.lg,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   statBox: { flex: 1, alignItems: 'center', gap: 2 },
-  statDivider: { width: 1, height: 28, backgroundColor: '#E2E8F0' },
-  statValue: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
-  statLabel: { fontSize: 11, color: Colors.textMuted },
+  statDivider: { width: 1, height: 28, backgroundColor: colors.border },
+  statValue: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  statLabel: { fontSize: 11, color: colors.textMuted },
 
   section: { marginTop: 18 },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A', marginBottom: 8 },
-  bodyText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 20 },
-  emptyText: { fontSize: 13, color: Colors.textMuted, fontStyle: 'italic' },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
+  bodyText: { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
+  emptyText: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
   badgeSectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   badgeSectionTitle: { marginBottom: 0 },
   badgeCount: {
     minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6,
     textAlign: 'center', textAlignVertical: 'center',
-    backgroundColor: '#EDE9FE', color: '#7C3AED', fontSize: 11, fontWeight: '700',
+    backgroundColor: isDark ? 'rgba(124, 58, 237, 0.22)' : '#EDE9FE',
+    color: isDark ? '#C4B5FD' : '#7C3AED', fontSize: 11, fontWeight: '700',
   },
   badgeGrid: { gap: 8 },
   publicBadgeCard: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    padding: 11, borderRadius: Radius.lg, borderWidth: 1, borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
+    padding: 11, borderRadius: Radius.lg, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surfaceCard,
   },
   publicBadgeIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   publicBadgeInfo: { flex: 1 },
-  publicBadgeName: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
-  publicBadgeDescription: { fontSize: 11, color: Colors.textMuted, lineHeight: 16, marginTop: 2 },
+  publicBadgeName: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+  publicBadgeDescription: { fontSize: 11, color: colors.textMuted, lineHeight: 16, marginTop: 2 },
 
   skillCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     padding: 12,
     marginBottom: 8,
   },
@@ -337,23 +343,23 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  skillName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
-  skillMeta: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  skillName: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  skillMeta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   evidenceHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
-  evidenceHintText: { fontSize: 11, color: '#047857', fontWeight: '700' },
+  evidenceHintText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
 
-  joined: { fontSize: 12, color: Colors.textMuted, textAlign: 'center', marginTop: 18 },
+  joined: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: 18 },
 
   closeBtn: {
     marginTop: 16,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: isDark ? colors.surfaceContainerHigh : '#F1F5F9',
     paddingVertical: 13,
     borderRadius: Radius.lg,
     alignItems: 'center',
   },
-  closeText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+  closeText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
 });
