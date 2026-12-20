@@ -7,6 +7,8 @@ import com.hourlink.community.entity.CommunityActivity;
 import com.hourlink.invitation.entity.Invitation;
 import com.hourlink.user.entity.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -49,6 +51,7 @@ public class Conversation extends BaseEntity {
     CommunityActivity communityActivity;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "source_type", nullable = false, length = 30,
             columnDefinition = "VARCHAR(30) DEFAULT 'SKILL_INVITATION'")
     @Builder.Default

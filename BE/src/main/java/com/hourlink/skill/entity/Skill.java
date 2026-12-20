@@ -6,6 +6,8 @@ import com.hourlink.skill.enums.SkillLevel;
 import com.hourlink.skill.enums.SkillStatus;
 import com.hourlink.user.entity.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -39,6 +41,7 @@ public class Skill extends BaseEntity {
     String region;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "status", nullable = false, length = 50)
     @Builder.Default
     SkillStatus status = SkillStatus.VISIBLE;

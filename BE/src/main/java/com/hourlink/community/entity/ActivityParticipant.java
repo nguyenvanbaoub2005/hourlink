@@ -4,6 +4,8 @@ import com.hourlink.common.entity.BaseEntity;
 import com.hourlink.community.enums.ActivityParticipantStatus;
 import com.hourlink.user.entity.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -40,6 +42,7 @@ public class ActivityParticipant extends BaseEntity {
     User user;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20)")
     @Builder.Default
     ActivityParticipantStatus status = ActivityParticipantStatus.REGISTERED;
