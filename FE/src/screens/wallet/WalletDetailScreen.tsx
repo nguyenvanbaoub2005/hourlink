@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,8 +6,9 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Radius, Spacing } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
 import { useWalletStore } from '@store/walletStore';
+import { getLocalWalletTransactions } from '../../offline/database';
 import { safeGoBack } from '@utils/navigation';
-import type { WalletTxType } from '@types';
+import type { WalletTransaction, WalletTxType } from '@types';
 
 const TX_CONFIG: Record<WalletTxType, { label: string; icon: any; color: string; bg: string }> = {
   EARN:       { label: 'Nhận được',   icon: 'arrow-down-circle',  color: '#10B981', bg: '#D1FAE5' },
@@ -34,8 +35,26 @@ export default function WalletDetailScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { txId } = useLocalSearchParams<{ txId: string }>();
   const { transactions } = useWalletStore();
+  const [cachedTransactions, setCachedTransactions] = useState<WalletTransaction[]>([]);
 
-  const tx = transactions.find((t) => t.id === txId);
+  useEffect(() => {
+    if (transactions.length > 0 || !txId) return;
+    let active = true;
+    getLocalWalletTransactions()
+      .then((res) => {
+        if (active && res.items.length > 0) {
+          setCachedTransactions(res.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [transactions.length, txId]);
+
+  const tx =
+    transactions.find((t) => t.id === txId) ??
+    cachedTransactions.find((t) => t.id === txId);
 
   if (!tx) {
     return (

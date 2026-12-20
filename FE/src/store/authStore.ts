@@ -5,6 +5,8 @@ import { TOKEN_KEY, REFRESH_KEY } from '@api/axiosInstance';
 import AuthApi from '@api/auth';
 import { signOutFirebase } from '@lib/firebase';
 import { clearLocalRemindersAndUnregisterPush } from '../services/pushNotifications';
+import { clearAllLocalCache } from '../offline/database';
+import { useWalletStore } from './walletStore';
 import { container } from '../di/container';
 import type { UserResponse } from '@types';
 
@@ -84,6 +86,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     // Đăng xuất khỏi Firebase để không còn nghe tin nhắn realtime (9.10)
     await signOutFirebase();
+
+    // Xóa cache ngoại tuyến & state ví để không lộ dữ liệu khi đổi tài khoản trên cùng thiết bị
+    await clearAllLocalCache().catch(() => {});
+    useWalletStore.getState().clearWallet();
 
     await secureStorage.deleteItemAsync(TOKEN_KEY);
     await secureStorage.deleteItemAsync(REFRESH_KEY);

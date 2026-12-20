@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useWalletStore } from '@store/walletStore';
+import { useNetwork } from '../../src/offline/NetworkContext';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
 import { Radius, Spacing } from '@constants/Colors';
 import { useTheme } from '@theme';
 import { safeGoBack } from '@utils/navigation';
@@ -82,8 +84,9 @@ export default function WalletScreen() {
   const { colors, isDark } = useTheme();
   const {
     wallet, transactions, isLoading, isLoadingMore,
-    error, refreshAll, loadMoreTransactions,
+    isFromCache, lastSyncedAt, error, refreshAll, loadMoreTransactions,
   } = useWalletStore();
+  const { isOffline } = useNetwork();
 
   useFocusEffect(
     useCallback(() => {
@@ -123,9 +126,19 @@ export default function WalletScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
         {renderTopBar()}
         <View style={styles.errorWrap}>
-          <Ionicons name="wallet-outline" size={64} color={colors.textMuted} />
-          <Text style={[styles.errorTitle, { color: colors.onSurface }]}>Không thể tải ví</Text>
-          <Text style={[styles.errorSub, { color: colors.onSurfaceVariant }]}>{error}</Text>
+          <Ionicons
+            name={isOffline ? 'cloud-offline-outline' : 'wallet-outline'}
+            size={64}
+            color={colors.textMuted}
+          />
+          <Text style={[styles.errorTitle, { color: colors.onSurface }]}>
+            {isOffline ? 'Đang ngoại tuyến' : 'Không thể tải ví'}
+          </Text>
+          <Text style={[styles.errorSub, { color: colors.onSurfaceVariant }]}>
+            {isOffline
+              ? 'Chưa có dữ liệu ví lưu trong máy. Hãy kết nối mạng và mở Ví một lần để đồng bộ.'
+              : error}
+          </Text>
           <TouchableOpacity style={[styles.retryBtn, { backgroundColor: colors.primary }]} onPress={refreshAll}>
             <Text style={[styles.retryText, { color: colors.onPrimary }]}>Thử lại</Text>
           </TouchableOpacity>
@@ -136,6 +149,16 @@ export default function WalletScreen() {
 
   const ListHeader = () => (
     <>
+      {isFromCache && (
+        <OfflineCacheNotice
+          updatedAt={lastSyncedAt}
+          subtitle="Hiển thị số dư và tối đa 50 giao dịch gần nhất đã lưu trên thiết bị."
+          onRetry={handleRefresh}
+          retrying={isLoading}
+          style={{ marginHorizontal: Spacing.md, marginTop: Spacing.md }}
+        />
+      )}
+
       <LinearGradient
         colors={isDark ? ['#065F46', '#0D9488'] : ['#047857', '#10B981']}
         start={{ x: 0, y: 0 }}

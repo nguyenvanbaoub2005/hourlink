@@ -14,7 +14,17 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { useNetwork } from '../../offline/NetworkContext';
+import {
+  getLocalAssignments,
+  saveAssignmentsToLocal,
+} from '../../offline/database';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import { showAppAlert } from '@components/AppAlertModal';
 import { safeGoBack } from '@utils/navigation';
+import {
+  deriveOfflineDashboardSummary,
+  shouldFallbackToOfflineCache,
+} from '@utils/offlineCache';
 import type {
   AssignmentAnalyticsEntity,
   AssignmentDashboardSummaryEntity,
@@ -62,6 +72,8 @@ export default function AssignmentsScreen() {
   const [analytics, setAnalytics] = useState<AssignmentAnalyticsEntity | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isFromCache, setIsFromCache] = useState(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<number | null>(null);
 
   const loadData = useCallback(
     async (isRefresh = false) => {
@@ -77,15 +89,35 @@ export default function AssignmentsScreen() {
         setAllItems(list);
         setSummary(dash);
         setAnalytics(stats);
-      } catch {
-        setAllItems([]);
-        setAnalytics(null);
+        setIsFromCache(false);
+        setCacheUpdatedAt(null);
+        void saveAssignmentsToLocal(role, list).catch(() => {});
+      } catch (err) {
+        const otherRole: RoleTab = role === 'LEARNER' ? 'MENTOR' : 'LEARNER';
+        const [cachedCurrent, cachedOther] = await Promise.all([
+          getLocalAssignments(role),
+          getLocalAssignments(otherRole),
+        ]);
+        if (shouldFallbackToOfflineCache(err, isOffline) || cachedCurrent.items.length > 0) {
+          const learnerList = role === 'LEARNER' ? cachedCurrent.items : cachedOther.items;
+          const mentorList = role === 'MENTOR' ? cachedCurrent.items : cachedOther.items;
+          setAllItems(cachedCurrent.items);
+          setSummary(deriveOfflineDashboardSummary(learnerList, mentorList));
+          setAnalytics(null);
+          setIsFromCache(true);
+          setCacheUpdatedAt(cachedCurrent.updatedAt);
+        } else {
+          setAllItems([]);
+          setAnalytics(null);
+          setIsFromCache(false);
+          setCacheUpdatedAt(null);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [role]
+    [role, isOffline]
   );
 
   useFocusEffect(
@@ -98,6 +130,8 @@ export default function AssignmentsScreen() {
     if (next === role) return;
     setAllItems([]);
     setAnalytics(null);
+    setIsFromCache(false);
+    setCacheUpdatedAt(null);
     setRole(next);
     setFilterTab(next === 'MENTOR' ? 'TO_GRADE' : 'TODO');
   };
@@ -217,7 +251,17 @@ export default function AssignmentsScreen() {
         </View>
         <TouchableOpacity
           style={[styles.createHeaderBtn, { backgroundColor: colors.primary }]}
-          onPress={() => router.push('/assignment/create' as any)}
+          onPress={() => {
+            if (isOffline) {
+              showAppAlert({
+                type: 'offline',
+                title: 'Đang ngoại tuyến',
+                message: 'Cần kết nối mạng để giao bài tập mới cho học viên.',
+              });
+              return;
+            }
+            router.push('/assignment/create' as any);
+          }}
         >
           <Ionicons name="add" size={20} color={colors.onPrimary} />
           <Text style={[styles.createHeaderBtnText, { color: colors.onPrimary }]}>Giao bài</Text>
@@ -323,6 +367,17 @@ export default function AssignmentsScreen() {
         })}
       </View>
 
+      {/* Thông báo khi đang xem dữ liệu lưu ngoại tuyến */}
+      {isFromCache && (
+        <OfflineCacheNotice
+          updatedAt={cacheUpdatedAt}
+          subtitle="Bạn vẫn có thể mở xem các bài tập đã lưu. Cần mạng để giao, nộp hoặc chấm bài."
+          onRetry={() => void loadData(true)}
+          retrying={refreshing}
+          style={{ marginHorizontal: 14, marginTop: 10 }}
+        />
+      )}
+
       {/* Content */}
       {loading && !refreshing ? (
         <View style={styles.centerBox}>
@@ -344,19 +399,25 @@ export default function AssignmentsScreen() {
           )}
           <View style={styles.centerBox}>
             <Ionicons
-              name={isOffline ? 'cloud-offline-outline' : 'clipboard-outline'}
+              name={isOffline && allItems.length === 0 ? 'cloud-offline-outline' : 'clipboard-outline'}
               size={56}
               color={colors.textMuted}
             />
             <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>
-              {isOffline ? 'Đang ngoại tuyến' : 'Chưa có bài tập nào'}
+              {isOffline && allItems.length === 0
+                ? 'Đang ngoại tuyến'
+                : allItems.length > 0
+                  ? 'Không có bài tập nào trong mục này'
+                  : 'Chưa có bài tập nào'}
             </Text>
             <Text style={[styles.emptySub, { color: colors.onSurfaceVariant }]}>
-              {isOffline
-                ? 'Vui lòng kết nối lại mạng để tải và nộp/chấm bài tập.'
-                : role === 'MENTOR'
-                  ? 'Bạn có thể bấm nút "Giao bài" ở góc trên hoặc vào Chi tiết lịch hẹn để giao bài tập cho học viên.'
-                  : 'Các bài tập người hướng dẫn giao cho bạn sẽ xuất hiện tại đây.'}
+              {isOffline && allItems.length === 0
+                ? 'Chưa có bài tập nào được lưu trên máy. Hãy kết nối mạng và mở lại mục này một lần.'
+                : allItems.length > 0
+                  ? 'Hãy chuyển sang các tab trạng thái khác để xem bài tập đã lưu.'
+                  : role === 'MENTOR'
+                    ? 'Bạn có thể bấm nút "Giao bài" ở góc trên hoặc vào Chi tiết lịch hẹn để giao bài tập cho học viên.'
+                    : 'Các bài tập người hướng dẫn giao cho bạn sẽ xuất hiện tại đây.'}
             </Text>
           </View>
         </View>

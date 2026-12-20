@@ -4,12 +4,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
+import { getLocalAssignmentsByAppointment } from '../../offline/database';
 import type { AppointmentAssignmentsSummaryEntity } from '@domain/entities/Assignment';
 import {
   ASSIGNMENT_STATUS_META,
   ASSIGNMENT_TYPE_LABEL,
   formatDeadlineVi,
   formatScore,
+  getGradeMeta,
+  roundTwo,
 } from '@utils/assignmentGrading';
 
 interface Props {
@@ -38,11 +41,38 @@ export default function AppointmentAssignmentsSection({
       const data = await container.assignmentRepository.getByAppointment(appointmentId);
       setSummary(data);
     } catch {
-      // Ngoại tuyến hoặc chưa tải được — ẩn lỗi êm
+      const cached = await getLocalAssignmentsByAppointment(appointmentId);
+      if (cached.items.length > 0) {
+        const requiredItems = cached.items.filter((item) => item.required);
+        const requiredPassed = requiredItems.filter((item) => item.status === 'PASSED').length;
+        const gradedRequired = requiredItems.filter((item) => item.latestScore != null);
+        const pendingGradeCount = cached.items.filter((item) => item.status === 'SUBMITTED').length;
+        const avg =
+          gradedRequired.length > 0
+            ? roundTwo(
+                gradedRequired.reduce((acc, item) => acc + (item.latestScore ?? 0), 0) /
+                  gradedRequired.length
+              )
+            : null;
+        setSummary({
+          appointmentId,
+          totalCount: cached.items.length,
+          requiredTotal: requiredItems.length,
+          requiredPassed,
+          gradedRequiredCount: gradedRequired.length,
+          pendingGradeCount,
+          averageScore: avg,
+          averageGradeLabel: avg != null ? getGradeMeta(avg).label : null,
+          viewerIsMentor: isMentor,
+          canAssignNew: false,
+          cannotAssignReason: 'Đang ngoại tuyến — chỉ xem danh sách bài tập đã lưu',
+          assignments: cached.items,
+        });
+      }
     } finally {
       setLoading(false);
     }
-  }, [appointmentId]);
+  }, [appointmentId, isMentor]);
 
   useFocusEffect(
     useCallback(() => {

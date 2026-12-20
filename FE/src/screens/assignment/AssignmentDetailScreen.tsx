@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -20,6 +20,14 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@theme';
 import { container } from '@di/container';
 import { showAppAlert } from '@components/AppAlertModal';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import { useNetwork } from '../../offline/NetworkContext';
+import {
+  getLocalAssignmentDetail,
+  removeLocalAssignmentDetail,
+  saveAssignmentDetailToLocal,
+} from '../../offline/database';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { buildAssignmentCalendarEvent } from '@utils/calendarExport';
 import { promptAddToCalendar } from '@utils/calendarActions';
 import DateTimePickerModal from '@components/DateTimePickerModal';
@@ -60,12 +68,17 @@ export default function AssignmentDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const assignmentId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { colors, isDark } = useTheme();
+  const { isOffline } = useNetwork();
   const router = useRouter();
 
   const [detail, setDetail] = useState<AssignmentDetailEntity | null>(null);
+  const detailRef = useRef<AssignmentDetailEntity | null>(null);
+  detailRef.current = detail;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [isFromCache, setIsFromCache] = useState(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<number | null>(null);
 
   // Learner submission state
   const [subContent, setSubContent] = useState('');
@@ -91,6 +104,14 @@ export default function AssignmentDetailScreen() {
   const [extAllowLate, setExtAllowLate] = useState(true);
   const [extPickerMode, setExtPickerMode] = useState<'date' | 'time' | null>(null);
 
+  const warnOfflineAction = useCallback(() => {
+    showAppAlert({
+      type: 'offline',
+      title: 'Đang ngoại tuyến',
+      message: 'Vui lòng kết nối mạng để thực hiện thao tác này.',
+    });
+  }, []);
+
   const loadDetail = useCallback(
     async (isRefresh = false) => {
       if (!assignmentId) return;
@@ -99,7 +120,27 @@ export default function AssignmentDetailScreen() {
       try {
         const res = await container.assignmentRepository.getDetail(assignmentId);
         setDetail(res);
+        setIsFromCache(false);
+        setCacheUpdatedAt(null);
+        void saveAssignmentDetailToLocal(res).catch(() => {});
       } catch (e: any) {
+        if (shouldFallbackToOfflineCache(e, isOffline)) {
+          const cached = await getLocalAssignmentDetail(assignmentId);
+          if (cached.data) {
+            setDetail(cached.data);
+            setIsFromCache(true);
+            setCacheUpdatedAt(cached.updatedAt);
+            return;
+          }
+          if (!detailRef.current) {
+            showAppAlert({
+              type: 'offline',
+              title: 'Chưa có bản lưu ngoại tuyến',
+              message: 'Bài tập này chưa được mở khi có mạng nên chưa có dữ liệu lưu trong máy.',
+            });
+          }
+          return;
+        }
         const msg = e?.response?.data?.message || 'Không thể tải thông tin bài tập.';
         showAppAlert({ type: 'error', title: 'Lỗi', message: msg });
       } finally {
@@ -107,7 +148,7 @@ export default function AssignmentDetailScreen() {
         setRefreshing(false);
       }
     },
-    [assignmentId]
+    [assignmentId, isOffline]
   );
 
   useFocusEffect(
@@ -118,6 +159,10 @@ export default function AssignmentDetailScreen() {
 
   const handleDelete = () => {
     if (!assignmentId) return;
+    if (isOffline) {
+      warnOfflineAction();
+      return;
+    }
     showAppAlert({
       type: 'warning',
       title: 'Xóa bài tập này?',
@@ -128,6 +173,7 @@ export default function AssignmentDetailScreen() {
         try {
           setBusy(true);
           await container.assignmentRepository.delete(assignmentId);
+          void removeLocalAssignmentDetail(assignmentId).catch(() => {});
           showAppAlert({
             type: 'success',
             title: 'Đã xóa bài tập',
@@ -149,6 +195,10 @@ export default function AssignmentDetailScreen() {
 
   const handleSubmit = () => {
     if (!detail || !assignmentId) return;
+    if (isOffline) {
+      warnOfflineAction();
+      return;
+    }
     const trimmedContent = subContent.trim();
     const trimmedLink = subLink.trim();
 
@@ -191,6 +241,9 @@ export default function AssignmentDetailScreen() {
             attachments: subAttachments,
           });
           setDetail(updated);
+          setIsFromCache(false);
+          setCacheUpdatedAt(null);
+          void saveAssignmentDetailToLocal(updated).catch(() => {});
           setSubContent('');
           setSubLink('');
           setSubAttachments([]);
@@ -214,10 +267,17 @@ export default function AssignmentDetailScreen() {
 
   const handleGrade = async (submissionId: string, payload: GradeSubmissionPayload) => {
     if (!assignmentId) return;
+    if (isOffline) {
+      warnOfflineAction();
+      return;
+    }
     try {
       setBusy(true);
       const updated = await container.assignmentRepository.grade(assignmentId, submissionId, payload);
       setDetail(updated);
+      setIsFromCache(false);
+      setCacheUpdatedAt(null);
+      void saveAssignmentDetailToLocal(updated).catch(() => {});
       setRegrading(false);
       showAppAlert({
         type: 'success',
@@ -237,6 +297,10 @@ export default function AssignmentDetailScreen() {
 
   const handleGrantAttempt = () => {
     if (!assignmentId) return;
+    if (isOffline) {
+      warnOfflineAction();
+      return;
+    }
     showAppAlert({
       type: 'info',
       title: 'Cấp thêm 1 lượt nộp?',
@@ -248,6 +312,9 @@ export default function AssignmentDetailScreen() {
           setBusy(true);
           const updated = await container.assignmentRepository.grantExtraAttempt(assignmentId);
           setDetail(updated);
+          setIsFromCache(false);
+          setCacheUpdatedAt(null);
+          void saveAssignmentDetailToLocal(updated).catch(() => {});
           showAppAlert({ type: 'success', title: 'Đã cấp thêm lượt', message: 'Học viên đã nhận thông báo và có thể nộp bài lại.' });
         } catch (e: any) {
           showAppAlert({ type: 'error', title: 'Lỗi', message: e?.response?.data?.message || 'Không thể cấp thêm lượt.' });
@@ -260,6 +327,10 @@ export default function AssignmentDetailScreen() {
 
   const openDeadlineModal = () => {
     if (!detail) return;
+    if (isOffline) {
+      warnOfflineAction();
+      return;
+    }
     const base = detail.assignment.dueAt
       ? new Date(Math.max(new Date(detail.assignment.dueAt).getTime(), Date.now() + 86400000))
       : new Date(Date.now() + 3 * 86400000);
@@ -287,6 +358,9 @@ export default function AssignmentDetailScreen() {
         allowLateSubmission: extAllowLate,
       });
       setDetail(updated);
+      setIsFromCache(false);
+      setCacheUpdatedAt(null);
+      void saveAssignmentDetailToLocal(updated).catch(() => {});
       setDeadlineModalVisible(false);
       showAppAlert({ type: 'success', title: 'Đã gia hạn', message: 'Học viên đã nhận thông báo hạn nộp mới.' });
     } catch (e: any) {
@@ -458,9 +532,13 @@ export default function AssignmentDetailScreen() {
         {detail.canEdit && (
           <TouchableOpacity
             style={styles.iconAction}
-            onPress={() =>
-              router.push({ pathname: '/assignment/create', params: { assignmentId: a.id } } as any)
-            }
+            onPress={() => {
+              if (isOffline) {
+                warnOfflineAction();
+                return;
+              }
+              router.push({ pathname: '/assignment/create', params: { assignmentId: a.id } } as any);
+            }}
           >
             <Ionicons name="create-outline" size={21} color={colors.primary} />
           </TouchableOpacity>
@@ -479,6 +557,15 @@ export default function AssignmentDetailScreen() {
         }
         keyboardShouldPersistTaps="handled"
       >
+        {isFromCache && (
+          <OfflineCacheNotice
+            updatedAt={cacheUpdatedAt}
+            subtitle="Chế độ chỉ xem · Cần mạng để nộp bài, chấm điểm hoặc mở tệp trực tuyến."
+            onRetry={() => void loadDetail(true)}
+            retrying={refreshing}
+          />
+        )}
+
         {/* Thông tin tổng quan & trạng thái */}
         <View style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.outlineVariant }]}>
           <View style={styles.badgeRow}>
