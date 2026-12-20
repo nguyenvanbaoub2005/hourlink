@@ -16,9 +16,11 @@ import { container } from '@di/container';
 import { useNetwork } from '../../offline/NetworkContext';
 import { safeGoBack } from '@utils/navigation';
 import type {
+  AssignmentAnalyticsEntity,
   AssignmentDashboardSummaryEntity,
   AssignmentEntity,
 } from '@domain/entities/Assignment';
+import LearningAnalyticsSummaryCard from '@components/assignment/LearningAnalyticsSummaryCard';
 import {
   ASSIGNMENT_STATUS_META,
   ASSIGNMENT_TYPE_LABEL,
@@ -57,6 +59,7 @@ export default function AssignmentsScreen() {
   );
   const [allItems, setAllItems] = useState<AssignmentEntity[]>([]);
   const [summary, setSummary] = useState<AssignmentDashboardSummaryEntity | null>(null);
+  const [analytics, setAnalytics] = useState<AssignmentAnalyticsEntity | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -66,14 +69,17 @@ export default function AssignmentsScreen() {
       else setLoading(true);
 
       try {
-        const [list, dash] = await Promise.all([
+        const [list, dash, stats] = await Promise.all([
           container.assignmentRepository.getMyAssignments(role, 'ALL'),
           container.assignmentRepository.getDashboardSummary(),
+          container.assignmentRepository.getMyAnalytics(role).catch(() => null),
         ]);
         setAllItems(list);
         setSummary(dash);
+        setAnalytics(stats);
       } catch {
         setAllItems([]);
+        setAnalytics(null);
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -91,9 +97,14 @@ export default function AssignmentsScreen() {
   const switchRole = (next: RoleTab) => {
     if (next === role) return;
     setAllItems([]);
+    setAnalytics(null);
     setRole(next);
     setFilterTab(next === 'MENTOR' ? 'TO_GRADE' : 'TODO');
   };
+
+  const openAnalyticsScreen = useCallback(() => {
+    router.push({ pathname: '/profile/learning-analytics', params: { role } } as any);
+  }, [router, role]);
 
   const tabs = role === 'MENTOR' ? MENTOR_TABS : LEARNER_TABS;
   const tabCounts = useMemo(() => countAssignmentsByTab(allItems, role), [allItems, role]);
@@ -321,28 +332,48 @@ export default function AssignmentsScreen() {
           </Text>
         </View>
       ) : items.length === 0 ? (
-        <View style={styles.centerBox}>
-          <Ionicons
-            name={isOffline ? 'cloud-offline-outline' : 'clipboard-outline'}
-            size={56}
-            color={colors.textMuted}
-          />
-          <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>
-            {isOffline ? 'Đang ngoại tuyến' : 'Chưa có bài tập nào'}
-          </Text>
-          <Text style={[styles.emptySub, { color: colors.onSurfaceVariant }]}>
-            {isOffline
-              ? 'Vui lòng kết nối lại mạng để tải và nộp/chấm bài tập.'
-              : role === 'MENTOR'
-                ? 'Bạn có thể bấm nút "Giao bài" ở góc trên hoặc vào Chi tiết lịch hẹn để giao bài tập cho học viên.'
-                : 'Các bài tập người hướng dẫn giao cho bạn sẽ xuất hiện tại đây.'}
-          </Text>
+        <View style={{ flex: 1 }}>
+          {analytics && analytics.totalAssignments > 0 && (
+            <View style={{ paddingHorizontal: 14, paddingTop: 14 }}>
+              <LearningAnalyticsSummaryCard
+                analytics={analytics}
+                role={role}
+                onOpenDetail={openAnalyticsScreen}
+              />
+            </View>
+          )}
+          <View style={styles.centerBox}>
+            <Ionicons
+              name={isOffline ? 'cloud-offline-outline' : 'clipboard-outline'}
+              size={56}
+              color={colors.textMuted}
+            />
+            <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>
+              {isOffline ? 'Đang ngoại tuyến' : 'Chưa có bài tập nào'}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.onSurfaceVariant }]}>
+              {isOffline
+                ? 'Vui lòng kết nối lại mạng để tải và nộp/chấm bài tập.'
+                : role === 'MENTOR'
+                  ? 'Bạn có thể bấm nút "Giao bài" ở góc trên hoặc vào Chi tiết lịch hẹn để giao bài tập cho học viên.'
+                  : 'Các bài tập người hướng dẫn giao cho bạn sẽ xuất hiện tại đây.'}
+            </Text>
+          </View>
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          ListHeaderComponent={
+            analytics && analytics.totalAssignments > 0 ? (
+              <LearningAnalyticsSummaryCard
+                analytics={analytics}
+                role={role}
+                onOpenDetail={openAnalyticsScreen}
+              />
+            ) : undefined
+          }
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl

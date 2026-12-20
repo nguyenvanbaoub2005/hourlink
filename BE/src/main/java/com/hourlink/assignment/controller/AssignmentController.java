@@ -3,6 +3,7 @@ package com.hourlink.assignment.controller;
 import com.hourlink.assignment.dto.request.*;
 import com.hourlink.assignment.dto.response.*;
 import com.hourlink.assignment.service.AssignmentAiCopilotService;
+import com.hourlink.assignment.service.AssignmentAnalyticsService;
 import com.hourlink.assignment.service.AssignmentService;
 import com.hourlink.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,7 @@ public class AssignmentController {
 
     private final AssignmentService assignmentService;
     private final AssignmentAiCopilotService assignmentAiCopilotService;
+    private final AssignmentAnalyticsService assignmentAnalyticsService;
 
     @Operation(summary = "Lấy 8 bộ mẫu barem điểm và đề bài gợi ý theo danh mục kỹ năng")
     @GetMapping("/templates")
@@ -70,6 +72,13 @@ public class AssignmentController {
     @GetMapping("/my/summary")
     public ApiResponse<AssignmentDashboardSummaryResponse> getDashboardSummary() {
         return ApiResponse.success(assignmentService.getDashboardSummary());
+    }
+
+    @Operation(summary = "Thống kê tiến bộ học tập & hồ sơ thành tích theo vai trò (LEARNER/MENTOR)")
+    @GetMapping("/my/analytics")
+    public ApiResponse<AssignmentAnalyticsResponse> getMyAnalytics(
+            @RequestParam(defaultValue = "LEARNER") String role) {
+        return ApiResponse.success(assignmentAnalyticsService.getMyAnalytics(role));
     }
 
     @Operation(summary = "Xem chi tiết một bài tập kèm barem và lịch sử các lần nộp")

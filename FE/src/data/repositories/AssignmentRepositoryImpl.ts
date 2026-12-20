@@ -10,6 +10,7 @@ import type {
   AiGeneratedAssignmentEntity,
   AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
+  AssignmentAnalyticsEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
   AssignmentDetailEntity,
@@ -35,6 +36,11 @@ export class AssignmentRepositoryImpl implements IAssignmentRepository {
 
   async getDashboardSummary(): Promise<AssignmentDashboardSummaryEntity> {
     const res = await AssignmentApi.getDashboardSummary();
+    return res.data.data;
+  }
+
+  async getMyAnalytics(role: 'LEARNER' | 'MENTOR'): Promise<AssignmentAnalyticsEntity> {
+    const res = await AssignmentApi.getMyAnalytics(role);
     return res.data.data;
   }
 
