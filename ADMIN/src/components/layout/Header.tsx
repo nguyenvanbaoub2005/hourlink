@@ -8,6 +8,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/reports':      'Quản lý Báo cáo',
   '/wallet':       'Ví Time Credit',
   '/appointments': 'Quản lý Lịch hẹn',
+  '/assignments':  'Quản lý Bài tập & Chấm điểm',
   '/community':    'Quản lý Cộng đồng',
 };
 

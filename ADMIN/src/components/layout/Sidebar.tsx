@@ -2,7 +2,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import {
   LayoutDashboard, Users, Wrench, Flag,
-  Wallet, CalendarDays, Users2, LogOut, X
+  Wallet, CalendarDays, ClipboardCheck, Users2, LogOut, X
 } from 'lucide-react';
 import LogoIcon from '@/components/ui/LogoIcon';
 import { useAuthStore } from '@/store/authStore';
@@ -16,8 +16,9 @@ const mainNavItems = [
   { label: 'Kỹ năng',        icon: Wrench,       to: '/skills' },
   { label: 'Báo cáo',        icon: Flag,         to: '/reports',      badge: true },
   { label: 'Ví Time Credit',  icon: Wallet,       to: '/wallet' },
-  { label: 'Lịch hẹn',       icon: CalendarDays, to: '/appointments' },
-  { label: 'Cộng đồng',      icon: Users2,       to: '/community' },
+  { label: 'Lịch hẹn',       icon: CalendarDays,   to: '/appointments' },
+  { label: 'Bài tập',        icon: ClipboardCheck, to: '/assignments' },
+  { label: 'Cộng đồng',      icon: Users2,         to: '/community' },
 ];
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>

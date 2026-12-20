@@ -14,6 +14,7 @@ const SkillsPage = lazy(() => import('@/pages/skills/SkillsPage'));
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'));
 const WalletPage = lazy(() => import('@/pages/wallet/WalletPage'));
 const AppointmentsPage = lazy(() => import('@/pages/appointments/AppointmentsPage'));
+const AssignmentsPage = lazy(() => import('@/pages/assignments/AssignmentsPage'));
 const CommunityPage = lazy(() => import('@/pages/community/CommunityPage'));
 
 const queryClient = new QueryClient({
@@ -52,6 +53,7 @@ function AppRoutes() {
         <Route path="/reports"      element={<ReportsPage />} />
         <Route path="/wallet"       element={<WalletPage />} />
         <Route path="/appointments" element={<AppointmentsPage />} />
+        <Route path="/assignments"  element={<AssignmentsPage />} />
         <Route path="/community"    element={<CommunityPage />} />
       </Route>
 

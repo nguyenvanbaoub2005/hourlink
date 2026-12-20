@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  ArrowRight,
   CalendarCheck2,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Flag,
   RefreshCw,
   ShieldCheck,
@@ -25,6 +28,7 @@ import {
   YAxis,
 } from 'recharts';
 import DashboardApi from '@/api/dashboard';
+import { assignmentsApi } from '@/api/assignments';
 
 type Period = 'week' | 'month';
 
@@ -59,11 +63,16 @@ export default function DashboardPage() {
     queryKey: ['admin-dashboard-top-skills'],
     queryFn: DashboardApi.getTopSkills,
   });
+  const assignmentOverviewQuery = useQuery({
+    queryKey: ['admin-dashboard-assignment-overview'],
+    queryFn: assignmentsApi.getOverview,
+  });
 
   const isFetching = statsQuery.isFetching
     || userGrowthQuery.isFetching
     || appointmentQuery.isFetching
-    || topSkillsQuery.isFetching;
+    || topSkillsQuery.isFetching
+    || assignmentOverviewQuery.isFetching;
 
   const refresh = async () => {
     const results = await Promise.all([
@@ -71,6 +80,7 @@ export default function DashboardPage() {
       userGrowthQuery.refetch(),
       appointmentQuery.refetch(),
       topSkillsQuery.refetch(),
+      assignmentOverviewQuery.refetch(),
     ]);
     if (results.some((result) => result.isError)) {
       toast.error('Một số dữ liệu chưa thể cập nhật');
@@ -138,6 +148,76 @@ export default function DashboardPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Bài tập & Chất lượng học tập summary */}
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <ClipboardCheck size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-text">Bài tập & Chất lượng học tập</h2>
+              <p className="text-xs text-text-muted">Số liệu trực tiếp từ hệ thống giao bài & chấm điểm.</p>
+            </div>
+          </div>
+          <Link
+            to="/assignments"
+            className="inline-flex items-center gap-1.5 self-start rounded-lg px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 sm:self-auto"
+          >
+            Xem trang Bài tập <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Tổng bài tập</p>
+            <p className="mt-1 text-xl font-bold text-text">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.isError
+                  ? '—'
+                  : numberFormat.format(assignmentOverviewQuery.data?.totalAssignments ?? 0)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Tỷ lệ đạt</p>
+            <p className="mt-1 text-xl font-bold text-emerald-600">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.data?.passRatePercent !== null && assignmentOverviewQuery.data?.passRatePercent !== undefined
+                  ? `${assignmentOverviewQuery.data.passRatePercent}%`
+                  : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Điểm trung bình</p>
+            <p className="mt-1 text-xl font-bold text-blue-600">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.data?.averageScore !== null && assignmentOverviewQuery.data?.averageScore !== undefined
+                  ? `${assignmentOverviewQuery.data.averageScore}/10`
+                  : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Chờ chấm &gt; 7 ngày</p>
+            <p
+              className={`mt-1 text-xl font-bold ${
+                (assignmentOverviewQuery.data?.pendingGradeOver7DaysCount ?? 0) > 0
+                  ? 'text-orange-600'
+                  : 'text-text'
+              }`}
+            >
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.isError
+                  ? '—'
+                  : numberFormat.format(assignmentOverviewQuery.data?.pendingGradeOver7DaysCount ?? 0)}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
