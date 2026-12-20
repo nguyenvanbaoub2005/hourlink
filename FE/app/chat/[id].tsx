@@ -31,6 +31,7 @@ import Avatar from '@components/Avatar';
 import CancelAppointmentModal from '@components/CancelAppointmentModal';
 import UserProfileSheet from '@components/UserProfileSheet';
 import DateTimePickerModal from '@components/DateTimePickerModal';
+import PartnerAvailabilityPanel from '@components/PartnerAvailabilityPanel';
 import MapPickerModal from '@components/MapPickerModal';
 import { safeGoBack } from '@utils/navigation';
 import { openExternalUrlSafe } from '@utils/shareText';
@@ -2057,6 +2058,19 @@ export default function ChatRoomScreen() {
                 Khung giờ: <Text style={{ fontWeight: 'bold', color: colors.secondary }}>{aptStart} ➔ {aptEnd}</Text> ({aptCredit} TC)
               </Text>
             </View>
+            <PartnerAvailabilityPanel
+              partnerId={peerId}
+              partnerName={peerName}
+              selectedDate={aptDate}
+              selectedStartTime={aptStart}
+              selectedEndTime={aptEnd}
+              preferredDurationHours={parseFloat(aptCredit) || 1}
+              onSelectSlot={(pickedStart, pickedEnd, pickedHours) => {
+                setAptStart(pickedStart);
+                setAptEnd(pickedEnd);
+                setAptCredit(String(pickedHours));
+              }}
+            />
 
             {/* Chọn Hình Thức */}
             <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 }}>Hình thức gặp mặt *</Text>

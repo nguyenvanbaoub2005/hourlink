@@ -17,6 +17,7 @@ import AppointmentApi from '@api/appointment';
 import WalletApi from '@api/wallet';
 import Avatar from '@components/Avatar';
 import DateTimePickerModal from '@components/DateTimePickerModal';
+import PartnerAvailabilityPanel from '@components/PartnerAvailabilityPanel';
 import { showAppAlert } from '@components/AppAlertModal';
 import { generateHourLinkMeetUrl } from '@utils/meetingRoom';
 import {
@@ -348,6 +349,21 @@ export default function FollowUpBookingModal({
                 </TouchableOpacity>
               </View>
             </View>
+
+            <PartnerAvailabilityPanel
+              partnerId={isUserProvider ? sourceAppointment.receiverId : sourceAppointment.providerId}
+              partnerName={partnerName}
+              selectedDate={appointmentDate}
+              selectedStartTime={startTime}
+              selectedEndTime={endTime}
+              preferredDurationHours={computeDurationHours(startTime, endTime)}
+              onSelectSlot={(pickedStart, pickedEnd, pickedHours) => {
+                setStartTime(pickedStart);
+                setEndTime(pickedEnd);
+                setTimeCreditText(String(pickedHours));
+                if (errorMessage) setErrorMessage('');
+              }}
+            />
 
             {/* Meeting Format */}
             <Text style={styles.label}>Hình thức học</Text>

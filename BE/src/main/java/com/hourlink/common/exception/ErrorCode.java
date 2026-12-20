@@ -68,6 +68,7 @@ public enum ErrorCode {
     APPOINTMENT_INVALID_STATUS(5002, "Trạng thái lịch hẹn không hợp lệ",       HttpStatus.BAD_REQUEST),
     VERIFICATION_INVALID(5003,     "Mã xác minh không đúng hoặc đã hết hạn",   HttpStatus.BAD_REQUEST),
     ALREADY_CONFIRMED(5004,        "Bạn đã xác nhận buổi học này rồi",          HttpStatus.BAD_REQUEST),
+    APPOINTMENT_TIME_CONFLICT(5005, "Khung giờ này bị trùng với một lịch hẹn đã xác nhận khác", HttpStatus.CONFLICT),
 
     // ─── Assignment & Grading (51xx) ──────────────────────────────────
     ASSIGNMENT_NOT_FOUND(5101, "Không tìm thấy bài tập", HttpStatus.NOT_FOUND),

@@ -811,6 +811,174 @@ class AppointmentServiceTest {
         assertEquals(AppointmentStatus.PENDING, response.getFollowUpAppointmentStatus());
     }
 
+    @Test
+    void createAppointment_whenProviderHasOverlappingBooking_throwsTimeConflictWithoutPrivateTitle() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        Appointment other = appointment(AppointmentStatus.CONFIRMED, provider);
+        other.setTitle("BÍ MẬT KHÔNG ĐƯỢC LỘ");
+        other.setAppointmentDate(request.getAppointmentDate());
+        other.setStartTime(LocalTime.of(19, 30));
+        other.setEndTime(LocalTime.of(20, 30));
+
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(provider.getId()), eq(request.getAppointmentDate()),
+                eq(request.getStartTime()), eq(request.getEndTime()),
+                any(), isNull())).thenReturn(List.of(other));
+
+        AppException error = assertThrows(AppException.class, () -> service.createAppointment(request));
+        assertEquals(ErrorCode.APPOINTMENT_TIME_CONFLICT, error.getErrorCode());
+        assertTrue(error.getMessage().contains(provider.getFullName()));
+        assertTrue(error.getMessage().contains("19:30–20:30"));
+        assertTrue(!error.getMessage().contains("BÍ MẬT"));
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createAppointment_whenReceiverHasOverlappingBooking_throwsTimeConflictForSelf() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        Appointment other = appointment(AppointmentStatus.IN_PROGRESS, receiver);
+        other.setAppointmentDate(request.getAppointmentDate());
+        other.setStartTime(LocalTime.of(18, 30));
+        other.setEndTime(LocalTime.of(19, 30));
+
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(provider.getId()), eq(request.getAppointmentDate()),
+                eq(request.getStartTime()), eq(request.getEndTime()),
+                any(), isNull())).thenReturn(List.of());
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(receiver.getId()), eq(request.getAppointmentDate()),
+                eq(request.getStartTime()), eq(request.getEndTime()),
+                any(), isNull())).thenReturn(List.of(other));
+
+        AppException error = assertThrows(AppException.class, () -> service.createAppointment(request));
+        assertEquals(ErrorCode.APPOINTMENT_TIME_CONFLICT, error.getErrorCode());
+        assertTrue(error.getMessage().startsWith("Bạn đã có lịch hẹn khác"));
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void createAppointment_backToBackSlot_isAllowedWhenRepoReturnsEmptyOverlap() {
+        authenticate(receiver);
+        Invitation invitation = acceptedInvitation();
+        CreateAppointmentRequest request = createRequest(invitation);
+        request.setStartTime(LocalTime.of(15, 0));
+        request.setEndTime(LocalTime.of(16, 0));
+
+        when(userRepository.findById(provider.getId())).thenReturn(Optional.of(provider));
+        when(userRepository.findById(receiver.getId())).thenReturn(Optional.of(receiver));
+        when(invitationRepository.findByIdForUpdate(invitation.getId())).thenReturn(Optional.of(invitation));
+        when(appointmentRepository.findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                eq(invitation.getId()), any())).thenReturn(Optional.empty());
+        when(appointmentRepository.findOverlappingAppointments(
+                any(), eq(request.getAppointmentDate()), eq(LocalTime.of(15, 0)), eq(LocalTime.of(16, 0)),
+                any(), isNull())).thenReturn(List.of());
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment saved = inv.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+
+        var response = service.createAppointment(request);
+        assertEquals(AppointmentStatus.PENDING, response.getStatus());
+    }
+
+    @Test
+    void confirm_whenPartnerHasTimeConflict_isRejectedWithoutHoldingCredit() {
+        authenticate(receiver);
+        Appointment appointment = appointment(AppointmentStatus.PENDING, provider);
+        Appointment conflict = appointment(AppointmentStatus.CONFIRMED, provider);
+        conflict.setAppointmentDate(appointment.getAppointmentDate());
+        conflict.setStartTime(LocalTime.of(9, 0));
+        conflict.setEndTime(LocalTime.of(10, 0));
+
+        when(appointmentRepository.findByIdForUpdate(appointment.getId())).thenReturn(Optional.of(appointment));
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(provider.getId()), eq(appointment.getAppointmentDate()),
+                eq(appointment.getStartTime()), eq(appointment.getEndTime()),
+                any(), eq(appointment.getId()))).thenReturn(List.of(conflict));
+
+        AppException error = assertThrows(AppException.class, () -> service.respondAppointment(
+                appointment.getId(), RespondAppointmentRequest.builder().action("CONFIRM").build()));
+
+        assertEquals(ErrorCode.APPOINTMENT_TIME_CONFLICT, error.getErrorCode());
+        verify(walletService, never()).holdCredit(any(), any(), any());
+    }
+
+    @Test
+    void reschedule_whenNewSlotConflicts_isRejectedWithoutReleasingCredit() {
+        authenticate(receiver);
+        Appointment appointment = appointment(AppointmentStatus.CONFIRMED, provider);
+        LocalDate newDate = LocalDate.now().plusDays(2);
+        Appointment conflict = appointment(AppointmentStatus.UPCOMING, receiver);
+        conflict.setAppointmentDate(newDate);
+        conflict.setStartTime(LocalTime.of(15, 30));
+        conflict.setEndTime(LocalTime.of(16, 30));
+
+        when(appointmentRepository.findByIdForUpdate(appointment.getId())).thenReturn(Optional.of(appointment));
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(provider.getId()), eq(newDate), eq(LocalTime.of(15, 0)), eq(LocalTime.of(16, 0)),
+                any(), eq(appointment.getId()))).thenReturn(List.of());
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(receiver.getId()), eq(newDate), eq(LocalTime.of(15, 0)), eq(LocalTime.of(16, 0)),
+                any(), eq(appointment.getId()))).thenReturn(List.of(conflict));
+
+        AppException error = assertThrows(AppException.class, () -> service.respondAppointment(
+                appointment.getId(), RespondAppointmentRequest.builder()
+                        .action("RESCHEDULE")
+                        .newAppointmentDate(newDate)
+                        .newStartTime(LocalTime.of(15, 0))
+                        .newEndTime(LocalTime.of(16, 0))
+                        .build()));
+
+        assertEquals(ErrorCode.APPOINTMENT_TIME_CONFLICT, error.getErrorCode());
+        verify(walletService, never()).releaseCredit(any());
+    }
+
+    @Test
+    void createFollowUp_whenSlotOverlapsExistingBooking_throwsTimeConflict() {
+        authenticate(receiver);
+        Appointment source = appointment(AppointmentStatus.COMPLETED, provider);
+        LocalDate nextDate = LocalDate.now().plusDays(7);
+        Appointment conflict = appointment(AppointmentStatus.CONFIRMED, provider);
+        conflict.setAppointmentDate(nextDate);
+        conflict.setStartTime(LocalTime.of(19, 0));
+        conflict.setEndTime(LocalTime.of(20, 0));
+
+        when(appointmentRepository.findByIdForUpdate(source.getId())).thenReturn(Optional.of(source));
+        when(appointmentRepository.findActiveBetweenUsers(
+                eq(provider.getId()), eq(receiver.getId()), any(), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(appointmentRepository.findOverlappingAppointments(
+                eq(provider.getId()), eq(nextDate), eq(LocalTime.of(19, 0)), eq(LocalTime.of(20, 0)),
+                any(), isNull())).thenReturn(List.of(conflict));
+
+        CreateFollowUpAppointmentRequest req = CreateFollowUpAppointmentRequest.builder()
+                .appointmentDate(nextDate)
+                .startTime(LocalTime.of(19, 0))
+                .endTime(LocalTime.of(20, 0))
+                .build();
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.createFollowUpAppointment(source.getId(), req));
+
+        assertEquals(ErrorCode.APPOINTMENT_TIME_CONFLICT, error.getErrorCode());
+        verify(appointmentRepository, never()).save(any());
+    }
+
     private Invitation acceptedInvitation() {
         Invitation invitation = Invitation.builder()
                 .sender(receiver)

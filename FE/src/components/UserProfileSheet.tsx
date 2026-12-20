@@ -11,10 +11,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import UserApi from '@api/user';
+import AvailabilityApi from '@api/availability';
 import Avatar from '@components/Avatar';
 import { Radius } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
-import type { PublicUserProfileResponse } from '@types';
+import type { AvailabilitySlot, PublicUserProfileResponse } from '@types';
+import { WEEKDAYS, formatTimeHHMM, groupSlotsByDay } from '@utils/availability';
 import { getBadgeVisual } from '@utils/badgeVisual';
 
 const LEVEL_LABEL: Record<string, string> = {
@@ -47,6 +49,7 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [profile, setProfile] = useState<PublicUserProfileResponse | null>(null);
+  const [weeklySlots, setWeeklySlots] = useState<AvailabilitySlot[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,9 +60,15 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
     setLoading(true);
     setError(null);
 
-    UserApi.getUserById(userId)
-      .then((res) => {
-        if (!cancelled) setProfile(res.data?.data ?? null);
+    Promise.all([
+      UserApi.getUserById(userId),
+      AvailabilityApi.getUserWeeklyAvailability(userId).catch(() => null),
+    ])
+      .then(([profileRes, availRes]) => {
+        if (!cancelled) {
+          setProfile(profileRes.data?.data ?? null);
+          setWeeklySlots(availRes?.data?.data ?? []);
+        }
       })
       .catch((e: any) => {
         if (!cancelled) {
@@ -200,6 +209,33 @@ export default function UserProfileSheet({ visible, userId, onClose }: Props) {
                   <Text style={styles.emptyText}>Người này chưa đạt huy hiệu nào.</Text>
                 )}
               </View>
+
+              {/* ── Lịch rảnh hàng tuần ───────────────────────── */}
+              {weeklySlots.length > 0 && (() => {
+                const groupedSlots = groupSlotsByDay(weeklySlots);
+                const activeDays = WEEKDAYS.filter((w) => (groupedSlots[w.dayOfWeek] || []).length > 0);
+                return (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Lịch rảnh hàng tuần</Text>
+                    <View style={styles.availList}>
+                      {activeDays.map((day) => (
+                        <View key={day.dayOfWeek} style={styles.availRow}>
+                          <View style={styles.availDayBadge}>
+                            <Text style={styles.availDayText}>{day.shortLabel}</Text>
+                          </View>
+                          <View style={styles.availChips}>
+                            {groupedSlots[day.dayOfWeek].map((slot, idx) => (
+                              <Text key={`${day.dayOfWeek}-${idx}`} style={styles.availTimeChip}>
+                                {`${formatTimeHHMM(slot.startTime)}–${formatTimeHHMM(slot.endTime)}`}
+                              </Text>
+                            ))}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* ── Kỹ năng đang chia sẻ ──────────────────────── */}
               <View style={styles.section}>
@@ -351,6 +387,31 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
   skillMeta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   evidenceHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
   evidenceHintText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
+
+  availList: { gap: 8 },
+  availRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  availDayBadge: {
+    width: 32,
+    height: 26,
+    borderRadius: Radius.sm,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  availDayText: { fontSize: 11, fontWeight: '700', color: isDark ? '#6EE7B7' : '#047857' },
+  availChips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  availTimeChip: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: Radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
 
   joined: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: 18 },
 
