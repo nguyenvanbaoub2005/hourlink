@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, Linking, Modal, TextInput, Switch,
-  Keyboard, TouchableWithoutFeedback
+  ActivityIndicator, Alert, Modal, TextInput, Switch,
+  Keyboard, TouchableWithoutFeedback, Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import DateTimePickerModal from '@components/DateTimePickerModal';
 import AppointmentAssignmentsSection from '@components/assignment/AppointmentAssignmentsSection';
 import { useAuthStore } from '@store/authStore';
 import { safeGoBack } from '@utils/navigation';
+import { openExternalUrlSafe } from '@utils/shareText';
 import type { AppointmentItem, RatingResponse } from '@types';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; darkColor: string; bg: string; icon: any }> = {
@@ -388,7 +389,9 @@ export default function AppointmentDetailScreen() {
                   disabled={isOffline}
                   onPress={() => {
                     const link = appointment.locationOrLink || (appointment as any).meetingLink;
-                    if (link && link.startsWith('http')) Linking.openURL(link);
+                    if (link && /^https?:\/\//i.test(link)) {
+                      void openExternalUrlSafe(link, 'Không mở được phòng họp');
+                    }
                   }}
                 >
                   <Text style={[styles.infoValue, !isOffline && { color: isDark ? '#38BDF8' : '#0284C7', textDecorationLine: 'underline' }]}>
@@ -683,7 +686,11 @@ export default function AppointmentDetailScreen() {
       />
 
       <Modal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <TouchableWithoutFeedback
+          onPress={Platform.OS === 'web' ? undefined : Keyboard.dismiss}
+          disabled={Platform.OS === 'web'}
+          accessible={false}
+        >
           <View style={styles.modalOverlay}>
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Xác Nhận Hoàn Thành</Text>

@@ -1,9 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
   Animated,
   TouchableOpacity,
   Pressable,
@@ -14,36 +13,52 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { create } from 'zustand';
 import { useTheme } from '../theme/ThemeContext';
+import { AppAlertPortal } from './AppAlertPortal';
 import Logo from './Logo';
+import {
+  orderAlertButtons,
+  type AlertButtonOption,
+  type AlertOptions,
+  type AlertType,
+} from '../utils/alertBridgeMapper';
 
-export type AlertType = 'offline' | 'success' | 'warning' | 'error' | 'info' | 'logout';
-
-export interface AlertOptions {
-  type?: AlertType;
-  title: string;
-  message: string;
-  confirmText?: string;
-  cancelText?: string;
-  onConfirm?: () => void;
-  onCancel?: () => void;
-}
+export type { AlertButtonOption, AlertOptions, AlertType };
 
 interface AlertStoreState {
   isOpen: boolean;
   options: AlertOptions;
+  queue: AlertOptions[];
   showAlert: (options: AlertOptions) => void;
   hideAlert: () => void;
+  clearAll: () => void;
 }
+
+const EMPTY_OPTIONS: AlertOptions = {
+  title: '',
+  message: '',
+  confirmText: 'Đã hiểu',
+};
 
 export const useAlertStore = create<AlertStoreState>((set) => ({
   isOpen: false,
-  options: {
-    title: '',
-    message: '',
-    confirmText: 'Đã hiểu',
-  },
-  showAlert: (options: AlertOptions) => set({ isOpen: true, options }),
-  hideAlert: () => set({ isOpen: false }),
+  options: EMPTY_OPTIONS,
+  queue: [],
+  showAlert: (options: AlertOptions) =>
+    set((state) => {
+      if (state.isOpen) {
+        return { queue: [...state.queue, options] };
+      }
+      return { isOpen: true, options };
+    }),
+  hideAlert: () =>
+    set((state) => {
+      if (state.queue.length > 0) {
+        const [next, ...rest] = state.queue;
+        return { isOpen: true, options: next, queue: rest };
+      }
+      return { isOpen: false };
+    }),
+  clearAll: () => set({ isOpen: false, options: EMPTY_OPTIONS, queue: [] }),
 }));
 
 /**
@@ -63,6 +78,8 @@ interface AlertVisual {
   badgeColorLight: string;
   badgeColorDark: string;
 }
+
+const DESTRUCTIVE_GRADIENT: [string, string] = ['#DC2626', '#E11D48'];
 
 const TYPE_CONFIG: Record<AlertType, AlertVisual> = {
   info: {
@@ -127,6 +144,26 @@ const TYPE_CONFIG: Record<AlertType, AlertVisual> = {
   },
 };
 
+function resolveAlertButtons(options: AlertOptions): AlertButtonOption[] {
+  if (options.buttons && options.buttons.length > 0) {
+    return options.buttons;
+  }
+  const result: AlertButtonOption[] = [];
+  if (options.cancelText) {
+    result.push({
+      text: options.cancelText,
+      style: 'cancel',
+      onPress: options.onCancel,
+    });
+  }
+  result.push({
+    text: options.confirmText || 'Đã hiểu',
+    style: 'default',
+    onPress: options.onConfirm,
+  });
+  return result;
+}
+
 export const AppAlertModal: React.FC = () => {
   const { isOpen, options, hideAlert } = useAlertStore();
   const { colors, isDark } = useTheme();
@@ -137,7 +174,16 @@ export const AppAlertModal: React.FC = () => {
 
   const type = options.type || 'info';
   const cfg = TYPE_CONFIG[type] ?? TYPE_CONFIG.info;
-  const cardWidth = Math.min(Math.max(windowWidth - 44, 280), 360);
+  const cardWidth = Math.min(Math.max(windowWidth - 44, 280), 376);
+  const buttons = useMemo(() => resolveAlertButtons(options), [options]);
+
+  const cancelButton = useMemo(
+    () => buttons.find((b) => b.style === 'cancel'),
+    [buttons]
+  );
+
+  // Sắp xếp nút: 2 nút thì cancel bên trái; 3+ nút thì cancel dưới cùng
+  const orderedButtons = useMemo(() => orderAlertButtons(buttons), [buttons]);
 
   useEffect(() => {
     if (isOpen) {
@@ -158,135 +204,224 @@ export const AppAlertModal: React.FC = () => {
       scaleAnim.setValue(0.9);
       opacityAnim.setValue(0);
     }
-  }, [isOpen]);
+  }, [isOpen, options]);
+
+  const handlePressButton = useCallback(
+    (btn: AlertButtonOption) => {
+      const cb = btn.onPress;
+      hideAlert();
+      cb?.();
+    },
+    [hideAlert]
+  );
+
+  const handleBackdropDismiss = useCallback(() => {
+    if (options.cancelable === false) return;
+    const cancelCb = cancelButton?.onPress;
+    const dismissCb = options.onDismiss;
+    hideAlert();
+    if (cancelCb) {
+      cancelCb();
+    } else if (dismissCb) {
+      dismissCb();
+    }
+  }, [cancelButton, hideAlert, options.cancelable, options.onDismiss]);
 
   if (!isOpen) return null;
 
-  const handleConfirm = () => {
-    hideAlert();
-    options.onConfirm?.();
-  };
-
-  const handleCancel = () => {
-    hideAlert();
-    options.onCancel?.();
-  };
+  const isStacked = orderedButtons.length >= 3;
+  const hasMessage = Boolean(options.message && options.message.trim().length > 0);
 
   return (
-    <Modal
-      transparent
-      visible={isOpen}
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={handleCancel}
-    >
-      <Pressable style={styles.backdrop} onPress={options.cancelText ? handleCancel : hideAlert}>
-        <Pressable onPress={(e) => e.stopPropagation()}>
-          <Animated.View
-            style={[
-              styles.card,
-              {
-                width: cardWidth,
-                backgroundColor: isDark ? '#111827' : '#FFFFFF',
-                borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.08)',
-                transform: [{ scale: scaleAnim }],
-                opacity: opacityAnim,
-              },
-            ]}
-          >
-            {/* Dải chuyển sắc nhận diện HourLink ở cạnh trên */}
-            <LinearGradient
-              colors={cfg.ribbon}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.topRibbon}
-            />
+    <AppAlertPortal visible={isOpen} onRequestClose={handleBackdropDismiss}>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={handleBackdropDismiss}
+          accessibilityLabel="Đóng hộp thoại"
+        />
 
-            <View style={styles.body}>
-              {/* Huy hiệu thương hiệu HourLink */}
-              <View
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              width: cardWidth,
+              backgroundColor: isDark ? '#111827' : '#FFFFFF',
+              borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.08)',
+              transform: [{ scale: scaleAnim }],
+              opacity: opacityAnim,
+            },
+          ]}
+        >
+          {/* Dải chuyển sắc nhận diện HourLink ở cạnh trên */}
+          <LinearGradient
+            colors={cfg.ribbon}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.topRibbon}
+          />
+
+          <View style={styles.body}>
+            {/* Huy hiệu thương hiệu HourLink */}
+            <View
+              style={[
+                styles.brandPill,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                  borderColor: isDark ? 'rgba(52, 211, 153, 0.25)' : '#A7F3D0',
+                },
+              ]}
+            >
+              <Logo size={16} />
+              <Text
                 style={[
-                  styles.brandPill,
-                  {
-                    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
-                    borderColor: isDark ? 'rgba(52, 211, 153, 0.25)' : '#A7F3D0',
-                  },
+                  styles.brandPillText,
+                  { color: isDark ? cfg.badgeColorDark : cfg.badgeColorLight },
                 ]}
               >
-                <Logo size={16} />
-                <Text
-                  style={[
-                    styles.brandPillText,
-                    { color: isDark ? cfg.badgeColorDark : cfg.badgeColorLight },
-                  ]}
-                >
-                  {cfg.badgeLabel}
-                </Text>
-              </View>
+                {cfg.badgeLabel}
+              </Text>
+            </View>
 
-              {/* Biểu tượng 2 vòng nổi bật */}
-              <View
-                style={[
-                  styles.iconHalo,
-                  { backgroundColor: isDark ? cfg.ringBgDark : cfg.ringBgLight },
-                ]}
+            {/* Biểu tượng 2 vòng nổi bật */}
+            <View
+              style={[
+                styles.iconHalo,
+                { backgroundColor: isDark ? cfg.ringBgDark : cfg.ringBgLight },
+              ]}
+            >
+              <LinearGradient
+                colors={cfg.btnGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.iconCore}
               >
-                <LinearGradient
-                  colors={cfg.btnGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.iconCore}
-                >
-                  <Ionicons name={cfg.icon} size={28} color="#FFFFFF" />
-                </LinearGradient>
-              </View>
+                <Ionicons name={cfg.icon} size={28} color="#FFFFFF" />
+              </LinearGradient>
+            </View>
 
-              {/* Tiêu đề & Nội dung */}
-              <Text style={[styles.title, { color: colors.onSurface }]}>{options.title}</Text>
+            {/* Tiêu đề & Nội dung */}
+            <Text style={[styles.title, { color: colors.onSurface }]}>{options.title}</Text>
+            {hasMessage ? (
               <Text style={[styles.message, { color: colors.onSurfaceVariant }]}>
                 {options.message}
               </Text>
+            ) : (
+              <View style={{ height: 14 }} />
+            )}
 
-              {/* Thanh nút hành động */}
-              <View style={styles.actionRow}>
-                {options.cancelText ? (
+            {/* Thanh nút hành động (1 nút, 2 nút ngang, hoặc 3+ nút dọc) */}
+            <View style={isStacked ? styles.actionColumn : styles.actionRow}>
+              {orderedButtons.map((btn, idx) => {
+                const isCancel = btn.style === 'cancel';
+                const isDestructive = btn.style === 'destructive';
+                const isPrimarySolid =
+                  !isCancel &&
+                  (orderedButtons.length <= 2 ||
+                    (isStacked && idx === 0));
+
+                if (isCancel) {
+                  return (
+                    <TouchableOpacity
+                      key={`${btn.text}-${idx}`}
+                      activeOpacity={0.75}
+                      onPress={() => handlePressButton(btn)}
+                      style={[
+                        styles.cancelBtn,
+                        isStacked && styles.stackedBtn,
+                        {
+                          backgroundColor: isDark ? '#1F2937' : '#F1F5F9',
+                          borderColor: isDark ? '#374151' : '#E2E8F0',
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.cancelBtnText, { color: colors.onSurface }]}
+                      >
+                        {btn.text}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }
+
+                if (isPrimarySolid) {
+                  const gradientColors = isDestructive ? DESTRUCTIVE_GRADIENT : cfg.btnGradient;
+                  return (
+                    <TouchableOpacity
+                      key={`${btn.text}-${idx}`}
+                      activeOpacity={0.85}
+                      onPress={() => handlePressButton(btn)}
+                      style={[
+                        styles.confirmWrap,
+                        (orderedButtons.length === 1 || isStacked) && styles.confirmWrapFull,
+                      ]}
+                    >
+                      <LinearGradient
+                        colors={gradientColors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.confirmBtn}
+                      >
+                        <Text numberOfLines={1} style={styles.confirmBtnText}>
+                          {btn.text}
+                        </Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  );
+                }
+
+                // Các nút phụ trong hộp thoại 3+ lựa chọn
+                return (
                   <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={handleCancel}
+                    key={`${btn.text}-${idx}`}
+                    activeOpacity={0.8}
+                    onPress={() => handlePressButton(btn)}
                     style={[
-                      styles.cancelBtn,
+                      styles.secondaryActionBtn,
                       {
-                        backgroundColor: isDark ? '#1F2937' : '#F1F5F9',
-                        borderColor: isDark ? '#374151' : '#E2E8F0',
+                        backgroundColor: isDestructive
+                          ? isDark
+                            ? 'rgba(239, 68, 68, 0.14)'
+                            : '#FEF2F2'
+                          : isDark
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : '#ECFDF5',
+                        borderColor: isDestructive
+                          ? isDark
+                            ? 'rgba(248, 113, 113, 0.4)'
+                            : '#FECACA'
+                          : isDark
+                            ? 'rgba(52, 211, 153, 0.35)'
+                            : '#A7F3D0',
                       },
                     ]}
                   >
-                    <Text style={[styles.cancelBtnText, { color: colors.onSurface }]}>
-                      {options.cancelText}
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.secondaryActionText,
+                        {
+                          color: isDestructive
+                            ? isDark
+                              ? '#FCA5A5'
+                              : '#DC2626'
+                            : isDark
+                              ? '#6EE7B7'
+                              : '#047857',
+                        },
+                      ]}
+                    >
+                      {btn.text}
                     </Text>
                   </TouchableOpacity>
-                ) : null}
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleConfirm}
-                  style={[styles.confirmWrap, !options.cancelText && styles.confirmWrapFull]}
-                >
-                  <LinearGradient
-                    colors={cfg.btnGradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.confirmBtn}
-                  >
-                    <Text style={styles.confirmBtnText}>{options.confirmText || 'Đã hiểu'}</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </View>
+                );
+              })}
             </View>
-          </Animated.View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          </View>
+        </Animated.View>
+      </View>
+    </AppAlertPortal>
   );
 };
 
@@ -373,6 +508,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  actionColumn: {
+    width: '100%',
+    gap: 10,
+  },
   cancelBtn: {
     flex: 1,
     height: 46,
@@ -380,6 +519,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+    paddingHorizontal: 12,
+  },
+  stackedBtn: {
+    flex: 0,
+    width: '100%',
   },
   cancelBtnText: {
     fontSize: 14.5,
@@ -391,6 +535,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   confirmWrapFull: {
+    flex: 0,
     width: '100%',
   },
   confirmBtn: {
@@ -404,5 +549,18 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '700',
     letterSpacing: 0.1,
+  },
+  secondaryActionBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  secondaryActionText: {
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });

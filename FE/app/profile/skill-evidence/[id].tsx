@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   Image,
-  Linking,
   Modal,
   StyleSheet,
   Text,
@@ -14,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { safeGoBack } from '@utils/navigation';
+import { openExternalUrlSafe } from '@utils/shareText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkillApi, { type SkillAttachmentResponse } from '@api/skill';
 import { Radius, Spacing } from '@constants/Colors';
@@ -91,16 +91,7 @@ export default function PublicSkillEvidenceScreen() {
       return;
     }
 
-    try {
-      const supported = await Linking.canOpenURL(attachment.fileUrl);
-      if (!supported) {
-        Alert.alert('Không thể mở tài liệu', 'Thiết bị không hỗ trợ liên kết của tài liệu này.');
-        return;
-      }
-      await Linking.openURL(attachment.fileUrl);
-    } catch {
-      Alert.alert('Không thể mở tài liệu', 'Vui lòng kiểm tra kết nối mạng rồi thử lại.');
-    }
+    await openExternalUrlSafe(attachment.fileUrl, 'Không thể mở tài liệu');
   };
 
   const renderItem = ({ item }: { item: SkillAttachmentResponse }) => {

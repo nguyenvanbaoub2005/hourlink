@@ -10,6 +10,7 @@ import { AppThemeProvider, useTheme } from '@theme';
 import { NetworkProvider } from '../src/offline/NetworkContext';
 import { OfflineBanner } from '../src/components/OfflineBanner';
 import { AppAlertModal } from '../src/components/AppAlertModal';
+import { installWebAlertBridge } from '../src/utils/installAlertBridge';
 import { setUnauthorizedHandler } from '@api/axiosInstance';
 import { notificationTarget } from '@utils/notificationNav';
 import {
@@ -19,6 +20,7 @@ import {
   syncLocalReminders,
 } from '../src/services/pushNotifications';
 
+installWebAlertBridge();
 configureNotificationHandler();
 
 const queryClient = new QueryClient({

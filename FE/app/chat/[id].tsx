@@ -33,6 +33,7 @@ import UserProfileSheet from '@components/UserProfileSheet';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import MapPickerModal from '@components/MapPickerModal';
 import { safeGoBack } from '@utils/navigation';
+import { openExternalUrlSafe } from '@utils/shareText';
 import { useChatStore } from '@store/chatStore';
 import { useAuthStore } from '@store/authStore';
 import { initFirebaseAuth, isRealtimeReady, listenToMessages } from '@lib/firebase';
@@ -957,24 +958,7 @@ export default function ChatRoomScreen() {
   };
 
   const openDocument = async (url?: string) => {
-    if (!url) {
-      Alert.alert('Không mở được tài liệu', 'Tin nhắn không có đường dẫn tải tài liệu.');
-      return;
-    }
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (!supported) {
-        Alert.alert('Không mở được tài liệu', 'Thiết bị chưa có ứng dụng phù hợp để mở tệp này.');
-        return;
-      }
-      await Linking.openURL(url);
-    } catch (error) {
-      console.error('[chat] Open document failed:', error);
-      Alert.alert(
-        'Không mở được tài liệu',
-        'Đường dẫn tài liệu không còn khả dụng hoặc thiết bị không hỗ trợ định dạng này.'
-      );
-    }
+    await openExternalUrlSafe(url, 'Không mở được tài liệu');
   };
 
   const markImageFailed = (messageId: string) => {

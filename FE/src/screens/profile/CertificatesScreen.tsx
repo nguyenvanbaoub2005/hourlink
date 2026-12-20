@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   Modal,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import PracticeApi, { type PracticeAssessmentResponse } from '@api/practice';
 import { safeGoBack } from '@utils/navigation';
+import { shareTextSafe } from '@utils/shareText';
 import { Radius } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
 
@@ -68,7 +68,8 @@ export default function CertificatesScreen() {
   };
 
   const shareCert = async (cert: PracticeAssessmentResponse) => {
-    await Share.share({
+    await shareTextSafe({
+      title: 'Chứng nhận kỹ năng HourLink',
       message:
         `🎓 CHỨNG NHẬN HOÀN THÀNH KỸ NĂNG HOURLINK\n` +
         `• Học viên: ${cert.learnerName}\n` +
