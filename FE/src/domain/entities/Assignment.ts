@@ -145,3 +145,42 @@ export interface BaremTemplateEntity {
     maxScore: number;
   }[];
 }
+
+export type AiAssignmentDifficulty = 'BASIC' | 'INTERMEDIATE' | 'ADVANCED';
+export type AiCopilotSource = 'GEMINI' | 'RULE_BASED' | string;
+
+export interface AiGeneratedAssignmentEntity {
+  title: string;
+  description: string;
+  assignmentType: AssignmentType;
+  gradingMode: GradingMode;
+  maxScore: number;
+  passingScore: number;
+  criteria: {
+    name: string;
+    description?: string;
+    maxScore: number;
+  }[];
+  source: AiCopilotSource;
+  model: string;
+}
+
+export interface AiSuggestedCriterionScoreEntity {
+  criterionId: string;
+  criterionName: string;
+  criterionMaxScore: number;
+  suggestedScore: number;
+  comment?: string;
+}
+
+export interface AiGradeSuggestionEntity {
+  suggestedRawScore: number;
+  suggestedNormalizedScore: number;
+  criterionSuggestions: AiSuggestedCriterionScoreEntity[];
+  strengths?: string;
+  improvements?: string;
+  mentorFeedback: string;
+  summaryNote?: string;
+  source: AiCopilotSource;
+  model: string;
+}

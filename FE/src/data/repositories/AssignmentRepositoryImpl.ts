@@ -1,4 +1,5 @@
 import AssignmentApi, {
+  type AiGenerateAssignmentPayload,
   type CreateAssignmentPayload,
   type GradeSubmissionPayload,
   type SubmitAssignmentPayload,
@@ -6,6 +7,8 @@ import AssignmentApi, {
 } from '@api/assignment';
 import type { IAssignmentRepository } from '../../domain/repositories/IAssignmentRepository';
 import type {
+  AiGeneratedAssignmentEntity,
+  AiGradeSuggestionEntity,
   AppointmentAssignmentsSummaryEntity,
   AssignmentAttachment,
   AssignmentDashboardSummaryEntity,
@@ -80,6 +83,19 @@ export class AssignmentRepositoryImpl implements IAssignmentRepository {
 
   async uploadAttachment(appointmentId: string, formData: FormData): Promise<AssignmentAttachment> {
     const res = await AssignmentApi.uploadAttachment(appointmentId, formData);
+    return res.data.data;
+  }
+
+  async generateWithAi(payload: AiGenerateAssignmentPayload): Promise<AiGeneratedAssignmentEntity> {
+    const res = await AssignmentApi.generateWithAi(payload);
+    return res.data.data;
+  }
+
+  async suggestGradeWithAi(
+    assignmentId: string,
+    submissionId: string
+  ): Promise<AiGradeSuggestionEntity> {
+    const res = await AssignmentApi.suggestGradeWithAi(assignmentId, submissionId);
     return res.data.data;
   }
 }
