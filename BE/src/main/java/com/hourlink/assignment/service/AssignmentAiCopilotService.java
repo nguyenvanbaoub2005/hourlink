@@ -85,7 +85,7 @@ public class AssignmentAiCopilotService {
             BaremTemplateProvider baremTemplateProvider,
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-2.0-flash}") String model,
+            @Value("${gemini.model:gemini-3.5-flash-lite}") String model,
             @Value("${gemini.base-url:https://generativelanguage.googleapis.com/v1beta}") String baseUrl
     ) {
         this(
@@ -168,13 +168,13 @@ public class AssignmentAiCopilotService {
         if (hasApiKey()) {
             try {
                 String prompt = buildGeneratePrompt(skillTitle, categoryName, appointmentContext, type, difficulty, focusNotes, includeBarem);
-                JsonNode json = callGeminiJson(prompt, 0.55, 900);
+                JsonNode json = callGeminiJson(prompt, 0.55, 2048);
                 AiGeneratedAssignmentResponse parsed = parseGeneratedAssignment(json, type, includeBarem);
                 if (parsed != null) {
                     return parsed;
                 }
             } catch (Exception ex) {
-                log.warn("Gemini generateAssignmentDraft lỗi, chuyển sang RULE_BASED: {}", ex.getMessage());
+                log.warn("Gemini generateAssignmentDraft lỗi (model={}), chuyển sang RULE_BASED: {}", model, ex.getMessage());
             }
         }
 
@@ -202,20 +202,23 @@ public class AssignmentAiCopilotService {
                 .findAllByAssignment_IdOrderByOrderIndexAsc(assignment.getId());
         List<AttachmentDto> attachments = readAttachmentsJson(submission.getAttachmentsJson());
 
+        String fallbackReason = null;
         if (hasApiKey()) {
             try {
                 String prompt = buildGradingPrompt(assignment, criteria, submission, attachments);
-                JsonNode json = callGeminiJson(prompt, 0.25, 1000);
+                JsonNode json = callGeminiJson(prompt, 0.25, 2048);
                 AiGradeSuggestionResponse parsed = parseGradeSuggestion(json, assignment, criteria, attachments, submission);
                 if (parsed != null) {
                     return parsed;
                 }
+                fallbackReason = "Phản hồi AI không đúng định dạng";
             } catch (Exception ex) {
-                log.warn("Gemini suggestGrade lỗi, chuyển sang RULE_BASED: {}", ex.getMessage());
+                log.warn("Gemini suggestGrade lỗi (model={}), chuyển sang RULE_BASED: {}", model, ex.getMessage());
+                fallbackReason = ex.getMessage();
             }
         }
 
-        return buildRuleBasedGradeSuggestion(assignment, criteria, submission, attachments);
+        return buildRuleBasedGradeSuggestion(assignment, criteria, submission, attachments, fallbackReason);
     }
 
     // ─── Gemini JSON Helper ────────────────────────────────────────────────────
@@ -253,13 +256,19 @@ public class AssignmentAiCopilotService {
 
         HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IllegalStateException("Gemini trả HTTP " + response.statusCode());
+            String errBody = response.body() != null ? response.body() : "";
+            String errDetail = extractGeminiErrorMessage(errBody);
+            throw new IllegalStateException("Gemini HTTP " + response.statusCode()
+                    + (errDetail != null ? ": " + errDetail : ""));
         }
 
         JsonNode body = objectMapper.readTree(response.body());
         JsonNode parts = body.path("candidates").path(0).path("content").path("parts");
         StringBuilder sb = new StringBuilder();
         for (JsonNode p : parts) {
+            if (p.path("thought").asBoolean(false)) {
+                continue;
+            }
             sb.append(p.path("text").asText(""));
         }
         String rawJson = stripCodeFences(sb.toString());
@@ -539,7 +548,7 @@ public class AssignmentAiCopilotService {
                 .strengths(strengths)
                 .improvements(improvements)
                 .mentorFeedback(feedback)
-                .summaryNote(buildSummaryNote(SOURCE_GEMINI, attachments, submission))
+                .summaryNote(buildSummaryNote(SOURCE_GEMINI, attachments, submission, null))
                 .source(SOURCE_GEMINI)
                 .model(model)
                 .build();
@@ -598,7 +607,8 @@ public class AssignmentAiCopilotService {
             Assignment assignment,
             List<AssignmentCriterion> criteria,
             AssignmentSubmission submission,
-            List<AttachmentDto> attachments
+            List<AttachmentDto> attachments,
+            String fallbackReason
     ) {
         String content = submission.getContent() != null ? submission.getContent().trim() : "";
         int wordCount = content.isBlank() ? 0 : content.split("\\s+").length;
@@ -679,16 +689,24 @@ public class AssignmentAiCopilotService {
                 .strengths("• " + String.join("\n• ", strengthList))
                 .improvements("• " + String.join("\n• ", improveList))
                 .mentorFeedback(feedback)
-                .summaryNote(buildSummaryNote(SOURCE_RULE_BASED, attachments, submission))
+                .summaryNote(buildSummaryNote(SOURCE_RULE_BASED, attachments, submission, fallbackReason))
                 .source(SOURCE_RULE_BASED)
                 .model(RULE_MODEL_NAME)
                 .build();
     }
 
-    private String buildSummaryNote(String source, List<AttachmentDto> attachments, AssignmentSubmission submission) {
+    private String buildSummaryNote(
+            String source,
+            List<AttachmentDto> attachments,
+            AssignmentSubmission submission,
+            String fallbackReason
+    ) {
         StringBuilder sb = new StringBuilder();
         if (SOURCE_GEMINI.equals(source)) {
-            sb.append("Điểm và nhận xét được gợi ý bởi Gemini AI — mentor hãy xem lại trước khi chốt điểm.");
+            sb.append("Điểm và nhận xét được gợi ý bởi Gemini AI (").append(model).append(") — mentor hãy xem lại trước khi chốt điểm.");
+        } else if (fallbackReason != null && !fallbackReason.isBlank()) {
+            sb.append("Gemini AI tạm chưa phản hồi (").append(fallbackReason)
+                    .append(") — đã dùng gợi ý nháp tự động, mentor vui lòng rà soát lại điểm.");
         } else {
             sb.append("Gợi ý nháp tự động (chưa cấu hình GEMINI_API_KEY) — mentor vui lòng đọc bài và điều chỉnh điểm thực tế.");
         }
@@ -713,6 +731,17 @@ public class AssignmentAiCopilotService {
         String email = SecurityUtil.getCurrentUserEmail();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    private String extractGeminiErrorMessage(String body) {
+        if (body == null || body.isBlank()) return null;
+        try {
+            String msg = objectMapper.readTree(body).path("error").path("message").asText("").trim();
+            if (msg.isBlank()) return null;
+            return msg.length() > 140 ? msg.substring(0, 140) + "..." : msg;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private List<AttachmentDto> readAttachmentsJson(String json) {

@@ -313,4 +313,45 @@ class AssignmentAiCopilotServiceTest {
         assertTrue(res.getSummaryNote().contains("GEMINI_API_KEY"));
         assertTrue(res.getSummaryNote().contains("liên kết ngoài"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void suggestGradeReportsGeminiErrorInsteadOfMissingKeyWhenApiFails() throws Exception {
+        AssignmentAiCopilotService service = createService("configured-api-key");
+        UUID assignmentId = UUID.randomUUID();
+        UUID submissionId = UUID.randomUUID();
+        Assignment assignment = Assignment.builder()
+                .mentor(mentor)
+                .learner(learner)
+                .title("Bài tập N3")
+                .description("Luyện đọc hiểu")
+                .gradingMode(GradingMode.TOTAL_SCORE)
+                .maxScore(new BigDecimal("10.00"))
+                .passingScore(new BigDecimal("5.00"))
+                .build();
+        assignment.setId(assignmentId);
+
+        AssignmentSubmission sub = AssignmentSubmission.builder()
+                .assignment(assignment)
+                .attemptNo(1)
+                .content("Em đã làm xong bài tập đọc hiểu.")
+                .submittedAt(Instant.now())
+                .late(false)
+                .build();
+        sub.setId(submissionId);
+
+        when(userRepository.findByEmail(mentor.getEmail())).thenReturn(Optional.of(mentor));
+        when(assignmentRepository.findByIdAndDeletedFalse(assignmentId)).thenReturn(Optional.of(assignment));
+        when(submissionRepository.findById(submissionId)).thenReturn(Optional.of(sub));
+        when(criterionRepository.findAllByAssignment_IdOrderByOrderIndexAsc(assignmentId)).thenReturn(List.of());
+        when(httpResponse.statusCode()).thenReturn(404);
+        when(httpResponse.body()).thenReturn("{\"error\":{\"message\":\"Model not found\"}}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
+
+        AiGradeSuggestionResponse res = service.suggestGrade(assignmentId, submissionId);
+        assertEquals("RULE_BASED", res.getSource());
+        assertFalse(res.getSummaryNote().contains("chưa cấu hình GEMINI_API_KEY"));
+        assertTrue(res.getSummaryNote().contains("HTTP 404"));
+    }
 }
+

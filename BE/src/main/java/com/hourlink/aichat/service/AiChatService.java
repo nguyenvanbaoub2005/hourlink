@@ -56,7 +56,7 @@ public class AiChatService {
     @Value("${gemini.api-key:}")
     private String apiKey;
 
-    @Value("${gemini.model:gemini-2.0-flash}")
+    @Value("${gemini.model:gemini-3.5-flash-lite}")
     private String model;
 
     @Value("${gemini.base-url:https://generativelanguage.googleapis.com/v1beta}")
