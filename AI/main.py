@@ -202,6 +202,16 @@ def load_models():
 # 3. API ENDPOINTS
 # -----------------
 
+@app.get("/health")
+def health_check():
+    return {
+        "status": "UP" if model_category is not None else "STARTING",
+        "category_model_ready": model_category is not None,
+        "semantic_model_ready": model_semantic is not None,
+        "dataset_rows": int(len(dataset_df)) if dataset_df is not None else 0,
+    }
+
+
 @app.post("/api/ai/predict-category", response_model=PredictCategoryResponse)
 def predict_category(req: PredictCategoryRequest):
     if not model_category:
