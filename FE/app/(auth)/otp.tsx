@@ -43,7 +43,7 @@ export default function OtpScreen() {
     : email;
   const initialCooldown = Number.parseInt(params.cooldownSeconds ?? '60', 10);
 
-  const [step, setStep] = useState<'otp' | 'password'>('otp');
+  const [step, setStep] = useState<'otp' | 'password' | 'done'>('otp');
   const [otp, setOtp] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [cooldown, setCooldown] = useState(
@@ -124,6 +124,23 @@ export default function OtpScreen() {
     }
   };
 
+  const navigateToLogin = () => {
+    const target = {
+      pathname: '/(auth)/login',
+      params: email ? { email } : {},
+    } as any;
+    const anyRouter = router as any;
+    try {
+      if (typeof anyRouter.dismissTo === 'function') {
+        anyRouter.dismissTo(target);
+        return;
+      }
+    } catch {
+      // Fallback sang replace nếu không có màn login trong stack (vd mở URL trực tiếp)
+    }
+    router.replace(target);
+  };
+
   const handleResetPassword = async () => {
     if (submitting) return;
     const passwordError = validatePassword(newPassword);
@@ -145,17 +162,18 @@ export default function OtpScreen() {
         resetToken,
         newPassword,
       });
+      setNewPassword('');
+      setConfirmPassword('');
+      setResetToken('');
+      setOtp('');
+      setStep('done');
+      navigateToLogin();
       showAppAlert({
         type: 'success',
         title: 'Đặt lại mật khẩu thành công',
         message:
-          'Mật khẩu mới đã được cập nhật và toàn bộ phiên đăng nhập cũ trên các thiết bị khác đã bị đăng xuất. Vui lòng đăng nhập lại.',
-        buttons: [
-          {
-            text: 'Đăng nhập ngay',
-            onPress: () => router.replace('/(auth)/login' as any),
-          },
-        ],
+          'Mật khẩu mới đã được cập nhật và các phiên đăng nhập cũ đã được đăng xuất. Vui lòng đăng nhập lại bằng mật khẩu mới.',
+        confirmText: 'Đã hiểu',
       });
     } catch (err: any) {
       const code = err?.response?.data?.status;
@@ -201,14 +219,22 @@ export default function OtpScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => safeGoBack(router, '/(auth)/forgot-password')}
+            onPress={() =>
+              step === 'done'
+                ? navigateToLogin()
+                : safeGoBack(router, '/(auth)/forgot-password')
+            }
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
           >
             <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>
-            {step === 'otp' ? 'Xác minh OTP' : 'Tạo mật khẩu mới'}
+            {step === 'otp'
+              ? 'Xác minh OTP'
+              : step === 'password'
+                ? 'Tạo mật khẩu mới'
+                : 'Hoàn tất'}
           </Text>
           <View style={styles.headerSpacer} />
         </View>
@@ -223,13 +249,20 @@ export default function OtpScreen() {
               <View style={[styles.stepDot, styles.stepDone]} />
               <View style={[styles.stepLine, styles.stepLineDone]} />
               <View style={[styles.stepDot, step === 'otp' ? styles.stepActive : styles.stepDone]} />
-              <View style={[styles.stepLine, step === 'password' && styles.stepLineDone]} />
-              <View style={[styles.stepDot, step === 'password' && styles.stepActive]} />
+              <View style={[styles.stepLine, step !== 'otp' && styles.stepLineDone]} />
+              <View
+                style={[
+                  styles.stepDot,
+                  step === 'password' ? styles.stepActive : step === 'done' ? styles.stepDone : null,
+                ]}
+              />
             </View>
             <Text style={styles.stepLabel}>
               {step === 'otp'
                 ? 'Bước 2/3 · Nhập mã xác minh 6 chữ số'
-                : 'Bước 3/3 · Đặt mật khẩu mới'}
+                : step === 'password'
+                  ? 'Bước 3/3 · Đặt mật khẩu mới'
+                  : 'Hoàn tất · Sẵn sàng đăng nhập'}
             </Text>
 
             {step === 'otp' ? (
@@ -320,7 +353,7 @@ export default function OtpScreen() {
                   </View>
                 </View>
               </>
-            ) : (
+            ) : step === 'password' ? (
               <>
                 <Text style={styles.title}>Thiết lập mật khẩu mới</Text>
                 <Text style={styles.subtitle}>
@@ -411,6 +444,23 @@ export default function OtpScreen() {
                   </TouchableOpacity>
                 </View>
               </>
+            ) : (
+              <View style={styles.doneCard}>
+                <View style={styles.doneIconWrap}>
+                  <Ionicons name="checkmark-circle" size={56} color={colors.primary} />
+                </View>
+                <Text style={styles.title}>Đặt lại mật khẩu thành công</Text>
+                <Text style={styles.subtitle}>
+                  Mật khẩu mới đã được lưu và các phiên đăng nhập cũ đã được đăng xuất. Vui lòng đăng nhập lại bằng mật khẩu mới.
+                </Text>
+                <TouchableOpacity
+                  style={styles.primaryButton}
+                  onPress={navigateToLogin}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.primaryButtonText}>Đi tới đăng nhập</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         </ScrollView>
@@ -653,5 +703,16 @@ const createStyles = (colors: ColorScheme, isDark: boolean) =>
       textAlign: 'center',
       lineHeight: 20,
       maxWidth: 320,
+    },
+    doneCard: {
+      backgroundColor: colors.surfaceCard,
+      borderRadius: Radius.xl,
+      padding: Spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    doneIconWrap: {
+      marginBottom: Spacing.sm,
     },
   });

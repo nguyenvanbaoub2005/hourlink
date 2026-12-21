@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Fonts, Spacing, Radius } from '@constants/Colors';
 import { useTheme } from '@theme/ThemeContext';
 import type { ColorScheme } from '@theme/colors';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import AuthApi from '@api/auth';
 import { useAuthStore } from '@store/authStore';
 import Logo from '@components/Logo';
@@ -18,8 +18,16 @@ export default function LoginScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email.trim() : '');
   const [password, setPassword] = useState('');
+
+  useEffect(() => {
+    if (typeof params.email === 'string' && params.email.trim()) {
+      setEmail(params.email.trim());
+      setPassword('');
+    }
+  }, [params.email]);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [socialModalProvider, setSocialModalProvider] = useState<'google' | 'apple' | null>(null);

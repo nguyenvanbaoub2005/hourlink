@@ -156,7 +156,18 @@ export default function ForgotPasswordScreen() {
 
             <TouchableOpacity
               style={styles.loginLink}
-              onPress={() => router.replace('/(auth)/login' as any)}
+              onPress={() => {
+                const anyRouter = router as any;
+                try {
+                  if (typeof anyRouter.dismissTo === 'function') {
+                    anyRouter.dismissTo('/(auth)/login');
+                    return;
+                  }
+                } catch {
+                  // Fallback sang replace nếu không có login trong stack
+                }
+                router.replace('/(auth)/login' as any);
+              }}
             >
               <Text style={styles.loginLinkText}>
                 Đã nhớ mật khẩu?{' '}
