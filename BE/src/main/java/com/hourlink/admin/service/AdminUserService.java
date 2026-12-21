@@ -333,6 +333,7 @@ public class AdminUserService {
         String newPassword = generateRandomPassword();
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(java.time.Instant.now());
         userRepository.save(user);
 
         // Send email async

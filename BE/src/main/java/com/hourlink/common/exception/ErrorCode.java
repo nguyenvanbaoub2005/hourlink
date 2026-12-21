@@ -40,6 +40,9 @@ public enum ErrorCode {
     NEW_PASSWORD_SAME_AS_OLD(1008, "Mật khẩu mới phải khác mật khẩu cũ",      HttpStatus.BAD_REQUEST),
     ACCOUNT_NOT_VERIFIED(1009,     "Tài khoản chưa được xác minh",             HttpStatus.FORBIDDEN),
     ACCOUNT_DELETED(1010,          "Tài khoản đã bị vô hiệu hóa",              HttpStatus.FORBIDDEN),
+    OTP_COOLDOWN_ACTIVE(1011,      "Vui lòng chờ trước khi yêu cầu gửi lại mã OTP", HttpStatus.TOO_MANY_REQUESTS),
+    OTP_MAX_ATTEMPTS_EXCEEDED(1012,"Bạn đã nhập sai mã OTP quá số lần cho phép. Vui lòng yêu cầu mã mới", HttpStatus.BAD_REQUEST),
+    RESET_TOKEN_INVALID(1013,      "Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng xác minh lại OTP", HttpStatus.BAD_REQUEST),
 
     // ─── Skill (2xxx) ─────────────────────────────────────────────────
     SKILL_NOT_FOUND(2001,          "Không tìm thấy kỹ năng",                   HttpStatus.NOT_FOUND),

@@ -37,6 +37,9 @@ public class User extends BaseEntity {
     @Column(name = "password_hash", nullable = false, length = 255)
     String passwordHash;
 
+    @Column(name = "password_changed_at")
+    java.time.Instant passwordChangedAt;
+
     @Column(name = "dob")
     java.time.LocalDate dob;
 
