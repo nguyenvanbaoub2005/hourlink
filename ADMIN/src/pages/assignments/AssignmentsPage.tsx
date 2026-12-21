@@ -10,10 +10,9 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Clock3,
+  Download,
   ExternalLink,
   Eye,
   Hourglass,
@@ -23,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Pagination from '@/components/ui/Pagination';
 import {
   Bar,
   BarChart,
@@ -39,6 +39,7 @@ import {
   type AssignmentStatus,
   type AssignmentType,
 } from '@/api/assignments';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 const STATUS_META: Record<AssignmentStatus, { label: string; className: string }> = {
   ASSIGNED: { label: 'Chưa nộp', className: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -109,6 +110,7 @@ export default function AssignmentsPage() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [pendingOver7DaysOnly, setPendingOver7DaysOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const size = 10;
 
   const overviewQuery = useQuery({
@@ -278,6 +280,54 @@ export default function AssignmentsPage() {
   const pendingAlerts = overview?.pendingOver7Days ?? [];
   const hasPendingAlerts = (overview?.pendingGradeOver7DaysCount ?? 0) > 0;
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+        assignmentsApi.getAssignments({
+          page: p,
+          size: s,
+          search,
+          status,
+          type,
+          overdueOnly,
+          pendingOver7DaysOnly,
+        }),
+      );
+      if (rows.length === 0) {
+        toast('Không có bài tập nào để xuất');
+        return;
+      }
+      downloadCsv('hourlink_bai_tap', rows, [
+        { header: 'Mã bài tập', value: (a) => a.id },
+        { header: 'Tiêu đề', value: (a) => a.title },
+        { header: 'Loại bài', value: (a) => a.assignmentType },
+        { header: 'Bắt buộc', value: (a) => a.required },
+        { header: 'Kỹ năng', value: (a) => a.skillName },
+        { header: 'Mentor', value: (a) => a.mentorName },
+        { header: 'Email Mentor', value: (a) => a.mentorEmail },
+        { header: 'Học viên', value: (a) => a.learnerName },
+        { header: 'Email Học viên', value: (a) => a.learnerEmail },
+        { header: 'Trạng thái', value: (a) => STATUS_META[a.status]?.label ?? a.status },
+        { header: 'Lượt nộp', value: (a) => a.attemptCount },
+        { header: 'Điểm (/10)', value: (a) => a.latestScore ?? '' },
+        { header: 'Xếp loại', value: (a) => a.latestGradeLabel ?? '' },
+        { header: 'Hạn nộp', value: (a) => formatLocalDateTimeCsv(a.dueAt) },
+        { header: 'Quá hạn', value: (a) => a.overdue },
+        { header: 'Ngày tạo', value: (a) => formatLocalDateTimeCsv(a.createdAt) },
+      ]);
+      toast.success(
+        truncated
+          ? `Đã xuất ${rows.length} bài tập đầu tiên (giới hạn 1.000 dòng)`
+          : `Đã xuất ${rows.length} bài tập ra CSV`,
+      );
+    } catch {
+      toast.error('Không thể xuất file CSV bài tập');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
@@ -293,14 +343,24 @@ export default function AssignmentsPage() {
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={isFetching}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text shadow-sm hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} /> Làm mới
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text shadow-sm hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Download size={16} /> {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+          </button>
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={isFetching}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text shadow-sm hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} /> Làm mới
+          </button>
+        </div>
       </div>
 
       {/* Overview error banner */}
@@ -663,32 +723,13 @@ export default function AssignmentsPage() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-border px-5 py-4 text-sm">
-          <span className="text-text-muted">
-            {numberFormat.format(listQuery.data?.totalElements ?? 0)} bài tập
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page === 0}
-              onClick={() => setPage((value) => value - 1)}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="min-w-24 text-center text-text-muted">
-              Trang {page + 1}/{Math.max(listQuery.data?.totalPages ?? 1, 1)}
-            </span>
-            <button
-              type="button"
-              disabled={page + 1 >= (listQuery.data?.totalPages ?? 1)}
-              onClick={() => setPage((value) => value + 1)}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={listQuery.data?.totalPages ?? 0}
+          totalElements={listQuery.data?.totalElements ?? 0}
+          itemLabel="bài tập"
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Slide-over Detail Drawer */}

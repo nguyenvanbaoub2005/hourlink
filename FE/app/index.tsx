@@ -3,19 +3,22 @@ import { View, Text, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Colors, Fonts, Spacing, Radius } from '../src/constants/Colors';
+import { useAuthStore } from '../src/store/authStore';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function SplashScreen() {
   const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuthStore();
 
   useEffect(() => {
-    // Navigate to onboarding after 2 seconds
+    if (isLoading) return;
+    const delay = isAuthenticated ? 400 : 1200;
     const timer = setTimeout(() => {
-      router.replace('/(auth)/onboarding');
-    }, 2000);
+      router.replace(isAuthenticated ? '/(tabs)/home' : '/(auth)/onboarding');
+    }, delay);
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [isAuthenticated, isLoading, router]);
 
   return (
     <LinearGradient

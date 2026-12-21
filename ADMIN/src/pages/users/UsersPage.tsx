@@ -6,11 +6,13 @@ import {
   flexRender,
   createColumnHelper,
 } from '@tanstack/react-table';
-import { Search, Filter, ShieldAlert, BadgeCheck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw, Plus, Edit, Eye, KeyRound, UserX } from 'lucide-react';
+import { Search, Filter, ShieldAlert, BadgeCheck, RotateCcw, Plus, Edit, Eye, KeyRound, UserX, Download } from 'lucide-react';
 import UserFormModal from './components/UserFormModal';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 import toast from 'react-hot-toast';
 import { usersApi, type AdminUserResponse } from '@/api/users';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 const columnHelper = createColumnHelper<AdminUserResponse>();
 
@@ -19,6 +21,7 @@ export default function UsersPage() {
   
   const [data, setData] = useState<AdminUserResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   
   const [page, setPage] = useState(0);
@@ -220,29 +223,46 @@ export default function UsersPage() {
     getCoreRowModel: getCoreRowModel(),
   });
 
-  const renderPaginationNumbers = () => {
-    let pages = [];
-    const maxVisible = 5;
-    let startPage = Math.max(0, page - Math.floor(maxVisible / 2));
-    let endPage = startPage + maxVisible - 1;
-
-    if (endPage >= totalPages) {
-      endPage = totalPages - 1;
-      startPage = Math.max(0, endPage - maxVisible + 1);
-    }
-
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(
-        <button
-          key={i}
-          onClick={() => setPage(i)}
-          className={`inline-flex items-center justify-center w-8 h-8 rounded-md text-sm font-medium transition ${page === i ? 'bg-primary text-white' : 'text-text-muted hover:bg-surface-2 hover:text-text'}`}
-        >
-          {i + 1}
-        </button>
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+        usersApi.getUsers(
+          p,
+          s,
+          filters.name,
+          filters.email,
+          filters.phone,
+          filters.userType,
+          filters.locked,
+          filters.verified,
+        ),
       );
+      if (rows.length === 0) {
+        toast('Không có dữ liệu người dùng để xuất');
+        return;
+      }
+      downloadCsv('hourlink_nguoi_dung', rows, [
+        { header: 'Mã người dùng', value: (u) => u.id },
+        { header: 'Họ và tên', value: (u) => u.fullName },
+        { header: 'Email', value: (u) => u.email },
+        { header: 'Số điện thoại', value: (u) => u.phone ?? '' },
+        { header: 'Loại tài khoản', value: (u) => (u.userType === 'organization' ? 'Tổ chức' : 'Cá nhân') },
+        { header: 'Đã xác minh', value: (u) => u.verified },
+        { header: 'Đang khóa', value: (u) => u.locked },
+        { header: 'Điểm uy tín', value: (u) => u.reputationScore },
+        { header: 'Ngày tạo', value: (u) => formatLocalDateTimeCsv(u.createdAt) },
+      ]);
+      toast.success(
+        truncated
+          ? `Đã xuất ${rows.length} dòng đầu tiên (giới hạn 1.000 dòng)`
+          : `Đã xuất ${rows.length} người dùng ra CSV`,
+      );
+    } catch {
+      toast.error('Không thể xuất file CSV người dùng');
+    } finally {
+      setExporting(false);
     }
-    return pages;
   };
 
   return (
@@ -252,13 +272,24 @@ export default function UsersPage() {
           <h1 className="text-2xl font-bold text-text mb-1">Quản lý Người dùng</h1>
           <p className="text-sm text-text-muted">Xem, tìm kiếm và quản lý toàn bộ tài khoản người dùng HourLink.</p>
         </div>
-        <button 
-          onClick={() => { setUserFormMode('create'); setEditingUser(null); setIsModalOpen(true); }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-xl text-sm font-semibold transition shadow-sm hover:shadow-md"
-        >
-          <Plus size={18} />
-          Thêm người dùng
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-border bg-surface hover:bg-surface-2 text-text rounded-xl text-sm font-semibold transition shadow-sm disabled:opacity-60"
+          >
+            <Download size={16} />
+            {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+          </button>
+          <button 
+            onClick={() => { setUserFormMode('create'); setEditingUser(null); setIsModalOpen(true); }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-xl text-sm font-semibold transition shadow-sm hover:shadow-md"
+          >
+            <Plus size={18} />
+            Thêm người dùng
+          </button>
+        </div>
       </div>
 
       <div className="bg-surface border border-border rounded-2xl p-6 shadow-sm">
@@ -407,49 +438,15 @@ export default function UsersPage() {
           </table>
         </div>
 
-        {totalPages > 0 && (
-          <div className="flex items-center justify-between mt-6">
-            <div className="text-sm text-text-muted">
-              Trang <span className="font-semibold text-text">{page + 1}</span> / {totalPages}
-            </div>
-            
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage(0)}
-                disabled={page === 0}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronsLeft size={18} />
-              </button>
-              <button
-                onClick={() => setPage(p => Math.max(0, p - 1))}
-                disabled={page === 0}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft size={18} />
-              </button>
-
-              <div className="flex gap-1 mx-2">
-                {renderPaginationNumbers()}
-              </div>
-
-              <button
-                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                disabled={page >= totalPages - 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronRight size={18} />
-              </button>
-              <button
-                onClick={() => setPage(totalPages - 1)}
-                disabled={page >= totalPages - 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronsRight size={18} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalElements={totalElements}
+          itemLabel="người dùng"
+          onPageChange={setPage}
+          variant="inline"
+          hideIfEmpty
+        />
       </div>
       
       <UserFormModal 

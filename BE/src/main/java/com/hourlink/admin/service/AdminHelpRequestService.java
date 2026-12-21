@@ -6,7 +6,9 @@ import com.hourlink.admin.dto.request.AdminUpdateHelpRequestRequest;
 import com.hourlink.admin.dto.response.AdminHelpRequestDetailResponse;
 import com.hourlink.admin.dto.response.AdminHelpRequestResponse;
 import com.hourlink.admin.entity.UserAdminAction;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.repository.UserAdminActionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.appointment.enums.AppointmentStatus;
 import com.hourlink.appointment.repository.AppointmentRepository;
 import com.hourlink.common.exception.BadRequestException;
@@ -39,6 +41,9 @@ public class AdminHelpRequestService {
     private final EmailService emailService;
     private final SkillCategoryRepository categoryRepository;
     private final AppointmentRepository appointmentRepository;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     private static final java.util.List<AppointmentStatus> ACTIVE_APPOINTMENT_STATUSES = java.util.Arrays.asList(
             AppointmentStatus.PENDING,
@@ -145,6 +150,12 @@ public class AdminHelpRequestService {
                 .reason(actionRequest.getReason())
                 .build();
         userAdminActionRepository.save(action);
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "HELP_REQUEST_" + actionType, AdminAuditTargetType.HELP_REQUEST,
+                    request.getId(), request.getTitle(),
+                    "Thao tác " + actionType + " với yêu cầu hỗ trợ: " + request.getTitle(),
+                    actionRequest.getReason());
+        }
     }
 
     @Transactional
@@ -171,8 +182,14 @@ public class AdminHelpRequestService {
                 .category(category)
                 .build();
 
-        helpRequestRepository.save(helpRequest);
+        helpRequest = helpRequestRepository.save(helpRequest);
         log.info("Admin created help request '{}' for user {}", request.getTitle(), requester.getEmail());
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "HELP_REQUEST_CREATE", AdminAuditTargetType.HELP_REQUEST,
+                    helpRequest.getId(), helpRequest.getTitle(),
+                    "Tạo yêu cầu hỗ trợ mới: " + helpRequest.getTitle(),
+                    "Người yêu cầu: " + requester.getEmail());
+        }
     }
 
     @Transactional
@@ -209,6 +226,12 @@ public class AdminHelpRequestService {
 
         helpRequestRepository.save(helpRequest);
         log.info("Admin updated help request '{}' (id={})", helpRequest.getTitle(), id);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "HELP_REQUEST_UPDATE", AdminAuditTargetType.HELP_REQUEST,
+                    helpRequest.getId(), helpRequest.getTitle(),
+                    "Cập nhật yêu cầu hỗ trợ: " + helpRequest.getTitle(),
+                    null);
+        }
     }
 
     private AdminHelpRequestResponse mapToResponse(HelpRequest request) {

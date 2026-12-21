@@ -1,5 +1,6 @@
 import { useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { Menu, Moon, Sun } from 'lucide-react';
+import { useThemeStore } from '@/store/themeStore';
 
 const PAGE_TITLES: Record<string, string> = {
   '/':             'Dashboard',
@@ -10,6 +11,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/appointments': 'Quản lý Lịch hẹn',
   '/assignments':  'Quản lý Bài tập & Chấm điểm',
   '/community':    'Quản lý Cộng đồng',
+  '/audit-logs':   'Nhật ký Kiểm toán',
+  '/broadcasts':   'Thông báo Toàn hệ thống',
 };
 
 const resolvePageTitle = (pathname: string) => {
@@ -23,6 +26,7 @@ interface HeaderProps {
 
 export default function Header({ onMenuOpen }: HeaderProps) {
   const { pathname } = useLocation();
+  const { theme, toggleTheme } = useThemeStore();
   const title = resolvePageTitle(pathname);
 
   return (
@@ -38,7 +42,16 @@ export default function Header({ onMenuOpen }: HeaderProps) {
         </button>
         <div className="truncate text-[16px] font-bold text-text sm:text-[17px]">{title}</div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+          aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-2 text-text-muted transition hover:border-primary/40 hover:text-primary"
+        >
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
         <div className="hidden text-right sm:block">
           <div className="text-[14px] font-bold text-text">Quản trị viên</div>
           <div className="text-[12px] text-text-muted">Administrator</div>

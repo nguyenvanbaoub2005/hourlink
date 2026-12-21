@@ -5,7 +5,9 @@ import com.hourlink.admin.dto.request.UserActionRequest;
 import com.hourlink.admin.dto.response.AdminUserDetailResponse;
 import com.hourlink.admin.dto.response.AdminUserResponse;
 import com.hourlink.admin.entity.UserAdminAction;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.repository.UserAdminActionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.user.entity.User;
 import com.hourlink.user.repository.UserRepository;
 import com.hourlink.appointment.repository.AppointmentRepository;
@@ -65,6 +67,15 @@ public class AdminUserService {
     private final PasswordEncoder passwordEncoder;
     private final CloudinaryService cloudinaryService;
     private final WalletService walletService;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
+
+    private void logAudit(String adminEmail, String actionType, UUID targetId, String targetLabel, String summary, String details) {
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, actionType, AdminAuditTargetType.USER, targetId, targetLabel, summary, details);
+        }
+    }
 
     @Transactional(readOnly = true)
     public Page<AdminUserResponse> getUsers(String name, String email, String phone, String userType, Boolean locked, Boolean verified, Pageable pageable) {
@@ -152,6 +163,10 @@ public class AdminUserService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
         user.setAdminNotes(request.getAdminNotes());
         userRepository.save(user);
+        logAudit(null, "USER_UPDATE_NOTES", user.getId(),
+                user.getFullName() + " (" + user.getEmail() + ")",
+                "Cập nhật ghi chú quản trị cho " + user.getFullName(),
+                request.getAdminNotes());
     }
 
     @Transactional
@@ -213,6 +228,11 @@ public class AdminUserService {
                 .reason(request.getReason())
                 .build();
         userAdminActionRepository.save(action);
+        String actionCode = request.getActionType().toUpperCase();
+        logAudit(adminEmail, "USER_" + actionCode, user.getId(),
+                user.getFullName() + " (" + user.getEmail() + ")",
+                "Thao tác " + actionCode + " với người dùng " + user.getFullName(),
+                request.getReason());
     }
 
     @Transactional
@@ -243,6 +263,10 @@ public class AdminUserService {
 
         synchronizeBusinessRole(user, request.getUserType());
         walletService.initWallet(user);
+        logAudit(null, "USER_CREATE", user.getId(),
+                user.getFullName() + " (" + user.getEmail() + ")",
+                "Tạo tài khoản mới: " + user.getFullName(),
+                "Loại tài khoản: " + user.getUserType());
     }
 
     @Transactional
@@ -281,6 +305,10 @@ public class AdminUserService {
 
         user = userRepository.save(user);
         synchronizeBusinessRole(user, request.getUserType());
+        logAudit(null, "USER_UPDATE", user.getId(),
+                user.getFullName() + " (" + user.getEmail() + ")",
+                "Cập nhật thông tin tài khoản: " + user.getFullName(),
+                "Loại tài khoản: " + user.getUserType());
     }
 
     public String uploadAvatar(MultipartFile file) {
@@ -309,6 +337,10 @@ public class AdminUserService {
 
         // Send email async
         emailService.sendResetPasswordEmail(user.getEmail(), user.getFullName(), newPassword);
+        logAudit(null, "USER_RESET_PASSWORD", user.getId(),
+                user.getFullName() + " (" + user.getEmail() + ")",
+                "Đặt lại mật khẩu cho " + user.getFullName(),
+                "Đã gửi mật khẩu ngẫu nhiên qua email");
     }
 
     private String generateRandomPassword() {

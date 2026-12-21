@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import { Mail, Lock } from 'lucide-react';
+import { Mail, Lock, Moon, Sun } from 'lucide-react';
 import LogoIcon from '@/components/ui/LogoIcon';
 import { useAuthStore } from '@/store/authStore';
+import { useThemeStore } from '@/store/themeStore';
 
 export default function LoginPage() {
   const { login, isAuthenticated } = useAuthStore();
+  const { theme, toggleTheme } = useThemeStore();
   const navigate = useNavigate();
 
   const [email, setEmail]       = useState('');
@@ -52,13 +54,22 @@ export default function LoginPage() {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-bg"
+      className="relative min-h-screen flex items-center justify-center bg-bg"
       style={{
         backgroundImage:
           'radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.08) 0%, transparent 60%),' +
           'radial-gradient(ellipse at 80% 20%, rgba(4,120,87,0.06) 0%, transparent 50%)',
       }}
     >
+      <button
+        type="button"
+        onClick={toggleTheme}
+        title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+        aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+        className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-text-muted shadow-sm transition hover:border-primary/40 hover:text-primary"
+      >
+        {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
       <div className="w-full max-w-[400px] bg-surface border border-border rounded-2xl p-9 shadow-[0_4px_16px_rgba(0,0,0,0.08)]">
 
         {/* Logo */}

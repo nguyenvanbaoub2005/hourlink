@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Eye,
+  CalendarClock, CheckCircle2, Clock3, Eye,
   FileImage, MapPin, RefreshCw, Search, Users, X, XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 import {
   communityApi,
   type ActivityStatus,
@@ -143,7 +144,13 @@ export default function CommunityPage() {
               <td className="px-5 py-4 text-right"><button onClick={() => setSelectedId(item.id)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 font-semibold text-primary hover:bg-primary/10"><Eye size={15} /> Xem</button></td>
             </tr>)}
           </tbody></table></div>
-        <div className="flex items-center justify-between border-t border-border px-5 py-4 text-sm"><span className="text-text-muted">{listQuery.data?.totalElements ?? 0} hoạt động</span><div className="flex items-center gap-2"><button disabled={page === 0} onClick={() => setPage((value) => value - 1)} className="rounded-lg border border-border p-2 disabled:opacity-40"><ChevronLeft size={16} /></button><span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{Math.max(listQuery.data?.totalPages ?? 1, 1)}</span><button disabled={page + 1 >= (listQuery.data?.totalPages ?? 1)} onClick={() => setPage((value) => value + 1)} className="rounded-lg border border-border p-2 disabled:opacity-40"><ChevronRight size={16} /></button></div></div>
+        <Pagination
+          page={page}
+          totalPages={listQuery.data?.totalPages ?? 0}
+          totalElements={listQuery.data?.totalElements ?? 0}
+          itemLabel="hoạt động"
+          onPageChange={setPage}
+        />
       </div>
 
       {selectedId && <div className="fixed inset-0 z-[70] flex justify-end bg-slate-900/40 backdrop-blur-sm" onMouseDown={() => setSelectedId(null)}><aside className="h-full w-full max-w-3xl overflow-y-auto bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>

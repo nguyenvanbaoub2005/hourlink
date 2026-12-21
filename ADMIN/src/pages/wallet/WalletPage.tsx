@@ -7,11 +7,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   CircleDollarSign,
   Clock3,
   Coins,
+  Download,
   Eye,
   History,
   LockKeyhole,
@@ -34,6 +33,8 @@ import {
   type AdminWalletTransaction,
   type WalletTransactionType,
 } from '@/api/wallet';
+import Pagination from '@/components/ui/Pagination';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 type WalletTab = 'overview' | 'wallets' | 'transactions' | 'anomalies';
 type BooleanFilter = boolean | '';
@@ -142,6 +143,7 @@ export default function WalletPage() {
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [adjustStep, setAdjustStep] = useState<'form' | 'confirm-debit'>('form');
   const [adjustSearch, setAdjustSearch] = useState('');
   const deferredAdjustSearch = useDeferredValue(adjustSearch);
@@ -308,6 +310,80 @@ export default function WalletPage() {
     { id: 'anomalies' as const, label: 'Bất thường', icon: ShieldAlert, badge: anomaliesQuery.data?.length ?? 0 },
   ], [anomaliesQuery.data?.length]);
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      if (activeTab === 'transactions') {
+        const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+          walletApi.getTransactions({
+            page: p,
+            size: s,
+            search: transactionSearch,
+            userId: transactionUser?.id,
+            type: transactionType,
+            dateFrom,
+            dateTo,
+          }),
+        );
+        if (rows.length === 0) {
+          toast('Không có giao dịch ví để xuất');
+          return;
+        }
+        downloadCsv('hourlink_giao_dich_vi', rows, [
+          { header: 'Mã giao dịch', value: (tx) => tx.id },
+          { header: 'Thời gian', value: (tx) => formatLocalDateTimeCsv(tx.createdAt) },
+          { header: 'Người dùng', value: (tx) => tx.userFullName },
+          { header: 'Email', value: (tx) => tx.userEmail },
+          { header: 'Loại giao dịch', value: (tx) => TRANSACTION_META[tx.type]?.label ?? tx.type },
+          { header: 'Biến động (TC)', value: (tx) => signedAmount(tx) },
+          { header: 'Số dư sau (TC)', value: (tx) => tx.balanceAfter },
+          { header: 'Nội dung', value: (tx) => tx.description ?? '' },
+          { header: 'Tham chiếu', value: (tx) => tx.appointmentTitle ?? tx.referenceType ?? tx.referenceId ?? '' },
+        ]);
+        toast.success(
+          truncated
+            ? `Đã xuất ${rows.length} giao dịch đầu tiên (giới hạn 1.000 dòng)`
+            : `Đã xuất ${rows.length} giao dịch ví ra CSV`,
+        );
+      } else {
+        const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+          walletApi.getWallets({
+            page: p,
+            size: s,
+            search: walletSearch,
+            hasHeld,
+            inconsistent,
+          }),
+        );
+        if (rows.length === 0) {
+          toast('Không có ví người dùng để xuất');
+          return;
+        }
+        downloadCsv('hourlink_vi_time_credit', rows, [
+          { header: 'Mã ví', value: (w) => w.walletId },
+          { header: 'Người dùng', value: (w) => w.userFullName },
+          { header: 'Email', value: (w) => w.userEmail },
+          { header: 'Khả dụng (TC)', value: (w) => w.balance },
+          { header: 'Đang giữ (TC)', value: (w) => w.heldAmount },
+          { header: 'Đã kiếm (TC)', value: (w) => w.totalEarned },
+          { header: 'Đã dùng (TC)', value: (w) => w.totalUsed },
+          { header: 'Chênh lệch đối soát', value: (w) => w.invariantDifference },
+          { header: 'Trạng thái đối soát', value: (w) => (isWalletInconsistent(w) ? 'Chênh lệch' : 'Cân bằng') },
+          { header: 'Cập nhật lúc', value: (w) => formatLocalDateTimeCsv(w.updatedAt) },
+        ]);
+        toast.success(
+          truncated
+            ? `Đã xuất ${rows.length} ví đầu tiên (giới hạn 1.000 dòng)`
+            : `Đã xuất ${rows.length} ví người dùng ra CSV`,
+        );
+      }
+    } catch {
+      toast.error('Không thể xuất file CSV');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -319,6 +395,7 @@ export default function WalletPage() {
           <p className="mt-1 text-sm text-text-muted">Theo dõi dòng Credit, kiểm tra số dư và điều chỉnh ví có kiểm soát.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleExportCsv} disabled={exporting} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60"><Download size={16} /> {exporting ? 'Đang xuất...' : activeTab === 'transactions' ? 'Xuất giao dịch CSV' : 'Xuất ví CSV'}</button>
           <button type="button" onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2"><RefreshCw size={16} className={(overviewQuery.isFetching || walletsQuery.isFetching || transactionsQuery.isFetching) ? 'animate-spin' : ''} /> Làm mới</button>
           <button type="button" onClick={() => openAdjustment()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"><SlidersHorizontal size={16} /> Điều chỉnh ví</button>
         </div>
@@ -484,7 +561,7 @@ function WalletsSection({ page, search, hasHeld, inconsistent, data, isLoading, 
       {!isLoading && !isError && items.length === 0 && <EmptyRows colSpan={7} message="Không tìm thấy ví phù hợp." />}
       {items.map((wallet) => <tr key={wallet.walletId} className="hover:bg-surface-hover"><td className="px-5 py-4"><div className="flex items-center gap-3"><Avatar wallet={wallet} /><div><div className="flex items-center gap-2"><p className="font-semibold text-text">{wallet.userFullName}</p>{wallet.userType === 'admin' && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">ADMIN</span>}</div><p className="text-xs text-text-muted">{wallet.userEmail}</p></div></div></td><td className="px-5 py-4"><p className="font-bold text-emerald-600">{formatCredit(wallet.balance)} TC</p><p className="mt-1 text-xs text-text-muted">Cập nhật {formatDateTime(wallet.updatedAt)}</p></td><td className="px-5 py-4 font-semibold text-amber-600">{formatCredit(wallet.heldAmount)} TC</td><td className="px-5 py-4 text-text">{formatCredit(wallet.totalEarned)} TC</td><td className="px-5 py-4 text-text">{formatCredit(wallet.totalUsed)} TC</td><td className="px-5 py-4">{isWalletInconsistent(wallet) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700"><AlertTriangle size={13} /> Chênh {formatCredit(Math.abs(wallet.invariantDifference))} TC</span> : <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"><CheckCircle2 size={13} /> Cân bằng</span>}</td><td className="px-5 py-4"><div className="flex justify-end gap-1">{wallet.userType !== 'admin' && <button type="button" onClick={() => onAdjust(wallet)} title="Điều chỉnh ví" className="rounded-lg p-2 text-primary hover:bg-primary/10"><SlidersHorizontal size={16} /></button>}<button type="button" onClick={() => onView(wallet.userId)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 font-semibold text-primary hover:bg-primary/10"><Eye size={15} /> Xem</button></div></td></tr>)}
     </tbody></table></div>
-    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} label="ví" onPage={onPage} />
+    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} itemLabel="ví" onPageChange={onPage} />
   </section>;
 }
 
@@ -527,7 +604,7 @@ function TransactionsSection({ page, search, type, dateFrom, dateTo, userFilter,
         return <tr key={transaction.id} className="hover:bg-surface-hover"><td className="whitespace-nowrap px-5 py-4 text-xs text-text-muted">{formatDateTime(transaction.createdAt)}</td><td className="px-5 py-4"><p className="font-semibold text-text">{transaction.userFullName}</p><p className="text-xs text-text-muted">{transaction.userEmail}</p></td><td className="px-5 py-4"><TransactionBadge type={transaction.type} /></td><td className={`px-5 py-4 font-bold ${amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{amount >= 0 ? '+' : ''}{formatCredit(amount)} TC</td><td className="px-5 py-4 font-semibold text-text">{formatCredit(transaction.balanceAfter)} TC</td><td className="px-5 py-4"><p className="max-w-[260px] truncate text-text" title={transaction.description ?? ''}>{transaction.description || 'Không có mô tả'}</p></td><td className="px-5 py-4"><p className="max-w-44 truncate font-mono text-xs text-text-muted" title={transaction.appointmentTitle ?? transaction.referenceType ?? transaction.appointmentId ?? transaction.referenceId ?? ''}>{transaction.appointmentTitle ?? transaction.referenceType ?? transaction.appointmentId ?? transaction.referenceId ?? '—'}</p></td></tr>;
       })}
     </tbody></table></div>
-    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} label="giao dịch" onPage={onPage} />
+    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} itemLabel="giao dịch" onPageChange={onPage} />
   </section>;
 }
 
@@ -600,11 +677,6 @@ function AdjustmentDialog({ step, search, wallets, searchLoading, selectedWallet
 
 function MetricBox({ label, value, color }: { label: string; value: string; color: string }) {
   return <div className="rounded-xl bg-surface-2 p-4"><p className="text-xs font-medium text-text-muted">{label}</p><p className={`mt-1 font-bold ${color}`}>{value}</p></div>;
-}
-
-function Pagination({ page, totalPages, totalElements, label, onPage }: { page: number; totalPages: number; totalElements: number; label: string; onPage: (page: number) => void }) {
-  const pages = Math.max(totalPages, 1);
-  return <div className="flex flex-col gap-3 border-t border-border px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between"><span className="text-text-muted">{formatInteger(totalElements)} {label}</span><div className="flex items-center gap-2"><button type="button" disabled={page === 0} onClick={() => onPage(page - 1)} className="rounded-lg border border-border p-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft size={16} /></button><span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{pages}</span><button type="button" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)} className="rounded-lg border border-border p-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight size={16} /></button></div></div>;
 }
 
 function EmptyRows({ colSpan, message, error = false }: { colSpan: number; message: string; error?: boolean }) {
