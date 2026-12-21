@@ -23,6 +23,9 @@ import com.hourlink.invitation.enums.InvitationStatus;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.service.NotificationService;
 import com.hourlink.rating.service.RatingService;
+import com.hourlink.report.entity.Dispute;
+import com.hourlink.report.enums.DisputeStatus;
+import com.hourlink.report.repository.DisputeRepository;
 import com.hourlink.skill.enums.SessionFormat;
 import com.hourlink.skill.repository.SkillRepository;
 import com.hourlink.user.entity.User;
@@ -76,6 +79,7 @@ class AppointmentServiceTest {
     @Mock ChatService chatService;
     @Mock WalletService walletService;
     @Mock RatingService ratingService;
+    @Mock DisputeRepository disputeRepository;
 
     AppointmentService service;
     User provider;
@@ -1004,6 +1008,48 @@ class AppointmentServiceTest {
                 .locationOrLink("https://meet.google.com/next-session")
                 .timeCreditAmount(1.0)
                 .build();
+    }
+
+    @Test
+    void confirmCompletion_withIssue_createsOpenDisputeAndNotifiesCounterparty() {
+        authenticate(receiver);
+        Appointment apt = appointment(AppointmentStatus.IN_PROGRESS, provider);
+        service.setDisputeRepository(disputeRepository);
+
+        when(appointmentRepository.findByIdForUpdate(apt.getId())).thenReturn(Optional.of(apt));
+        when(completionRepository.existsByAppointmentIdAndUserId(apt.getId(), receiver.getId())).thenReturn(false);
+        when(completionRepository.save(any(AppointmentCompletion.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(disputeRepository.findByAppointmentId(apt.getId())).thenReturn(Optional.empty());
+        when(disputeRepository.save(any(Dispute.class))).thenAnswer(inv -> {
+            Dispute saved = inv.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ConfirmCompletionRequest req = ConfirmCompletionRequest.builder()
+                .actualDurationMinutes(30)
+                .contentCompleted("Mới học được nửa buổi")
+                .hasIssue(true)
+                .issueDescription("Mentor mất kết nối giữa buổi")
+                .build();
+
+        var response = service.confirmCompletion(apt.getId(), req);
+
+        assertEquals(AppointmentStatus.DISPUTED, response.getStatus());
+        assertNotNull(response.getDispute());
+        assertEquals(DisputeStatus.OPEN, response.getDispute().getStatus());
+        assertEquals("Mentor mất kết nối giữa buổi", response.getDispute().getReason());
+        assertEquals(receiver.getId(), response.getDispute().getOpenedById());
+
+        verify(walletService, never()).transferCredit(any());
+        verify(notificationService).createNotification(
+                eq(provider),
+                eq(receiver),
+                eq(NotificationType.APPOINTMENT_DISPUTED),
+                anyString(),
+                anyString(),
+                eq(apt.getId()));
     }
 
     private Appointment appointment(AppointmentStatus status, User proposedBy) {

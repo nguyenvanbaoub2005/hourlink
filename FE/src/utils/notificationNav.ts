@@ -45,6 +45,8 @@ export function notificationTarget(
     'APPOINTMENT_CANCELLED',
     'APPOINTMENT_RESCHEDULED',
     'APPOINTMENT_COMPLETED',
+    'APPOINTMENT_DISPUTED',
+    'APPOINTMENT_DISPUTE_RESOLVED',
     'APPOINTMENT_REMINDER',
   ].includes(type)) {
     return referenceId

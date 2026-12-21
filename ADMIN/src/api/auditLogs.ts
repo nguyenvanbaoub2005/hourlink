@@ -9,6 +9,7 @@ export type AdminAuditTargetType =
   | 'SKILL_CATEGORY'
   | 'HELP_REQUEST'
   | 'COMMUNITY_ACTIVITY'
+  | 'APPOINTMENT'
   | 'BROADCAST'
   | 'SYSTEM';
 

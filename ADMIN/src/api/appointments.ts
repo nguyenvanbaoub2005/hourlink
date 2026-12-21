@@ -5,6 +5,35 @@ export type AppointmentStatus =
   | 'PENDING' | 'CONFIRMED' | 'UPCOMING' | 'IN_PROGRESS'
   | 'COMPLETED' | 'CANCELLED' | 'DISPUTED' | 'RESCHEDULED';
 
+export type DisputeStatus = 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED';
+
+export type DisputeResolutionType = 'REFUND_RECEIVER' | 'PAY_PROVIDER' | 'SPLIT_ESCROW';
+
+export interface AdminAppointmentDispute {
+  id: string;
+  status: DisputeStatus;
+  openedById: string | null;
+  openedByName: string | null;
+  openedByEmail: string | null;
+  reason: string;
+  resolutionType: DisputeResolutionType | null;
+  refundAmount: number | null;
+  providerPayoutAmount: number | null;
+  resolvedById: string | null;
+  resolvedByName: string | null;
+  resolvedByEmail: string | null;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface ResolveDisputePayload {
+  resolutionType: DisputeResolutionType;
+  refundAmount?: number;
+  providerPayoutAmount?: number;
+  resolutionNote: string;
+}
+
 export interface AdminAppointment {
   id: string;
   title: string;
@@ -48,6 +77,7 @@ export interface AdminAppointmentDetail extends AdminAppointment {
   invitationId: string | null;
   updatedAt: string;
   confirmations: AppointmentConfirmation[];
+  dispute: AdminAppointmentDispute | null;
 }
 
 export interface AppointmentStats {
@@ -93,6 +123,13 @@ export const appointmentsApi = {
   },
   getStats: async () => {
     const response = await api.get<AppointmentStats>('/admin/appointments/stats');
+    return response.data;
+  },
+  resolveDispute: async (id: string, payload: ResolveDisputePayload) => {
+    const response = await api.post<AdminAppointmentDetail>(
+      `/admin/appointments/${id}/resolve-dispute`,
+      payload,
+    );
     return response.data;
   },
 };

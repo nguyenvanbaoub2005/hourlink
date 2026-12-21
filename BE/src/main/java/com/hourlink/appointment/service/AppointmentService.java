@@ -18,6 +18,9 @@ import com.hourlink.invitation.repository.InvitationRepository;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.service.NotificationService;
 import com.hourlink.rating.service.RatingService;
+import com.hourlink.report.entity.Dispute;
+import com.hourlink.report.enums.DisputeStatus;
+import com.hourlink.report.repository.DisputeRepository;
 import com.hourlink.skill.entity.Skill;
 import com.hourlink.skill.enums.SessionFormat;
 import com.hourlink.skill.repository.SkillRepository;
@@ -25,6 +28,7 @@ import com.hourlink.user.entity.User;
 import com.hourlink.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -88,6 +92,13 @@ public class AppointmentService {
     private final ChatService chatService;
     private final WalletService walletService;
     private final RatingService ratingService;
+
+    private DisputeRepository disputeRepository;
+
+    @Autowired(required = false)
+    void setDisputeRepository(DisputeRepository disputeRepository) {
+        this.disputeRepository = disputeRepository;
+    }
 
     // ─── 1. Tạo lịch hẹn (9.11) ──────────────────────────────────────────────
 
@@ -267,7 +278,10 @@ public class AppointmentService {
         Appointment followUp = appointmentRepository
                 .findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(appointment.getId())
                 .orElse(null);
-        return AppointmentResponse.fromEntity(appointment, followUp);
+        Dispute dispute = disputeRepository != null
+                ? disputeRepository.findByAppointmentId(appointment.getId()).orElse(null)
+                : null;
+        return AppointmentResponse.fromEntity(appointment, followUp, dispute);
     }
 
     @Transactional
@@ -713,8 +727,32 @@ public class AppointmentService {
                 .build();
         completionRepository.save(completion);
 
+        Dispute createdDispute = null;
         if (Boolean.TRUE.equals(completion.getHasIssue())) {
             appointment.setStatus(AppointmentStatus.DISPUTED);
+            if (disputeRepository != null) {
+                String reason = req.getIssueDescription() != null
+                        ? req.getIssueDescription().trim()
+                        : "Phát sinh vấn đề khi xác nhận hoàn thành buổi hẹn";
+                createdDispute = disputeRepository.findByAppointmentId(appointment.getId())
+                        .orElseGet(() -> disputeRepository.save(Dispute.builder()
+                                .appointment(appointment)
+                                .openedBy(currentUser)
+                                .reason(reason)
+                                .status(DisputeStatus.OPEN)
+                                .build()));
+            }
+            User targetUser = currentUser.getId().equals(appointment.getProvider().getId())
+                    ? appointment.getReceiver() : appointment.getProvider();
+            notificationService.createNotification(
+                    targetUser,
+                    currentUser,
+                    NotificationType.APPOINTMENT_DISPUTED,
+                    "Buổi hẹn phát sinh tranh chấp",
+                    currentUser.getFullName() + " đã báo cáo vấn đề cho buổi hẹn \""
+                            + appointment.getTitle()
+                            + "\". Time Credit đang được tạm giữ chờ Quản trị viên phân xử.",
+                    appointment.getId());
         } else {
             // Chỉ cần một trong hai người tham gia xác nhận hoàn thành không có vấn đề.
             appointment.setStatus(AppointmentStatus.COMPLETED);
@@ -743,7 +781,7 @@ public class AppointmentService {
         }
 
         Appointment saved = appointmentRepository.save(appointment);
-        AppointmentResponse response = AppointmentResponse.fromEntity(saved);
+        AppointmentResponse response = AppointmentResponse.fromEntity(saved, null, createdDispute);
         if (saved.getStatus() == AppointmentStatus.COMPLETED
                 || saved.getStatus() == AppointmentStatus.DISPUTED) {
             updateAppointmentCardFailSoft(saved);

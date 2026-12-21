@@ -27,6 +27,11 @@ import {
 } from '@utils/meetingRoom';
 import { buildAppointmentCalendarEvent } from '@utils/calendarExport';
 import { promptAddToCalendar } from '@utils/calendarActions';
+import {
+  formatDisputeTc,
+  getDisputeOutcomeSummary,
+  getDisputeResolutionLabel,
+} from '@utils/disputeFormat';
 import type { AppointmentItem, RatingResponse } from '@types';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; darkColor: string; bg: string; icon: any }> = {
@@ -634,6 +639,136 @@ export default function AppointmentDetailScreen() {
             categoryName={(appointment as any).skill?.category?.name || (appointment as any).categoryName}
             isMentor={currentUser?.id === (appointment.providerId || (appointment as any).provider?.id)}
           />
+        )}
+
+        {/* Trạng thái tranh chấp / Kết quả phân xử từ Quản trị viên */}
+        {statusStr === 'DISPUTED' && (
+          <View
+            style={[
+              styles.sectionCard,
+              {
+                borderColor: isDark ? 'rgba(251,146,60,0.45)' : '#FDBA74',
+                backgroundColor: isDark ? 'rgba(234,88,12,0.14)' : '#FFF7ED',
+              },
+            ]}
+          >
+            <View style={styles.disputeHeaderRow}>
+              <View style={styles.disputeTitleRow}>
+                <Ionicons name="alert-circle" size={20} color={isDark ? '#FDBA74' : '#EA580C'} />
+                <Text style={[styles.sectionHeader, { marginBottom: 0, color: isDark ? '#FDBA74' : '#C2410C' }]}>
+                  Tranh chấp đang được xem xét
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.disputeBadge,
+                  { backgroundColor: isDark ? 'rgba(234,88,12,0.28)' : '#FFEDD5' },
+                ]}
+              >
+                <Text style={[styles.disputeBadgeText, { color: isDark ? '#FED7AA' : '#9A3412' }]}>
+                  Chờ Admin
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.disputeBodyText, { color: isDark ? '#FED7AA' : '#9A3412' }]}>
+              {`${formatDisputeTc(tcAmount)} đang được tạm giữ an toàn chờ Quản trị viên phân xử.`}
+            </Text>
+            {!!appointment.dispute?.openedByName && (
+              <Text style={[styles.disputeMetaText, { color: isDark ? '#FDBA74' : '#9A3412' }]}>
+                <Text style={{ fontWeight: '700' }}>Người báo cáo: </Text>
+                {appointment.dispute.openedByName}
+              </Text>
+            )}
+            {!!appointment.dispute?.reason && (
+              <Text style={[styles.disputeMetaText, { color: isDark ? '#FED7AA' : '#7C2D12' }]}>
+                <Text style={{ fontWeight: '700' }}>Lý do: </Text>
+                {appointment.dispute.reason}
+              </Text>
+            )}
+          </View>
+        )}
+
+        {appointment.dispute?.status === 'RESOLVED' && (
+          <View
+            style={[
+              styles.sectionCard,
+              {
+                borderColor: isDark ? 'rgba(52,211,153,0.45)' : '#6EE7B7',
+                backgroundColor: isDark ? 'rgba(16,185,129,0.14)' : '#ECFDF5',
+              },
+            ]}
+          >
+            <View style={styles.disputeHeaderRow}>
+              <View style={styles.disputeTitleRow}>
+                <Ionicons name="shield-checkmark" size={20} color={isDark ? '#6EE7B7' : '#059669'} />
+                <Text style={[styles.sectionHeader, { marginBottom: 0, color: isDark ? '#6EE7B7' : '#065F46' }]}>
+                  Kết quả phân xử từ Quản trị viên
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.disputeBadge,
+                  { backgroundColor: isDark ? 'rgba(16,185,129,0.28)' : '#D1FAE5' },
+                ]}
+              >
+                <Text style={[styles.disputeBadgeText, { color: isDark ? '#A7F3D0' : '#065F46' }]}>
+                  {getDisputeResolutionLabel(appointment.dispute.resolutionType)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.disputeMetricRow}>
+              <View
+                style={[
+                  styles.disputeMetricPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(6,182,212,0.16)' : '#ECFEFF',
+                    borderColor: isDark ? 'rgba(34,211,238,0.35)' : '#A5F3FC',
+                  },
+                ]}
+              >
+                <Text style={[styles.disputeMetricLabel, { color: isDark ? '#67E8F9' : '#0E7490' }]}>
+                  Hoàn học viên
+                </Text>
+                <Text style={[styles.disputeMetricValue, { color: isDark ? '#A5F3FC' : '#155E75' }]}>
+                  {`+${formatDisputeTc(appointment.dispute.refundAmount)}`}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.disputeMetricPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#FFFFFF',
+                    borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0',
+                  },
+                ]}
+              >
+                <Text style={[styles.disputeMetricLabel, { color: isDark ? '#6EE7B7' : '#047857' }]}>
+                  Trả mentor
+                </Text>
+                <Text style={[styles.disputeMetricValue, { color: isDark ? '#A7F3D0' : '#065F46' }]}>
+                  {`+${formatDisputeTc(appointment.dispute.providerPayoutAmount)}`}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[styles.disputeBodyText, { color: isDark ? '#D1FAE5' : '#065F46' }]}>
+              {getDisputeOutcomeSummary(appointment.dispute, isProvider)}
+            </Text>
+            {!!appointment.dispute.resolutionNote && (
+              <Text style={[styles.disputeMetaText, { color: isDark ? '#A7F3D0' : '#064E3B' }]}>
+                <Text style={{ fontWeight: '700' }}>Ghi chú Admin: </Text>
+                {appointment.dispute.resolutionNote}
+              </Text>
+            )}
+            <Text style={[styles.disputeFooterMeta, { color: isDark ? '#6EE7B7' : '#047857' }]}>
+              {`Xử lý bởi ${appointment.dispute.resolvedByName || 'Quản trị viên'}${
+                appointment.dispute.resolvedAt
+                  ? ` · ${new Date(appointment.dispute.resolvedAt).toLocaleString('vi-VN')}`
+                  : ''
+              }`}
+            </Text>
+          </View>
         )}
 
         {/* Additional details */}
@@ -1326,4 +1461,20 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
     borderWidth: 1, borderColor: isDark ? 'rgba(216, 180, 254, 0.4)' : '#D8B4FE',
   },
   followUpViewBtnText: { color: isDark ? '#D8B4FE' : '#7E22CE', fontWeight: '700', fontSize: 14 },
+  disputeHeaderRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    flexWrap: 'wrap', gap: 8, marginBottom: 10,
+  },
+  disputeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  disputeBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: Radius.full },
+  disputeBadgeText: { fontSize: 11.5, fontWeight: '700' },
+  disputeBodyText: { fontSize: 13.5, lineHeight: 20, marginBottom: 8 },
+  disputeMetaText: { fontSize: 13, lineHeight: 19, marginTop: 4 },
+  disputeFooterMeta: { fontSize: 12, marginTop: 10, fontWeight: '600' },
+  disputeMetricRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  disputeMetricPill: {
+    flex: 1, borderRadius: Radius.md, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 12,
+  },
+  disputeMetricLabel: { fontSize: 11.5, fontWeight: '600' },
+  disputeMetricValue: { fontSize: 16, fontWeight: '700', marginTop: 2 },
 });

@@ -1,8 +1,10 @@
 package com.hourlink.report.enums;
 
 /**
- * DisputeStatus — TODO: thêm values theo DBML schema.
+ * DisputeStatus — Trạng thái xử lý tranh chấp của một buổi hẹn.
  */
 public enum DisputeStatus {
-    // TODO
+    OPEN,
+    UNDER_REVIEW,
+    RESOLVED
 }
