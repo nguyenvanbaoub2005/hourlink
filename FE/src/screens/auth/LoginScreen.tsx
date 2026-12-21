@@ -175,7 +175,17 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity style={styles.forgotPassword}>
+            <TouchableOpacity
+              style={styles.forgotPassword}
+              onPress={() =>
+                showAppAlert({
+                  type: 'info',
+                  title: 'Quên mật khẩu?',
+                  message:
+                    'Vui lòng liên hệ Quản trị viên HourLink để được đặt lại mật khẩu tài khoản của bạn.',
+                })
+              }
+            >
               <Text style={styles.forgotPasswordText}>Quên mật khẩu?</Text>
             </TouchableOpacity>
 
