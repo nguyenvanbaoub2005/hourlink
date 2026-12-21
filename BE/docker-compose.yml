@@ -43,12 +43,13 @@ services:
     container_name: hourlink_be
     platform: linux/amd64
     ports:
-      - "8080:8080"
+      - "${SERVER_PORT:-8085}:8085"
     depends_on:
       mysql_db:
         condition: service_healthy
     environment:
       # Override url khi chạy trong Docker, trỏ tới container mysql_db:3306
+      SERVER_PORT: 8085
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql_db:3306/hourlink_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
       DB_USERNAME: root
       DB_PASSWORD: root
@@ -58,6 +59,13 @@ services:
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8085/api/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     volumes:
       - hourlink_logs:/var/log/hourlink
       - hourlink_uploads:/app/uploads

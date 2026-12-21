@@ -1,5 +1,5 @@
 server:
-  port: 8085
+  port: ${SERVER_PORT:8085}
   servlet:
     context-path: /api
 
@@ -32,7 +32,6 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
 
   servlet:
     multipart:
@@ -102,3 +101,32 @@ push:
   expo:
     enabled: ${EXPO_PUSH_ENABLED:true}
     url: ${EXPO_PUSH_URL:https://exp.host/--/api/v2/push/send}
+
+# Spring Boot Actuator — chỉ expose health và info, không lộ env/beans/heapdump
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: HourLink Backend API
+    version: 1.0.0
+
+# Giới hạn tần suất request (IP cho /auth/*, User/IP cho endpoint AI)
+rate-limit:
+  enabled: ${RATE_LIMIT_ENABLED:true}
+  auth-max-requests: ${RATE_LIMIT_AUTH_MAX:20}
+  auth-window-seconds: ${RATE_LIMIT_AUTH_WINDOW_SECONDS:60}
+  ai-max-requests: ${RATE_LIMIT_AI_MAX:15}
+  ai-window-seconds: ${RATE_LIMIT_AI_WINDOW_SECONDS:60}
+  max-tracked-keys: ${RATE_LIMIT_MAX_KEYS:10000}

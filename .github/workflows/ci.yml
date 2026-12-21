@@ -118,7 +118,7 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: 🗄️ Verify Fresh Database Migration (V1 -> V2)
+      - name: 🗄️ Verify Fresh Database Migration (V1 -> latest)
         run: >-
           chmod +x ./mvnw &&
           ./mvnw -B flyway:migrate flyway:validate
@@ -136,3 +136,27 @@ jobs:
             -Dflyway.password=root \
             -Dflyway.baselineOnMigrate=true \
             -Dflyway.baselineVersion=1
+
+  ai-test:
+    name: AI Hybrid Classifier Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AI
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: AI/requirements-test.txt
+
+      - name: 📦 Install lightweight test dependencies
+        run: pip install --upgrade pip && pip install -r requirements-test.txt
+
+      - name: 🧪 Run AI Hybrid Classifier Unit Tests
+        run: python -m unittest discover -s . -p "test_*.py" -v
