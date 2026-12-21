@@ -60,6 +60,7 @@ services:
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_SERVICE_URL: http://ai:8000
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8085/api/actuator/health || exit 1"]
       interval: 15s
@@ -72,6 +73,25 @@ services:
     networks:
       - backend
 
+  ai:
+    build:
+      context: ../AI
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    container_name: hourlink_ai
+    ports:
+      - "8000:8000"
+    volumes:
+      - ai_hf_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - backend
+
 networks:
   backend:
     driver: bridge
@@ -80,3 +100,4 @@ volumes:
   db_data:
   hourlink_logs:
   hourlink_uploads:
+  ai_hf_cache:
