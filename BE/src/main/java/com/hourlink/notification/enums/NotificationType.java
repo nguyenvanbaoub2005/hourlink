@@ -52,6 +52,12 @@ public enum NotificationType {
     /** Hoàn thành lịch hẹn */
     APPOINTMENT_COMPLETED,
 
+    /** Buổi hẹn phát sinh tranh chấp */
+    APPOINTMENT_DISPUTED,
+
+    /** Quản trị viên đã phân xử tranh chấp buổi hẹn */
+    APPOINTMENT_DISPUTE_RESOLVED,
+
     /** Người dùng được xác nhận tham gia hoạt động và cộng Time Credit */
     COMMUNITY_CREDIT_AWARDED,
 

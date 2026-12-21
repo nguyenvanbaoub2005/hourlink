@@ -1,11 +1,13 @@
 package com.hourlink.admin.controller;
 
+import com.hourlink.admin.dto.request.ResolveDisputeRequest;
 import com.hourlink.admin.dto.response.AdminAppointmentConfirmationResponse;
 import com.hourlink.admin.dto.response.AdminAppointmentDetailResponse;
 import com.hourlink.admin.dto.response.AdminAppointmentResponse;
 import com.hourlink.admin.dto.response.AdminAppointmentStatsResponse;
 import com.hourlink.admin.service.AdminAppointmentService;
 import com.hourlink.appointment.enums.AppointmentStatus;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,8 +16,11 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,5 +62,14 @@ public class AdminAppointmentController {
     @GetMapping("/{id}/confirmation-log")
     public ResponseEntity<List<AdminAppointmentConfirmationResponse>> getConfirmationLog(@PathVariable UUID id) {
         return ResponseEntity.ok(adminAppointmentService.getConfirmationLog(id));
+    }
+
+    @PostMapping("/{id}/resolve-dispute")
+    public ResponseEntity<AdminAppointmentDetailResponse> resolveDispute(
+            @PathVariable UUID id,
+            @Valid @RequestBody ResolveDisputeRequest request,
+            Authentication authentication) {
+        String adminEmail = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(adminAppointmentService.resolveDispute(id, request, adminEmail));
     }
 }

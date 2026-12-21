@@ -29,6 +29,7 @@ const TARGET_META: Record<AdminAuditTargetType, { label: string; className: stri
   SKILL_CATEGORY: { label: 'Danh mục kỹ năng', className: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   HELP_REQUEST: { label: 'Yêu cầu hỗ trợ', className: 'bg-orange-50 text-orange-700 border-orange-200' },
   COMMUNITY_ACTIVITY: { label: 'Cộng đồng', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  APPOINTMENT: { label: 'Lịch hẹn', className: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
   BROADCAST: { label: 'Thông báo hệ thống', className: 'bg-blue-50 text-blue-700 border-blue-200' },
   SYSTEM: { label: 'Hệ thống', className: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
@@ -60,6 +61,7 @@ const ACTION_LABELS: Record<string, string> = {
   HELP_REQUEST_WARN: 'Cảnh cáo yêu cầu',
   COMMUNITY_CLOSE: 'Đóng đăng ký CĐ',
   COMMUNITY_CANCEL: 'Hủy hoạt động CĐ',
+  APPOINTMENT_DISPUTE_RESOLVE: 'Phân xử tranh chấp',
   BROADCAST_SEND: 'Gửi thông báo hệ thống',
 };
 

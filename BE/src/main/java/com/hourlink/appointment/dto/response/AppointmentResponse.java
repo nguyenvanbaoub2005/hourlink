@@ -3,6 +3,7 @@ package com.hourlink.appointment.dto.response;
 import com.hourlink.appointment.entity.Appointment;
 import com.hourlink.appointment.enums.AppointmentStatus;
 import com.hourlink.appointment.enums.ExtraCreditStatus;
+import com.hourlink.report.entity.Dispute;
 import com.hourlink.skill.enums.SessionFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -52,6 +53,7 @@ public class AppointmentResponse {
     Integer sessionNumber;
     UUID followUpAppointmentId;
     AppointmentStatus followUpAppointmentStatus;
+    AppointmentDisputeResponse dispute;
 
     Instant createdAt;
     Instant updatedAt;
@@ -96,6 +98,14 @@ public class AppointmentResponse {
         if (followUp != null) {
             response.setFollowUpAppointmentId(followUp.getId());
             response.setFollowUpAppointmentStatus(followUp.getStatus());
+        }
+        return response;
+    }
+
+    public static AppointmentResponse fromEntity(Appointment a, Appointment followUp, Dispute dispute) {
+        AppointmentResponse response = fromEntity(a, followUp);
+        if (dispute != null) {
+            response.setDispute(AppointmentDisputeResponse.fromEntity(dispute));
         }
         return response;
     }
