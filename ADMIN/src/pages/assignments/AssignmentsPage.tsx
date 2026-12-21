@@ -10,8 +10,6 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Clock3,
   Download,
@@ -24,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Pagination from '@/components/ui/Pagination';
 import {
   Bar,
   BarChart,
@@ -724,32 +723,13 @@ export default function AssignmentsPage() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-border px-5 py-4 text-sm">
-          <span className="text-text-muted">
-            {numberFormat.format(listQuery.data?.totalElements ?? 0)} bài tập
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page === 0}
-              onClick={() => setPage((value) => value - 1)}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="min-w-24 text-center text-text-muted">
-              Trang {page + 1}/{Math.max(listQuery.data?.totalPages ?? 1, 1)}
-            </span>
-            <button
-              type="button"
-              disabled={page + 1 >= (listQuery.data?.totalPages ?? 1)}
-              onClick={() => setPage((value) => value + 1)}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={listQuery.data?.totalPages ?? 0}
+          totalElements={listQuery.data?.totalElements ?? 0}
+          itemLabel="bài tập"
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Slide-over Detail Drawer */}

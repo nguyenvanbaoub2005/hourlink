@@ -4,8 +4,6 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
   ExternalLink,
   Eye,
@@ -21,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Pagination from '@/components/ui/Pagination';
 import {
   reportsApi,
   type AdminReport,
@@ -253,7 +252,6 @@ export default function ReportsPage() {
 
   const reports = listQuery.data?.content ?? [];
   const stats = statsQuery.data;
-  const totalPages = Math.max(listQuery.data?.totalPages ?? 1, 1);
   const hasTargetUser = Boolean(detail && (detail.targetUserId || detail.targetType === 'USER'));
   const isTerminal = draftStatus === 'RESOLVED' || draftStatus === 'DISMISSED';
   const isUnchanged = Boolean(
@@ -468,30 +466,13 @@ export default function ReportsPage() {
           ))}
         </div>
 
-        <footer className="flex flex-col gap-3 border-t border-border px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-text-muted">{formatNumber(listQuery.data?.totalElements ?? 0)} báo cáo</span>
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button
-              type="button"
-              disabled={page === 0}
-              onClick={() => setPage((value) => Math.max(value - 1, 0))}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-              aria-label="Trang trước"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{totalPages}</span>
-            <button
-              type="button"
-              disabled={page + 1 >= totalPages}
-              onClick={() => setPage((value) => value + 1)}
-              className="rounded-lg border border-border p-2 disabled:opacity-40"
-              aria-label="Trang sau"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </footer>
+        <Pagination
+          page={page}
+          totalPages={listQuery.data?.totalPages ?? 0}
+          totalElements={listQuery.data?.totalElements ?? 0}
+          itemLabel="báo cáo"
+          onPageChange={setPage}
+        />
       </section>
 
       {selectedId && (

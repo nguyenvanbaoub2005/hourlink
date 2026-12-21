@@ -3,8 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Building2,
-  ChevronLeft,
-  ChevronRight,
   Megaphone,
   RefreshCw,
   Send,
@@ -18,6 +16,7 @@ import {
   type BroadcastAudience,
 } from '@/api/broadcasts';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 
 const AUDIENCE_META: Record<
   BroadcastAudience,
@@ -408,32 +407,13 @@ export default function BroadcastsPage() {
             })}
           </div>
 
-          <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-text-muted">
-            <span>
-              Tổng <strong className="text-text">{historyQuery.data?.totalElements ?? 0}</strong> đợt phát
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="rounded-lg border border-border p-1 hover:bg-surface-2 disabled:opacity-40"
-              >
-                <ChevronLeft size={15} />
-              </button>
-              <span>
-                {page + 1} / {Math.max(historyQuery.data?.totalPages ?? 1, 1)}
-              </span>
-              <button
-                type="button"
-                disabled={page + 1 >= (historyQuery.data?.totalPages ?? 1)}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-border p-1 hover:bg-surface-2 disabled:opacity-40"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            totalPages={historyQuery.data?.totalPages ?? 0}
+            totalElements={historyQuery.data?.totalElements ?? 0}
+            itemLabel="đợt phát"
+            onPageChange={setPage}
+          />
         </section>
       </div>
 

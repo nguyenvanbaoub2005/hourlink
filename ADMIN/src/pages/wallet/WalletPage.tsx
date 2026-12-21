@@ -7,8 +7,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   CircleDollarSign,
   Clock3,
   Coins,
@@ -35,6 +33,7 @@ import {
   type AdminWalletTransaction,
   type WalletTransactionType,
 } from '@/api/wallet';
+import Pagination from '@/components/ui/Pagination';
 import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 type WalletTab = 'overview' | 'wallets' | 'transactions' | 'anomalies';
@@ -562,7 +561,7 @@ function WalletsSection({ page, search, hasHeld, inconsistent, data, isLoading, 
       {!isLoading && !isError && items.length === 0 && <EmptyRows colSpan={7} message="Không tìm thấy ví phù hợp." />}
       {items.map((wallet) => <tr key={wallet.walletId} className="hover:bg-surface-hover"><td className="px-5 py-4"><div className="flex items-center gap-3"><Avatar wallet={wallet} /><div><div className="flex items-center gap-2"><p className="font-semibold text-text">{wallet.userFullName}</p>{wallet.userType === 'admin' && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">ADMIN</span>}</div><p className="text-xs text-text-muted">{wallet.userEmail}</p></div></div></td><td className="px-5 py-4"><p className="font-bold text-emerald-600">{formatCredit(wallet.balance)} TC</p><p className="mt-1 text-xs text-text-muted">Cập nhật {formatDateTime(wallet.updatedAt)}</p></td><td className="px-5 py-4 font-semibold text-amber-600">{formatCredit(wallet.heldAmount)} TC</td><td className="px-5 py-4 text-text">{formatCredit(wallet.totalEarned)} TC</td><td className="px-5 py-4 text-text">{formatCredit(wallet.totalUsed)} TC</td><td className="px-5 py-4">{isWalletInconsistent(wallet) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700"><AlertTriangle size={13} /> Chênh {formatCredit(Math.abs(wallet.invariantDifference))} TC</span> : <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"><CheckCircle2 size={13} /> Cân bằng</span>}</td><td className="px-5 py-4"><div className="flex justify-end gap-1">{wallet.userType !== 'admin' && <button type="button" onClick={() => onAdjust(wallet)} title="Điều chỉnh ví" className="rounded-lg p-2 text-primary hover:bg-primary/10"><SlidersHorizontal size={16} /></button>}<button type="button" onClick={() => onView(wallet.userId)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 font-semibold text-primary hover:bg-primary/10"><Eye size={15} /> Xem</button></div></td></tr>)}
     </tbody></table></div>
-    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} label="ví" onPage={onPage} />
+    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} itemLabel="ví" onPageChange={onPage} />
   </section>;
 }
 
@@ -605,7 +604,7 @@ function TransactionsSection({ page, search, type, dateFrom, dateTo, userFilter,
         return <tr key={transaction.id} className="hover:bg-surface-hover"><td className="whitespace-nowrap px-5 py-4 text-xs text-text-muted">{formatDateTime(transaction.createdAt)}</td><td className="px-5 py-4"><p className="font-semibold text-text">{transaction.userFullName}</p><p className="text-xs text-text-muted">{transaction.userEmail}</p></td><td className="px-5 py-4"><TransactionBadge type={transaction.type} /></td><td className={`px-5 py-4 font-bold ${amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{amount >= 0 ? '+' : ''}{formatCredit(amount)} TC</td><td className="px-5 py-4 font-semibold text-text">{formatCredit(transaction.balanceAfter)} TC</td><td className="px-5 py-4"><p className="max-w-[260px] truncate text-text" title={transaction.description ?? ''}>{transaction.description || 'Không có mô tả'}</p></td><td className="px-5 py-4"><p className="max-w-44 truncate font-mono text-xs text-text-muted" title={transaction.appointmentTitle ?? transaction.referenceType ?? transaction.appointmentId ?? transaction.referenceId ?? ''}>{transaction.appointmentTitle ?? transaction.referenceType ?? transaction.appointmentId ?? transaction.referenceId ?? '—'}</p></td></tr>;
       })}
     </tbody></table></div>
-    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} label="giao dịch" onPage={onPage} />
+    <Pagination page={page} totalPages={data?.totalPages ?? 0} totalElements={data?.totalElements ?? 0} itemLabel="giao dịch" onPageChange={onPage} />
   </section>;
 }
 
@@ -678,11 +677,6 @@ function AdjustmentDialog({ step, search, wallets, searchLoading, selectedWallet
 
 function MetricBox({ label, value, color }: { label: string; value: string; color: string }) {
   return <div className="rounded-xl bg-surface-2 p-4"><p className="text-xs font-medium text-text-muted">{label}</p><p className={`mt-1 font-bold ${color}`}>{value}</p></div>;
-}
-
-function Pagination({ page, totalPages, totalElements, label, onPage }: { page: number; totalPages: number; totalElements: number; label: string; onPage: (page: number) => void }) {
-  const pages = Math.max(totalPages, 1);
-  return <div className="flex flex-col gap-3 border-t border-border px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between"><span className="text-text-muted">{formatInteger(totalElements)} {label}</span><div className="flex items-center gap-2"><button type="button" disabled={page === 0} onClick={() => onPage(page - 1)} className="rounded-lg border border-border p-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft size={16} /></button><span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{pages}</span><button type="button" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)} className="rounded-lg border border-border p-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight size={16} /></button></div></div>;
 }
 
 function EmptyRows({ colSpan, message, error = false }: { colSpan: number; message: string; error?: boolean }) {

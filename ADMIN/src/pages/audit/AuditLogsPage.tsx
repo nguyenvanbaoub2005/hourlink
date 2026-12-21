@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
   Download,
   Eye,
@@ -15,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Pagination from '@/components/ui/Pagination';
 import {
   auditLogsApi,
   type AdminAuditLog,
@@ -448,33 +447,13 @@ export default function AuditLogsPage() {
         </div>
 
         {/* Pagination */}
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-5 py-3.5 text-xs text-text-muted sm:flex-row">
-          <span>
-            Tổng cộng <strong className="text-text">{logsQuery.data?.totalElements ?? 0}</strong> bản ghi
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded-lg border border-border p-1.5 hover:bg-surface-2 disabled:opacity-40"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span>
-              Trang <strong className="text-text">{page + 1}</strong> /{' '}
-              {Math.max(logsQuery.data?.totalPages ?? 1, 1)}
-            </span>
-            <button
-              type="button"
-              disabled={page + 1 >= (logsQuery.data?.totalPages ?? 1)}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-lg border border-border p-1.5 hover:bg-surface-2 disabled:opacity-40"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={logsQuery.data?.totalPages ?? 0}
+          totalElements={logsQuery.data?.totalElements ?? 0}
+          itemLabel="bản ghi"
+          onPageChange={setPage}
+        />
       </section>
 
       {/* Detail Modal */}

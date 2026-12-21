@@ -5,13 +5,14 @@ import {
   ArrowLeft, ShieldAlert, BadgeCheck, MapPin, Briefcase, 
   Mail, Phone, AlertTriangle, Lock, Unlock, Save, Edit, X, KeyRound,
   Wallet as WalletIcon, Coins, LockKeyhole, History, CalendarDays, Flag,
-  ChevronLeft, ChevronRight, ExternalLink
+  ExternalLink
 } from 'lucide-react';
 import { usersApi, type AdminUserDetailResponse } from '@/api/users';
 import { walletApi } from '@/api/wallet';
 import { appointmentsApi, type AdminAppointment, type AppointmentStatus } from '@/api/appointments';
 import { reportsApi, type AdminReport, type ReportStatus } from '@/api/reports';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 import UserFormModal from './components/UserFormModal';
 import toast from 'react-hot-toast';
 
@@ -619,7 +620,16 @@ function UserAppointmentsTab({
         })}</tbody>
       </table>
     </div>}
-    <TabPagination page={page} totalPages={totalPages} onPageChange={onPageChange} />
+    <Pagination
+      page={page}
+      totalPages={totalPages}
+      totalElements={totalElements}
+      itemLabel="lịch hẹn"
+      onPageChange={onPageChange}
+      variant="inline"
+      hideIfSinglePage
+      className="mt-4"
+    />
   </section>;
 }
 
@@ -672,17 +682,17 @@ function UserReportsTab({
         })}</tbody>
       </table>
     </div>}
-    <TabPagination page={page} totalPages={totalPages} onPageChange={onPageChange} />
+    <Pagination
+      page={page}
+      totalPages={totalPages}
+      totalElements={totalElements}
+      itemLabel="báo cáo"
+      onPageChange={onPageChange}
+      variant="inline"
+      hideIfSinglePage
+      className="mt-4"
+    />
   </section>;
-}
-
-function TabPagination({ page, totalPages, onPageChange }: { page: number; totalPages: number; onPageChange: (page: number) => void }) {
-  if (totalPages <= 1) return null;
-  return <div className="flex items-center justify-end gap-2 text-sm">
-    <button type="button" aria-label="Trang trước" disabled={page === 0} onClick={() => onPageChange(page - 1)} className="rounded-lg border border-border p-2 text-text-muted hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft size={16} /></button>
-    <span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{totalPages}</span>
-    <button type="button" aria-label="Trang sau" disabled={page + 1 >= totalPages} onClick={() => onPageChange(page + 1)} className="rounded-lg border border-border p-2 text-text-muted hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight size={16} /></button>
-  </div>;
 }
 
 function TabLoading({ label }: { label: string }) {

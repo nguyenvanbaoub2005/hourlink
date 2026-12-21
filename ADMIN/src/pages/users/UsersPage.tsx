@@ -6,9 +6,10 @@ import {
   flexRender,
   createColumnHelper,
 } from '@tanstack/react-table';
-import { Search, Filter, ShieldAlert, BadgeCheck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw, Plus, Edit, Eye, KeyRound, UserX, Download } from 'lucide-react';
+import { Search, Filter, ShieldAlert, BadgeCheck, RotateCcw, Plus, Edit, Eye, KeyRound, UserX, Download } from 'lucide-react';
 import UserFormModal from './components/UserFormModal';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 import toast from 'react-hot-toast';
 import { usersApi, type AdminUserResponse } from '@/api/users';
 import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
@@ -221,31 +222,6 @@ export default function UsersPage() {
     columns,
     getCoreRowModel: getCoreRowModel(),
   });
-
-  const renderPaginationNumbers = () => {
-    let pages = [];
-    const maxVisible = 5;
-    let startPage = Math.max(0, page - Math.floor(maxVisible / 2));
-    let endPage = startPage + maxVisible - 1;
-
-    if (endPage >= totalPages) {
-      endPage = totalPages - 1;
-      startPage = Math.max(0, endPage - maxVisible + 1);
-    }
-
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(
-        <button
-          key={i}
-          onClick={() => setPage(i)}
-          className={`inline-flex items-center justify-center w-8 h-8 rounded-md text-sm font-medium transition ${page === i ? 'bg-primary text-white' : 'text-text-muted hover:bg-surface-2 hover:text-text'}`}
-        >
-          {i + 1}
-        </button>
-      );
-    }
-    return pages;
-  };
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -462,49 +438,15 @@ export default function UsersPage() {
           </table>
         </div>
 
-        {totalPages > 0 && (
-          <div className="flex items-center justify-between mt-6">
-            <div className="text-sm text-text-muted">
-              Trang <span className="font-semibold text-text">{page + 1}</span> / {totalPages}
-            </div>
-            
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage(0)}
-                disabled={page === 0}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronsLeft size={18} />
-              </button>
-              <button
-                onClick={() => setPage(p => Math.max(0, p - 1))}
-                disabled={page === 0}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft size={18} />
-              </button>
-
-              <div className="flex gap-1 mx-2">
-                {renderPaginationNumbers()}
-              </div>
-
-              <button
-                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                disabled={page >= totalPages - 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronRight size={18} />
-              </button>
-              <button
-                onClick={() => setPage(totalPages - 1)}
-                disabled={page >= totalPages - 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronsRight size={18} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalElements={totalElements}
+          itemLabel="người dùng"
+          onPageChange={setPage}
+          variant="inline"
+          hideIfEmpty
+        />
       </div>
       
       <UserFormModal 
