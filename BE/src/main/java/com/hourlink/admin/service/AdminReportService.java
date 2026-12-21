@@ -5,8 +5,10 @@ import com.hourlink.admin.dto.request.UserActionRequest;
 import com.hourlink.admin.dto.response.AdminReportDetailResponse;
 import com.hourlink.admin.dto.response.AdminReportResponse;
 import com.hourlink.admin.dto.response.AdminReportStatsResponse;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.enums.AdminReportSource;
 import com.hourlink.admin.enums.AdminReportUserAction;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.chat.entity.ChatMessage;
 import com.hourlink.chat.entity.ChatReport;
 import com.hourlink.chat.enums.ChatReportStatus;
@@ -53,6 +55,9 @@ public class AdminReportService {
     private final ChatMessageRepository chatMessageRepository;
     private final CommunityActivityRepository communityActivityRepository;
     private final AdminUserService adminUserService;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     /**
      * Hợp nhất báo cáo chung và báo cáo tin nhắn vào cùng một trang quản trị.
@@ -172,7 +177,14 @@ public class AdminReportService {
 
         report.setStatus(request.getStatus());
         report.setAdminNote(note);
-        return toGeneralDetail(reportRepository.save(report));
+        Report saved = reportRepository.save(report);
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "REPORT_UPDATE_STATUS", AdminAuditTargetType.REPORT,
+                    saved.getId(), "Báo cáo chung #" + saved.getId().toString().substring(0, 8),
+                    "Chuyển trạng thái báo cáo chung từ " + current + " → " + request.getStatus(),
+                    note);
+        }
+        return toGeneralDetail(saved);
     }
 
     private AdminReportDetailResponse updateChat(
@@ -183,7 +195,14 @@ public class AdminReportService {
 
         report.setStatus(toChatStatus(request.getStatus()));
         report.setAdminNote(note);
-        return toChatDetail(chatReportRepository.save(report));
+        ChatReport saved = chatReportRepository.save(report);
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "REPORT_UPDATE_STATUS", AdminAuditTargetType.REPORT,
+                    saved.getId(), "Báo cáo tin nhắn #" + saved.getId().toString().substring(0, 8),
+                    "Chuyển trạng thái báo cáo tin nhắn từ " + current + " → " + request.getStatus(),
+                    note);
+        }
+        return toChatDetail(saved);
     }
 
     private String validateUpdate(ReportStatus current, AdminReportStatusUpdateRequest request) {

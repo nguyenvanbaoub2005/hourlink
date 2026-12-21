@@ -12,6 +12,7 @@ import {
   CircleDollarSign,
   Clock3,
   Coins,
+  Download,
   Eye,
   History,
   LockKeyhole,
@@ -34,6 +35,7 @@ import {
   type AdminWalletTransaction,
   type WalletTransactionType,
 } from '@/api/wallet';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 type WalletTab = 'overview' | 'wallets' | 'transactions' | 'anomalies';
 type BooleanFilter = boolean | '';
@@ -142,6 +144,7 @@ export default function WalletPage() {
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [adjustStep, setAdjustStep] = useState<'form' | 'confirm-debit'>('form');
   const [adjustSearch, setAdjustSearch] = useState('');
   const deferredAdjustSearch = useDeferredValue(adjustSearch);
@@ -308,6 +311,80 @@ export default function WalletPage() {
     { id: 'anomalies' as const, label: 'Bất thường', icon: ShieldAlert, badge: anomaliesQuery.data?.length ?? 0 },
   ], [anomaliesQuery.data?.length]);
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      if (activeTab === 'transactions') {
+        const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+          walletApi.getTransactions({
+            page: p,
+            size: s,
+            search: transactionSearch,
+            userId: transactionUser?.id,
+            type: transactionType,
+            dateFrom,
+            dateTo,
+          }),
+        );
+        if (rows.length === 0) {
+          toast('Không có giao dịch ví để xuất');
+          return;
+        }
+        downloadCsv('hourlink_giao_dich_vi', rows, [
+          { header: 'Mã giao dịch', value: (tx) => tx.id },
+          { header: 'Thời gian', value: (tx) => formatLocalDateTimeCsv(tx.createdAt) },
+          { header: 'Người dùng', value: (tx) => tx.userFullName },
+          { header: 'Email', value: (tx) => tx.userEmail },
+          { header: 'Loại giao dịch', value: (tx) => TRANSACTION_META[tx.type]?.label ?? tx.type },
+          { header: 'Biến động (TC)', value: (tx) => signedAmount(tx) },
+          { header: 'Số dư sau (TC)', value: (tx) => tx.balanceAfter },
+          { header: 'Nội dung', value: (tx) => tx.description ?? '' },
+          { header: 'Tham chiếu', value: (tx) => tx.appointmentTitle ?? tx.referenceType ?? tx.referenceId ?? '' },
+        ]);
+        toast.success(
+          truncated
+            ? `Đã xuất ${rows.length} giao dịch đầu tiên (giới hạn 1.000 dòng)`
+            : `Đã xuất ${rows.length} giao dịch ví ra CSV`,
+        );
+      } else {
+        const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+          walletApi.getWallets({
+            page: p,
+            size: s,
+            search: walletSearch,
+            hasHeld,
+            inconsistent,
+          }),
+        );
+        if (rows.length === 0) {
+          toast('Không có ví người dùng để xuất');
+          return;
+        }
+        downloadCsv('hourlink_vi_time_credit', rows, [
+          { header: 'Mã ví', value: (w) => w.walletId },
+          { header: 'Người dùng', value: (w) => w.userFullName },
+          { header: 'Email', value: (w) => w.userEmail },
+          { header: 'Khả dụng (TC)', value: (w) => w.balance },
+          { header: 'Đang giữ (TC)', value: (w) => w.heldAmount },
+          { header: 'Đã kiếm (TC)', value: (w) => w.totalEarned },
+          { header: 'Đã dùng (TC)', value: (w) => w.totalUsed },
+          { header: 'Chênh lệch đối soát', value: (w) => w.invariantDifference },
+          { header: 'Trạng thái đối soát', value: (w) => (isWalletInconsistent(w) ? 'Chênh lệch' : 'Cân bằng') },
+          { header: 'Cập nhật lúc', value: (w) => formatLocalDateTimeCsv(w.updatedAt) },
+        ]);
+        toast.success(
+          truncated
+            ? `Đã xuất ${rows.length} ví đầu tiên (giới hạn 1.000 dòng)`
+            : `Đã xuất ${rows.length} ví người dùng ra CSV`,
+        );
+      }
+    } catch {
+      toast.error('Không thể xuất file CSV');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -319,6 +396,7 @@ export default function WalletPage() {
           <p className="mt-1 text-sm text-text-muted">Theo dõi dòng Credit, kiểm tra số dư và điều chỉnh ví có kiểm soát.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleExportCsv} disabled={exporting} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60"><Download size={16} /> {exporting ? 'Đang xuất...' : activeTab === 'transactions' ? 'Xuất giao dịch CSV' : 'Xuất ví CSV'}</button>
           <button type="button" onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2"><RefreshCw size={16} className={(overviewQuery.isFetching || walletsQuery.isFetching || transactionsQuery.isFetching) ? 'animate-spin' : ''} /> Làm mới</button>
           <button type="button" onClick={() => openAdjustment()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"><SlidersHorizontal size={16} /> Điều chỉnh ví</button>
         </div>

@@ -57,6 +57,7 @@ const TYPE_CONFIG: Record<string, { icon: string; color: string; bg: string }> =
   ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time-outline',       color: '#D97706', bg: '#FEF3C7' },
   ASSIGNMENT_DUE_SOON:   { icon: 'alarm-outline',             color: '#D97706', bg: '#FEF3C7' },
   ASSIGNMENT_OVERDUE:    { icon: 'alert-circle-outline',      color: '#DC2626', bg: '#FEE2E2' },
+  SYSTEM_BROADCAST:      { icon: 'megaphone-outline',         color: '#2563EB', bg: '#DBEAFE' },
 };
 
 /** Huy hiệu nhỏ ở góc avatar cho biết loại thông báo — giống Facebook */
@@ -87,6 +88,7 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time',  color: '#D97706' },
   ASSIGNMENT_DUE_SOON:   { icon: 'alarm',        color: '#D97706' },
   ASSIGNMENT_OVERDUE:    { icon: 'alert',        color: '#DC2626' },
+  SYSTEM_BROADCAST:      { icon: 'megaphone',    color: '#2563EB' },
 };
 
 function timeAgo(isoStr: string): string {

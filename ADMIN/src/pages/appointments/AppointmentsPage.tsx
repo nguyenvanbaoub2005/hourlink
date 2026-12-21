@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3,
-  Eye, RefreshCw, Search, ShieldAlert, Users, X, XCircle,
+  Download, Eye, RefreshCw, Search, ShieldAlert, Users, X, XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -10,6 +10,7 @@ import {
   type AdminAppointment,
   type AppointmentStatus,
 } from '@/api/appointments';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
 
 const STATUS: Record<AppointmentStatus, { label: string; className: string }> = {
   PENDING: { label: 'Chờ xác nhận', className: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -46,6 +47,7 @@ export default function AppointmentsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const size = 10;
 
   const listQuery = useQuery({
@@ -70,6 +72,43 @@ export default function AppointmentsPage() {
   const clearFilters = () => {
     setSearch(''); setStatus(''); setDateFrom(''); setDateTo(''); setPage(0);
   };
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+        appointmentsApi.getAppointments({ page: p, size: s, search, status, dateFrom, dateTo }),
+      );
+      if (rows.length === 0) {
+        toast('Không có lịch hẹn để xuất');
+        return;
+      }
+      downloadCsv('hourlink_lich_hen', rows, [
+        { header: 'Mã lịch hẹn', value: (a) => a.id },
+        { header: 'Tiêu đề', value: (a) => a.title },
+        { header: 'Trạng thái', value: (a) => STATUS[a.status]?.label ?? a.status },
+        { header: 'Ngày hẹn', value: (a) => a.appointmentDate },
+        { header: 'Giờ bắt đầu', value: (a) => shortTime(a.startTime) },
+        { header: 'Giờ kết thúc', value: (a) => shortTime(a.endTime) },
+        { header: 'Hình thức', value: (a) => a.meetingType },
+        { header: 'Time Credit', value: (a) => a.timeCreditAmount },
+        { header: 'Người hỗ trợ', value: (a) => a.providerName },
+        { header: 'Email người hỗ trợ', value: (a) => a.providerEmail },
+        { header: 'Người nhận', value: (a) => a.receiverName },
+        { header: 'Email người nhận', value: (a) => a.receiverEmail },
+        { header: 'Kỹ năng', value: (a) => a.skillName ?? '' },
+        { header: 'Ngày tạo', value: (a) => formatLocalDateTimeCsv(a.createdAt) },
+      ]);
+      toast.success(
+        truncated
+          ? `Đã xuất ${rows.length} dòng đầu tiên (giới hạn 1.000 dòng)`
+          : `Đã xuất ${rows.length} lịch hẹn ra CSV`,
+      );
+    } catch {
+      toast.error('Không thể xuất file CSV lịch hẹn');
+    } finally {
+      setExporting(false);
+    }
+  };
   const items = listQuery.data?.content ?? [];
   const stats = statsQuery.data;
 
@@ -80,9 +119,19 @@ export default function AppointmentsPage() {
           <h1 className="text-2xl font-bold text-text">Quản lý Lịch hẹn</h1>
           <p className="mt-1 text-sm text-text-muted">Theo dõi lịch, xác nhận hoàn thành và các trường hợp hủy hoặc tranh chấp.</p>
         </div>
-        <button onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2">
-          <RefreshCw size={16} className={listQuery.isFetching ? 'animate-spin' : ''} /> Làm mới
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60"
+          >
+            <Download size={16} /> {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+          </button>
+          <button onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2">
+            <RefreshCw size={16} className={listQuery.isFetching ? 'animate-spin' : ''} /> Làm mới
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">

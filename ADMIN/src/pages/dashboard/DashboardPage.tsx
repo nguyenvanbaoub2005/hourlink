@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import DashboardApi from '@/api/dashboard';
 import { assignmentsApi } from '@/api/assignments';
+import { useThemeStore } from '@/store/themeStore';
 
 type Period = 'week' | 'month';
 
@@ -38,15 +39,22 @@ const creditFormat = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 2,
 });
 
-const tooltipStyle = {
-  border: '1px solid #e2e8f0',
-  borderRadius: 10,
-  boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)',
-  fontSize: 12,
-};
-
 export default function DashboardPage() {
   const [period, setPeriod] = useState<Period>('week');
+  const isDark = useThemeStore((s) => s.theme === 'dark');
+  const gridStroke = isDark ? '#263245' : '#e2e8f0';
+  const tickColor = isDark ? '#94a3b8' : '#64748b';
+  const labelTickColor = isDark ? '#cbd5e1' : '#475569';
+  const cursorFill = isDark ? 'rgba(255,255,255,0.05)' : '#f1f5f9';
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
+    border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+    borderRadius: 10,
+    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)',
+    fontSize: 12,
+    color: isDark ? '#f1f5f9' : '#1e293b',
+  };
+  const tooltipLabelStyle = { color: isDark ? '#f1f5f9' : '#1e293b', fontWeight: 600 };
   const statsQuery = useQuery({
     queryKey: ['admin-dashboard-stats'],
     queryFn: DashboardApi.getStats,
@@ -247,10 +255,10 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={userGrowthQuery.data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                 <defs><linearGradient id="userGrowth" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.3} /><stop offset="95%" stopColor="#10b981" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} />
                 <Area type="monotone" dataKey="value" name="Người dùng mới" stroke="#10b981" strokeWidth={2.5} fill="url(#userGrowth)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -263,10 +271,10 @@ export default function DashboardPage() {
           {appointmentQuery.data && (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={appointmentQuery.data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} cursor={{ fill: '#f1f5f9' }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: cursorFill }} />
                 <Bar dataKey="value" name="Lịch hẹn" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
@@ -282,10 +290,10 @@ export default function DashboardPage() {
           {topSkillsQuery.data && topSkillsQuery.data.length > 0 && (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={topSkillsQuery.data} layout="vertical" margin={{ top: 8, right: 16, left: 18, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <YAxis type="category" dataKey="label" width={105} tick={{ fontSize: 11, fill: '#475569' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} cursor={{ fill: '#f1f5f9' }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <YAxis type="category" dataKey="label" width={105} tick={{ fontSize: 11, fill: labelTickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: cursorFill }} />
                 <Bar dataKey="value" name="Lịch hẹn" fill="#8b5cf6" radius={[0, 6, 6, 0]} maxBarSize={26} />
               </BarChart>
             </ResponsiveContainer>

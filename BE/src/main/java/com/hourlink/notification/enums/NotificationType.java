@@ -84,4 +84,7 @@ public enum NotificationType {
 
     /** Thông báo bài tập đã quá hạn nộp */
     ASSIGNMENT_OVERDUE,
+
+    /** Thông báo toàn hệ thống do Quản trị viên gửi */
+    SYSTEM_BROADCAST,
 }

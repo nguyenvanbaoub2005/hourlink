@@ -9,7 +9,9 @@ import com.hourlink.admin.dto.response.AdminCategoryResponse;
 import com.hourlink.admin.dto.response.AdminSkillDetailResponse;
 import com.hourlink.admin.dto.response.AdminSkillResponse;
 import com.hourlink.admin.entity.UserAdminAction;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.repository.UserAdminActionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.appointment.enums.AppointmentStatus;
 import com.hourlink.appointment.repository.AppointmentRepository;
 import com.hourlink.common.exception.BadRequestException;
@@ -58,6 +60,9 @@ public class AdminSkillService {
     private final UserRepository userRepository;
     private final EmailService emailService;
     private final HelpRequestRepository helpRequestRepository;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     /** Trạng thái lịch hẹn bị coi là "đang hoạt động" — chặn xóa kỹ năng */
     private static final List<AppointmentStatus> ACTIVE_APPOINTMENT_STATUSES = Arrays.asList(
@@ -206,6 +211,12 @@ public class AdminSkillService {
                 .reason(request.getReason())
                 .build();
         userAdminActionRepository.save(action);
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "SKILL_" + actionType, AdminAuditTargetType.SKILL,
+                    skill.getId(), skill.getName(),
+                    "Thao tác " + actionType + " với kỹ năng: " + skill.getName(),
+                    request.getReason());
+        }
     }
 
     // ─── Create / Update Skill ─────────────────────────────────────────
@@ -234,8 +245,14 @@ public class AdminSkillService {
                 .user(user)
                 .build();
 
-        skillRepository.save(skill);
+        skill = skillRepository.save(skill);
         log.info("Admin created skill '{}' for user {}", request.getName(), user.getEmail());
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "SKILL_CREATE", AdminAuditTargetType.SKILL,
+                    skill.getId(), skill.getName(),
+                    "Tạo kỹ năng mới: " + skill.getName(),
+                    "Người đăng: " + user.getEmail());
+        }
     }
 
     @Transactional
@@ -271,6 +288,12 @@ public class AdminSkillService {
 
         skillRepository.save(skill);
         log.info("Admin updated skill '{}' (id={})", skill.getName(), skillId);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "SKILL_UPDATE", AdminAuditTargetType.SKILL,
+                    skill.getId(), skill.getName(),
+                    "Cập nhật kỹ năng: " + skill.getName(),
+                    null);
+        }
     }
 
     // ─── Category management ──────────────────────────────────────────
@@ -334,6 +357,12 @@ public class AdminSkillService {
         category.setName(normalizedName);
         category.setDescription(normalizeCategoryDescription(request.getDescription()));
         categoryRepository.save(category);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "CATEGORY_UPDATE", AdminAuditTargetType.SKILL_CATEGORY,
+                    category.getId(), category.getName(),
+                    "Cập nhật danh mục kỹ năng: " + category.getName(),
+                    category.getDescription());
+        }
 
         return AdminCategoryResponse.builder()
                 .id(category.getId())
@@ -364,6 +393,12 @@ public class AdminSkillService {
         category.setDeleted(false);
         category = categoryRepository.save(category);
         log.info("Admin created or restored category '{}'", normalizedName);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "CATEGORY_CREATE", AdminAuditTargetType.SKILL_CATEGORY,
+                    category.getId(), category.getName(),
+                    "Tạo/khôi phục danh mục kỹ năng: " + category.getName(),
+                    category.getDescription());
+        }
 
         return AdminCategoryResponse.builder()
                 .id(category.getId())
@@ -399,6 +434,12 @@ public class AdminSkillService {
         category.setDeleted(true);
         categoryRepository.save(category);
         log.info("Admin soft-deleted category '{}' (id={})", category.getName(), categoryId);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "CATEGORY_DELETE", AdminAuditTargetType.SKILL_CATEGORY,
+                    category.getId(), category.getName(),
+                    "Xóa mềm danh mục kỹ năng: " + category.getName(),
+                    null);
+        }
     }
 
     private String normalizeCategoryName(String name) {
