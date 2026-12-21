@@ -133,6 +133,7 @@ public class UserService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setPasswordChangedAt(java.time.Instant.now());
         userRepository.save(user);
     }
 

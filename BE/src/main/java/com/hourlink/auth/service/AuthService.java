@@ -110,13 +110,13 @@ public class AuthService {
 
         var defaultRole = roleRepository.findByRoleCode("ROLE_USER")
                 .orElseThrow(() -> new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION));
-        
+
         var userRole = UserRole.builder()
                 .user(user)
                 .role(defaultRole)
                 .build();
         userRoleRepository.save(userRole);
-        
+
         user.setUserRoles(java.util.List.of(userRole));
 
         // Khởi tạo ví Time Credit với balance = 5.0 (credit khởi đầu)
@@ -194,7 +194,16 @@ public class AuthService {
 
     public IntrospectResponse introspect(IntrospectRequest request) {
         try {
-            verifyToken(request.getToken(), false);
+            SignedJWT signedJWT = verifyToken(request.getToken(), false);
+            String email = signedJWT.getJWTClaimsSet().getSubject();
+            if (email == null || email.isBlank()) {
+                return IntrospectResponse.builder().valid(false).build();
+            }
+            User user = userRepository.findByEmail(email).orElse(null);
+            if (user == null || user.isLocked() || user.isDeleted()
+                    || isTokenRevokedByPasswordChange(signedJWT, user)) {
+                return IntrospectResponse.builder().valid(false).build();
+            }
             return IntrospectResponse.builder().valid(true).build();
         } catch (AppException | ParseException | JOSEException e) {
             return IntrospectResponse.builder().valid(false).build();
@@ -204,17 +213,21 @@ public class AuthService {
     public AuthResponse refreshToken(RefreshRequest request) {
         try {
             var signedJWT = verifyToken(request.getToken(), true);
+            var email = signedJWT.getJWTClaimsSet().getSubject();
+            var user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
+            ensureAccountActive(user);
+
+            if (isTokenRevokedByPasswordChange(signedJWT, user)) {
+                throw new AppException(ErrorCode.TOKEN_INVALID);
+            }
+
             var jit = signedJWT.getJWTClaimsSet().getJWTID();
             var expiryTime = signedJWT.getJWTClaimsSet().getExpirationTime();
 
             invalidatedTokenRepository.save(
                     InvalidatedToken.builder().id(jit).expiryTime(expiryTime).build()
             );
-
-            var email = signedJWT.getJWTClaimsSet().getSubject();
-            var user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
-            ensureAccountActive(user);
 
             return AuthResponse.builder()
                     .token(generateToken(user, "access", VALID_DURATION))
@@ -283,17 +296,43 @@ public class AuthService {
         return signedJWT;
     }
 
+    /**
+     * Kiểm tra token có được cấp trước lần đổi/đặt lại mật khẩu gần nhất hay không.
+     * Ưu tiên claim {@code iatMs} (độ chính xác mili-giây), fallback sang {@code iat} (giây).
+     */
+    public boolean isTokenRevokedByPasswordChange(SignedJWT signedJWT, User user) {
+        if (user == null || user.getPasswordChangedAt() == null) {
+            return false;
+        }
+        try {
+            JWTClaimsSet claims = signedJWT.getJWTClaimsSet();
+            Object iatMsClaim = claims.getClaim("iatMs");
+            if (iatMsClaim instanceof Number number) {
+                return Instant.ofEpochMilli(number.longValue()).isBefore(user.getPasswordChangedAt());
+            }
+            Date issueTime = claims.getIssueTime();
+            if (issueTime != null) {
+                return issueTime.toInstant().isBefore(user.getPasswordChangedAt().truncatedTo(ChronoUnit.SECONDS));
+            }
+            return true;
+        } catch (ParseException e) {
+            return true;
+        }
+    }
+
     private String generateToken(User user, String type, long durationSeconds) {
+        Instant now = Instant.now();
         JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
         JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
                 .subject(user.getEmail())
                 .issuer("hourlink.vn")
-                .issueTime(new Date())
-                .expirationTime(new Date(Instant.now().plus(durationSeconds, ChronoUnit.SECONDS).toEpochMilli()))
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plus(durationSeconds, ChronoUnit.SECONDS)))
                 .jwtID(UUID.randomUUID().toString())
                 .claim("type", type)
                 .claim("userId", user.getId().toString())
                 .claim("scope", buildScope(user))
+                .claim("iatMs", now.toEpochMilli())
                 .build();
 
         JWSObject jwsObject = new JWSObject(header, new Payload(claimsSet.toJSONObject()));

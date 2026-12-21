@@ -178,11 +178,9 @@ export default function LoginScreen() {
             <TouchableOpacity
               style={styles.forgotPassword}
               onPress={() =>
-                showAppAlert({
-                  type: 'info',
-                  title: 'Quên mật khẩu?',
-                  message:
-                    'Vui lòng liên hệ Quản trị viên HourLink để được đặt lại mật khẩu tài khoản của bạn.',
+                router.push({
+                  pathname: '/(auth)/forgot-password' as any,
+                  params: email.trim() ? { email: email.trim() } : {},
                 })
               }
             >

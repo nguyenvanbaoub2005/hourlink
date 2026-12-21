@@ -91,6 +91,7 @@ class UserServiceTest {
         service.changePassword(request);
 
         assertEquals("encoded-new", user.getPasswordHash());
+        org.junit.jupiter.api.Assertions.assertNotNull(user.getPasswordChangedAt());
         verify(userRepository).save(user);
     }
 
