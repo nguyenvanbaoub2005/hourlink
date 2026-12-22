@@ -1,20 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Animated, TouchableOpacity,
-  PanResponder, Dimensions, Platform,
+  PanResponder, Platform, AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useNotificationStore } from '@store/notificationStore';
 import NotificationApi from '@api/notification';
+import { subscribeNotificationStream } from '@api/notificationStream';
 import { useAuthStore } from '@store/authStore';
 import Avatar from '@components/Avatar';
 import { notificationTarget } from '@utils/notificationNav';
+import { computeReconnectDelayMs, shouldTriggerToast } from '@utils/notificationRealtime';
+import { saveNotificationsToLocal } from '../offline';
 import { showWebSystemNotification, syncLocalReminders } from '../services/pushNotifications';
 import { useTheme, type ColorScheme } from '@theme';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const TOAST_DURATION = 4500; // ms hiển thị tự động
+const FALLBACK_POLL_MS = 60000; // Chỉ chạy khi SSE đang ngắt kết nối
 
 type ToastData = {
   title: string;
@@ -38,6 +41,8 @@ const TYPE_ICON: Record<string, { icon: string; color: string; bg: string }> = {
   APPOINTMENT_CANCELLED:    { icon: 'close-circle-outline',     color: '#DC2626', bg: '#FEE2E2' },
   APPOINTMENT_RESCHEDULED:  { icon: 'calendar-outline',         color: '#F97316', bg: '#FFEDD5' },
   APPOINTMENT_COMPLETED:    { icon: 'ribbon-outline',           color: '#9333EA', bg: '#F3E8FF' },
+  APPOINTMENT_DISPUTED:     { icon: 'alert-circle-outline',     color: '#EA580C', bg: '#FFEDD5' },
+  APPOINTMENT_DISPUTE_RESOLVED: { icon: 'shield-checkmark-outline', color: '#059669', bg: '#D1FAE5' },
   APPOINTMENT_REMINDER:     { icon: 'alarm-outline',            color: '#D97706', bg: '#FEF3C7' },
   NEW_RATING:               { icon: 'star-outline',             color: '#9333EA', bg: '#F3E8FF' },
   NEW_MESSAGE:              { icon: 'chatbubble-ellipses',      color: '#0D9488', bg: '#CCFBF1' },
@@ -53,6 +58,7 @@ const TYPE_ICON: Record<string, { icon: string; color: string; bg: string }> = {
   ASSIGNMENT_DEADLINE_EXTENDED:{ icon: 'time-outline',            color: '#D97706', bg: '#FEF3C7' },
   ASSIGNMENT_DUE_SOON:         { icon: 'alarm-outline',           color: '#D97706', bg: '#FEF3C7' },
   ASSIGNMENT_OVERDUE:          { icon: 'alert-circle-outline',    color: '#DC2626', bg: '#FEE2E2' },
+  SYSTEM_BROADCAST:            { icon: 'megaphone-outline',       color: '#2563EB', bg: '#DBEAFE' },
 };
 
 /** Huy hiệu nhỏ gắn ở góc avatar, cho biết loại thông báo — giống Facebook */
@@ -71,6 +77,8 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   APPOINTMENT_CANCELLED:    { icon: 'close',      color: '#DC2626' },
   APPOINTMENT_RESCHEDULED:  { icon: 'calendar',   color: '#F97316' },
   APPOINTMENT_COMPLETED:    { icon: 'ribbon',     color: '#9333EA' },
+  APPOINTMENT_DISPUTED:     { icon: 'alert',      color: '#EA580C' },
+  APPOINTMENT_DISPUTE_RESOLVED: { icon: 'shield-checkmark', color: '#059669' },
   APPOINTMENT_REMINDER:     { icon: 'alarm',      color: '#D97706' },
   COMMUNITY_CREDIT_AWARDED: { icon: 'leaf',       color: '#059669' },
   WALLET_ADJUSTED:          { icon: 'wallet',     color: '#0D9488' },
@@ -83,6 +91,7 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   ASSIGNMENT_DEADLINE_EXTENDED:{ icon: 'time', color: '#D97706' },
   ASSIGNMENT_DUE_SOON:         { icon: 'alarm', color: '#D97706' },
   ASSIGNMENT_OVERDUE:          { icon: 'alert', color: '#DC2626' },
+  SYSTEM_BROADCAST:            { icon: 'megaphone', color: '#2563EB' },
 };
 
 /**
@@ -94,80 +103,168 @@ export default function NotificationToast() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { isAuthenticated, user } = useAuthStore();
-  const { unreadCount, setUnreadCount } = useNotificationStore();
+  const {
+    setNotifications,
+    upsertNotification,
+    setUnreadCount,
+    setRealtimeConnected,
+    resetNotifications,
+  } = useNotificationStore();
 
   const [toast, setToast] = useState<ToastData | null>(null);
   const [visible, setVisible] = useState(false);
 
-  const slideY   = useRef(new Animated.Value(-120)).current;
-  const opacity  = useRef(new Animated.Value(0)).current;
-  const prevCount = useRef(0);
-  const lastSeenId = useRef<string | null>(null);
+  const slideY = useRef(new Animated.Value(-120)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const seenIdsRef = useRef<Set<string>>(new Set());
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Reset khi đổi tài khoản hoặc đăng xuất
-  useEffect(() => {
-    lastSeenId.current = null;
-    prevCount.current = 0;
-  }, [user?.email, isAuthenticated]);
+  const triggerNotificationToast = (notif: any) => {
+    if (!shouldTriggerToast(notif?.id, seenIdsRef.current)) {
+      return;
+    }
+    const toastPayload: ToastData = {
+      title: notif.title,
+      body: notif.body ?? notif.content ?? '',
+      type: notif.type,
+      referenceId: notif.referenceId ?? notif.relatedId,
+      actorName: notif.actorName,
+      actorAvatarUrl: notif.actorAvatarUrl,
+    };
+    showToast(toastPayload);
+    showWebSystemNotification(toastPayload.title, toastPayload.body, () => {
+      const target = notificationTarget(toastPayload);
+      if (target) {
+        router.push(
+          (target.params
+            ? { pathname: target.pathname, params: target.params }
+            : target.pathname) as any
+        );
+      }
+    });
+    if (
+      typeof notif.type === 'string' &&
+      (notif.type.startsWith('ASSIGNMENT_') || notif.type.startsWith('APPOINTMENT_'))
+    ) {
+      void syncLocalReminders();
+    }
+  };
 
-  // ── Poll thông báo (mỗi 10s) ───────────────────────────────────────────────
+  // ── Kết nối SSE thời gian thực + tự nối lại + fallback polling 60s ─────────
   useEffect(() => {
-    if (!isAuthenticated) return;
+    seenIdsRef.current = new Set();
 
-    const poll = async () => {
+    if (!isAuthenticated) {
+      resetNotifications();
+      return;
+    }
+
+    let disposed = false;
+    let reconnectAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let abortController: AbortController | null = null;
+
+    const loadInitial = async (seedSeenOnly: boolean) => {
       try {
         const res = await NotificationApi.getAll();
+        if (disposed) return;
         const data: any[] = res.data?.data ?? [];
-        const count = data.filter((n: any) => !n.isRead).length;
-
-        // Tìm thông báo mới nhất chưa đọc
-        const newest = data.find((n: any) => !n.isRead);
-        if (newest) {
-          // Hiển thị toast nếu:
-          // 1) Là thông báo chưa đọc mới (ID khác lần trước, bao gồm cả khi vừa đổi acc/đăng nhập vào thấy có thông báo)
-          // 2) Hoặc số lượng thông báo tăng lên
-          if (newest.id !== lastSeenId.current || count > prevCount.current) {
-            const toastPayload: ToastData = {
-              title: newest.title,
-              body: newest.body,
-              type: newest.type,
-              referenceId: newest.referenceId,
-              actorName: newest.actorName,
-              actorAvatarUrl: newest.actorAvatarUrl,
-            };
-            showToast(toastPayload);
-            showWebSystemNotification(newest.title, newest.body, () => {
-              const target = notificationTarget(toastPayload);
-              if (target) {
-                router.push(
-                  (target.params
-                    ? { pathname: target.pathname, params: target.params }
-                    : target.pathname) as any
-                );
-              }
-            });
-            if (
-              typeof newest.type === 'string' &&
-              (newest.type.startsWith('ASSIGNMENT_') || newest.type.startsWith('APPOINTMENT_'))
-            ) {
-              void syncLocalReminders();
-            }
-            lastSeenId.current = newest.id;
+        setNotifications(data);
+        if (data.length > 0) {
+          saveNotificationsToLocal(data).catch(() => {});
+        }
+        if (seedSeenOnly) {
+          data.forEach((n) => {
+            if (n?.id) seenIdsRef.current.add(String(n.id));
+          });
+        } else {
+          const newestUnread = data.find((n) => !n.isRead);
+          if (newestUnread) {
+            triggerNotificationToast(newestUnread);
           }
         }
-
-        prevCount.current = count;
-        setUnreadCount(count);
       } catch {
-        // Bỏ qua lỗi polling
+        // Bỏ qua lỗi mạng tạm thời
       }
     };
 
-    // Poll ngay lần đầu
-    poll();
-    const id = setInterval(poll, 10000); // 10s để phản hồi cực nhanh như tin nhắn
-    return () => clearInterval(id);
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer) return;
+      const delay = computeReconnectDelayMs(reconnectAttempt);
+      reconnectAttempt += 1;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        void connectSse();
+      }, delay);
+    };
+
+    const connectSse = async () => {
+      if (disposed) return;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      abortController?.abort();
+      abortController = new AbortController();
+      const currentController = abortController;
+
+      await subscribeNotificationStream(
+        {
+          onConnected: (serverUnread) => {
+            if (disposed || currentController.signal.aborted) return;
+            reconnectAttempt = 0;
+            setRealtimeConnected(true);
+            setUnreadCount(serverUnread);
+          },
+          onNotification: (notif, serverUnread) => {
+            if (disposed || currentController.signal.aborted) return;
+            upsertNotification(notif, serverUnread);
+            const latestList = useNotificationStore.getState().notifications;
+            if (latestList.length > 0) {
+              saveNotificationsToLocal(latestList as any).catch(() => {});
+            }
+            triggerNotificationToast(notif);
+          },
+          onUnreadCount: (serverUnread) => {
+            if (disposed || currentController.signal.aborted) return;
+            setUnreadCount(serverUnread);
+          },
+          onDisconnected: () => {
+            if (disposed || currentController.signal.aborted) return;
+            setRealtimeConnected(false);
+            scheduleReconnect();
+          },
+        },
+        currentController.signal,
+      );
+    };
+
+    void loadInitial(true);
+    void connectSse();
+
+    // Fallback polling 60s chỉ khi SSE đang mất kết nối
+    const fallbackTimer = setInterval(() => {
+      if (!useNotificationStore.getState().realtimeConnected) {
+        void loadInitial(false);
+      }
+    }, FALLBACK_POLL_MS);
+
+    // Tự nối lại ngay khi người dùng quay lại app
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && !useNotificationStore.getState().realtimeConnected) {
+        reconnectAttempt = 0;
+        void connectSse();
+      }
+    });
+
+    return () => {
+      disposed = true;
+      setRealtimeConnected(false);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      clearInterval(fallbackTimer);
+      abortController?.abort();
+      appStateSub.remove();
+    };
   }, [isAuthenticated, user?.email]);
 
   // ── Hiện toast ─────────────────────────────────────────────────────────────

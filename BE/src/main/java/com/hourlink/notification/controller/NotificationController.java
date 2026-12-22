@@ -7,11 +7,14 @@ import com.hourlink.notification.service.ExpoPushService;
 import com.hourlink.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,14 @@ public class NotificationController {
     @GetMapping("/unread-count")
     public ApiResponse<Map<String, Long>> getUnreadCount() {
         return ApiResponse.success(Map.of("count", notificationService.getUnreadCount()));
+    }
+
+    @Operation(summary = "Luồng thông báo thời gian thực (SSE)")
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamNotifications(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("X-Accel-Buffering", "no");
+        return notificationService.subscribeMyNotifications();
     }
 
     @Operation(summary = "Đánh dấu một thông báo đã đọc")

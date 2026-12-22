@@ -110,47 +110,49 @@ function timeAgo(isoStr: string): string {
 export default function NotificationsScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const { setUnreadCount } = useNotificationStore();
+  const {
+    notifications,
+    realtimeConnected,
+    setNotifications,
+    markRead,
+    markAllRead,
+    setUnreadCount,
+  } = useNotificationStore();
+  const items = notifications as NotifItem[];
 
   const fetchNotifications = useCallback(async () => {
-    setLoading(true);
+    setLoading((prev) => (useNotificationStore.getState().notifications.length === 0 ? true : prev));
     try {
       const res = await NotificationApi.getAll();
       const data: NotifItem[] = res.data?.data ?? [];
-      setItems(data);
+      setNotifications(data);
       if (data.length > 0) {
         saveNotificationsToLocal(data).catch(() => {});
       }
-      // Cập nhật store
-      const unread = data.filter(n => !n.isRead).length;
-      setUnreadCount(unread);
     } catch (e) {
       console.warn('[Notifications] Lỗi tải thông báo từ mạng, nạp từ SQLite cục bộ:', e);
       const cached = await getLocalNotifications();
       if (cached.length > 0) {
-        setItems(cached);
-        const unread = cached.filter(n => !n.isRead).length;
+        setNotifications(cached);
+        const unread = cached.filter((n) => !n.isRead).length;
         setUnreadCount(unread);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setNotifications, setUnreadCount]);
 
   useFocusEffect(useCallback(() => { fetchNotifications(); }, [fetchNotifications]));
 
   const handleMarkRead = async (item: NotifItem) => {
     if (item.isRead) {
-      // Navigate ngay nếu đã đọc
       navigateToRef(item);
       return;
     }
     try {
       await NotificationApi.markRead(item.id);
-      setItems(prev => prev.map(n => n.id === item.id ? { ...n, isRead: true } : n));
-      setUnreadCount(Math.max(0, items.filter(n => !n.isRead).length - 1));
+      markRead(item.id);
       navigateToRef(item);
     } catch {
       navigateToRef(item);
@@ -171,8 +173,7 @@ export default function NotificationsScreen() {
   const handleMarkAllRead = async () => {
     try {
       await NotificationApi.markAllRead();
-      setItems(prev => prev.map(n => ({ ...n, isRead: true })));
-      setUnreadCount(0);
+      markAllRead();
     } catch {
       Alert.alert('Lỗi', 'Không thể đánh dấu đã đọc. Vui lòng thử lại.');
     }
@@ -236,7 +237,25 @@ export default function NotificationsScreen() {
           <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 4 }}>
-          <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Thông báo</Text>
+          <View style={styles.headerTitleRow}>
+            <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Thông báo</Text>
+            {realtimeConnected && (
+              <View
+                style={[
+                  styles.liveBadge,
+                  {
+                    backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ECFDF5',
+                    borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0',
+                  },
+                ]}
+              >
+                <View style={styles.liveDot} />
+                <Text style={[styles.liveText, { color: isDark ? '#6EE7B7' : '#047857' }]}>
+                  Trực tuyến
+                </Text>
+              </View>
+            )}
+          </View>
           {unreadCount > 0 && (
             <Text style={[styles.headerSub, { color: isDark ? colors.primary : '#047857' }]}>{unreadCount} thông báo chưa đọc</Text>
           )}
@@ -295,7 +314,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
   },
   navIcon: { padding: 4 },
+  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  liveBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 8, paddingVertical: 2,
+    borderRadius: 999, borderWidth: 1,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
+  liveText: { fontSize: 10.5, fontWeight: '700' },
   headerSub: { fontSize: 12, color: Colors.primary, marginTop: 1 },
   markAllBtn: {
     flexDirection: 'row', alignItems: 'center',
