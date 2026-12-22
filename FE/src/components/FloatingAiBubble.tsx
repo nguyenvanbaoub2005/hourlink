@@ -184,12 +184,6 @@ export default function FloatingAiBubble() {
                 <Text style={[styles.headerTitle, { color: colors.onSurface }]} numberOfLines={1}>
                   Trợ lý AI HourLink
                 </Text>
-                <View style={styles.statusRow}>
-                  <View style={styles.statusDot} />
-                  <Text style={[styles.headerSubtitle, { color: colors.onSurfaceVariant }]}>
-                    Trò chuyện nổi · Dữ liệu thật
-                  </Text>
-                </View>
               </View>
               <TouchableOpacity
                 onPress={resetChat}
@@ -323,21 +317,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 15,
     fontWeight: '700',
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 1,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#22C55E',
-  },
-  headerSubtitle: {
-    fontSize: 11.5,
   },
   headerIconBtn: {
     padding: 6,
