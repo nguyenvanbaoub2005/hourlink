@@ -12,6 +12,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import HelpRequestApi from '@api/helprequest';
+import GamificationApi, { type GamificationSummary } from '@api/gamification';
+import GamificationHomeCard from '@components/GamificationHomeCard';
+import { showAppAlert } from '@components/AppAlertModal';
 import UserApi from '@api/user';
 import AppointmentApi from '@api/appointment';
 import Logo from '@components/Logo';
@@ -60,6 +63,8 @@ export default function IndividualHomeScreen() {
   const [upcomingAppointments, setUpcomingAppointments] = useState<AppointmentItem[]>([]);
   const [pendingInvitations, setPendingInvitations] = useState<InvitationResponse[]>([]);
   const [assignmentSummary, setAssignmentSummary] = useState<AssignmentDashboardSummaryEntity | null>(null);
+  const [gamificationSummary, setGamificationSummary] = useState<GamificationSummary | null>(null);
+  const [claimingQuestCode, setClaimingQuestCode] = useState<string | null>(null);
   const [firstName, setFirstName] = useState<string>('Bạn');
   const [refreshing, setRefreshing] = useState(false);
   const { wallet, fetchWallet } = useWalletStore();
@@ -123,6 +128,42 @@ export default function IndividualHomeScreen() {
       setAssignmentSummary(dash);
     } catch {
       // bỏ qua
+    }
+
+    // Chuỗi thói quen & nhiệm vụ tuần (ẩn lỗi êm khi offline)
+    try {
+      const gamRes = await GamificationApi.getSummary();
+      setGamificationSummary(gamRes.data?.data ?? null);
+    } catch {
+      // bỏ qua
+    }
+  };
+
+  const handleClaimQuest = async (questCode: string) => {
+    if (claimingQuestCode) return;
+    setClaimingQuestCode(questCode);
+    try {
+      const res = await GamificationApi.claimQuest(questCode);
+      const data = res.data?.data;
+      if (data?.summary) {
+        setGamificationSummary(data.summary);
+      }
+      await fetchWallet();
+      showAppAlert({
+        type: 'success',
+        title: data?.newlyClaimed ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận thưởng trước đó',
+        message: data?.newlyClaimed
+          ? `Ví Time Credit của bạn đã được cộng +${data.rewardTc} TC (số dư mới: ${data.newWalletBalance.toFixed(1)} TC).`
+          : 'Nhiệm vụ này đã được nhận thưởng trong tuần.',
+      });
+    } catch (err: any) {
+      showAppAlert({
+        type: 'error',
+        title: 'Chưa thể nhận thưởng',
+        message: err?.response?.data?.message ?? 'Vui lòng kiểm tra kết nối và thử lại.',
+      });
+    } finally {
+      setClaimingQuestCode(null);
     }
   };
 
@@ -355,6 +396,17 @@ export default function IndividualHomeScreen() {
           )}
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </PressableScale>
+
+        {/* ── Chuỗi thói quen & Nhiệm vụ Tuần ──────────────────────────── */}
+        {gamificationSummary && (
+          <GamificationHomeCard
+            summary={gamificationSummary}
+            claimingCode={claimingQuestCode}
+            onClaim={(code) => void handleClaimQuest(code)}
+            onOpenLeaderboard={() => router.push('/profile/leaderboard' as any)}
+            onOpenQuestRoute={(route) => router.push(route as any)}
+          />
+        )}
       </FadeInView>
 
       {/* ── Lời mời mới ────────────────────────────────────────────────── */}

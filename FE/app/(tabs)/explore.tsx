@@ -325,6 +325,49 @@ export default function ExploreScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
+        {/* ── Bảng Vinh danh Cộng đồng ────────────────────────────────────── */}
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            marginHorizontal: Spacing.md,
+            marginTop: 12,
+            marginBottom: 4,
+            padding: 13,
+            borderRadius: Radius.lg,
+            borderWidth: 1,
+            backgroundColor: isDark ? 'rgba(245,158,11,0.14)' : '#FFFBEB',
+            borderColor: isDark ? 'rgba(251,191,36,0.38)' : '#FCD34D',
+          }}
+          activeOpacity={0.82}
+          onPress={() => router.push('/profile/leaderboard' as any)}
+          accessibilityRole="button"
+          accessibilityLabel="Mở Bảng Vinh danh Cộng đồng"
+        >
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              backgroundColor: isDark ? 'rgba(245,158,11,0.24)' : '#FEF3C7',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="trophy" size={20} color={isDark ? '#FBBF24' : '#D97706'} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14.5, fontWeight: '700', color: isDark ? '#FDE68A' : '#92400E' }}>
+              Bảng Vinh danh Cộng đồng
+            </Text>
+            <Text style={{ fontSize: 12, color: isDark ? '#FCD34D' : '#B45309', marginTop: 1 }}>
+              Top Mentor, Học viên & Tình nguyện viên nổi bật
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={isDark ? '#FBBF24' : '#B45309'} />
+        </TouchableOpacity>
+
         {/* ── Danh mục (Responsive 2 cột trên mobile, 4 cột trên màn rộng) ── */}
         <View style={styles.sectionContainer}>
           <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Danh mục</Text>

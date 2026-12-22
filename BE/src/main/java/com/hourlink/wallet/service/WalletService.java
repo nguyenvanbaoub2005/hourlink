@@ -424,6 +424,51 @@ public class WalletService {
         return true;
     }
 
+    /**
+     * Cộng thưởng nhiệm vụ tuần đúng một lần cho mỗi (user, questCode, periodKey).
+     * Khóa ví và dùng idempotency_key để chống cộng trùng và bảo toàn bất biến sổ cái:
+     * (balance + heldAmount) == (totalEarned - totalUsed).
+     */
+    @Transactional
+    public Wallet addQuestBonusCredit(
+            User user,
+            Double amount,
+            String description,
+            UUID claimId,
+            String questCode,
+            String periodKey) {
+        if (user == null || amount == null || !Double.isFinite(amount) || amount <= 0.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Thông tin thưởng nhiệm vụ tuần không hợp lệ.");
+        }
+        String idempotencyKey = "QUEST_BONUS:" + user.getId() + ":" + questCode + ":" + periodKey;
+        Wallet wallet = walletRepository.findByUserIdForUpdate(user.getId())
+                .orElseGet(() -> initWallet(user));
+
+        if (txRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return wallet;
+        }
+
+        double bonus = round2(amount);
+        wallet.setBalance(round2(wallet.getBalance() + bonus));
+        wallet.setTotalEarned(round2(wallet.getTotalEarned() + bonus));
+        wallet = walletRepository.save(wallet);
+
+        WalletTransaction transaction = WalletTransaction.builder()
+                .wallet(wallet)
+                .type(WalletTxType.BONUS)
+                .amount(bonus)
+                .balanceAfter(wallet.getBalance())
+                .description(description)
+                .referenceType("WEEKLY_QUEST")
+                .referenceId(claimId)
+                .idempotencyKey(idempotencyKey)
+                .build();
+        txRepository.save(transaction);
+
+        log.info("QUEST BONUS: +{} TC → user [{}] ({}:{})", bonus, user.getId(), questCode, periodKey);
+        return wallet;
+    }
+
     private User getCurrentUser() {
         String email = SecurityUtil.getCurrentUserEmail();
         return userRepository.findByEmail(email)

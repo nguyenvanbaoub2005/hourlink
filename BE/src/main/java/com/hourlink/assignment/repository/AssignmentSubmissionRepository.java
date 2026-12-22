@@ -2,8 +2,11 @@ package com.hourlink.assignment.repository;
 
 import com.hourlink.assignment.entity.AssignmentSubmission;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,4 +22,12 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     Optional<AssignmentSubmission> findByIdAndAssignment_Id(UUID id, UUID assignmentId);
 
     Optional<AssignmentSubmission> findTopByAssignment_IdOrderByAttemptNoDesc(UUID assignmentId);
+
+    @Query("""
+            SELECT s.submittedAt FROM AssignmentSubmission s
+            WHERE s.assignment.learner.id = :learnerId
+              AND s.assignment.deleted = false
+              AND s.late = false
+            """)
+    List<Instant> findOnTimeSubmittedAtByLearnerId(@Param("learnerId") UUID learnerId);
 }
