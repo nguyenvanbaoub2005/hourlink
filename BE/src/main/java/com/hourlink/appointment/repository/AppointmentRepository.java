@@ -119,4 +119,65 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
             @Param("userId") UUID userId,
             @Param("statuses") List<AppointmentStatus> statuses,
             Pageable pageable);
+
+    interface AppointmentLeaderboardRow {
+        UUID getUserId();
+        String getFullName();
+        String getAvatarUrl();
+        String getRegion();
+        Double getReputationScore();
+        Long getSessionCount();
+        Double getTotalHours();
+    }
+
+    @Query("""
+            SELECT a.appointmentDate FROM Appointment a
+            WHERE (a.provider.id = :userId OR a.receiver.id = :userId)
+              AND a.status = com.hourlink.appointment.enums.AppointmentStatus.COMPLETED
+            """)
+    List<LocalDate> findCompletedDatesByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT u.id AS userId,
+                   u.fullName AS fullName,
+                   u.avatarUrl AS avatarUrl,
+                   u.region AS region,
+                   u.reputationScore AS reputationScore,
+                   COUNT(a.id) AS sessionCount,
+                   COALESCE(SUM(a.timeCreditAmount), 0.0) AS totalHours
+            FROM Appointment a
+            JOIN a.provider u
+            WHERE a.status = com.hourlink.appointment.enums.AppointmentStatus.COMPLETED
+              AND u.isDeleted = false
+              AND u.isLocked = false
+              AND u.userType <> com.hourlink.user.enums.UserType.admin
+              AND (:sinceDate IS NULL OR a.appointmentDate >= :sinceDate)
+            GROUP BY u.id, u.fullName, u.avatarUrl, u.region, u.reputationScore
+            ORDER BY COUNT(a.id) DESC, COALESCE(SUM(a.timeCreditAmount), 0.0) DESC, u.reputationScore DESC
+            """)
+    List<AppointmentLeaderboardRow> findMentorLeaderboard(
+            @Param("sinceDate") LocalDate sinceDate,
+            Pageable pageable);
+
+    @Query("""
+            SELECT u.id AS userId,
+                   u.fullName AS fullName,
+                   u.avatarUrl AS avatarUrl,
+                   u.region AS region,
+                   u.reputationScore AS reputationScore,
+                   COUNT(a.id) AS sessionCount,
+                   COALESCE(SUM(a.timeCreditAmount), 0.0) AS totalHours
+            FROM Appointment a
+            JOIN a.receiver u
+            WHERE a.status = com.hourlink.appointment.enums.AppointmentStatus.COMPLETED
+              AND u.isDeleted = false
+              AND u.isLocked = false
+              AND u.userType <> com.hourlink.user.enums.UserType.admin
+              AND (:sinceDate IS NULL OR a.appointmentDate >= :sinceDate)
+            GROUP BY u.id, u.fullName, u.avatarUrl, u.region, u.reputationScore
+            ORDER BY COUNT(a.id) DESC, COALESCE(SUM(a.timeCreditAmount), 0.0) DESC, u.reputationScore DESC
+            """)
+    List<AppointmentLeaderboardRow> findLearnerAppointmentLeaderboard(
+            @Param("sinceDate") LocalDate sinceDate,
+            Pageable pageable);
 }

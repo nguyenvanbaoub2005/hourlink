@@ -83,4 +83,42 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID>, J
             @Param("statuses") Collection<AssignmentStatus> statuses,
             @Param("horizon") Instant horizon
     );
+
+    interface LearnerAssignmentLeaderboardRow {
+        UUID getUserId();
+        String getFullName();
+        String getAvatarUrl();
+        String getRegion();
+        Double getReputationScore();
+        Long getPassedCount();
+        Double getAvgScore();
+    }
+
+    @Query("""
+            SELECT COALESCE(a.latestGradedAt, a.latestSubmittedAt, a.updatedAt) FROM Assignment a
+            WHERE a.learner.id = :learnerId
+              AND a.deleted = false
+              AND (a.status = com.hourlink.assignment.enums.AssignmentStatus.PASSED OR a.latestGradedAt IS NOT NULL)
+            """)
+    List<Instant> findPassedOrGradedTimestampsByLearnerId(@Param("learnerId") UUID learnerId);
+
+    @Query("""
+            SELECT u.id AS userId,
+                   u.fullName AS fullName,
+                   u.avatarUrl AS avatarUrl,
+                   u.region AS region,
+                   u.reputationScore AS reputationScore,
+                   COUNT(a.id) AS passedCount,
+                   COALESCE(AVG(a.latestScore), 0.0) AS avgScore
+            FROM Assignment a
+            JOIN a.learner u
+            WHERE a.deleted = false
+              AND a.status = com.hourlink.assignment.enums.AssignmentStatus.PASSED
+              AND u.isDeleted = false
+              AND u.isLocked = false
+              AND u.userType <> com.hourlink.user.enums.UserType.admin
+              AND (:since IS NULL OR COALESCE(a.latestGradedAt, a.updatedAt) >= :since)
+            GROUP BY u.id, u.fullName, u.avatarUrl, u.region, u.reputationScore
+            """)
+    List<LearnerAssignmentLeaderboardRow> findLearnerAssignmentLeaderboard(@Param("since") Instant since);
 }
