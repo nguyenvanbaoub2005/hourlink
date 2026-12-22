@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, Alert, Image, Modal, ScrollView,
-  Platform, Linking, TextInput
+  Platform, TextInput
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import SkillApi from '@api/skill';
 import { useTheme, type ColorScheme } from '@theme';
 import { safeGoBack } from '@utils/navigation';
+import { openExternalUrlSafe } from '@utils/shareText';
 import {
   analyzeEvidenceImageOnDevice,
   type OnDeviceEvidenceAnalysis,
@@ -58,17 +59,20 @@ export default function SkillAttachmentsScreen() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   
   const [renameModalVisible, setRenameModalVisible] = useState(false);
-  const [fileToRename, setFileToRename] = useState<{uri: string, name: string, type: string} | null>(null);
+  const [fileToRename, setFileToRename] = useState<{uri: string, name: string, type: string, webFile?: File} | null>(null);
   const [newFileName, setNewFileName] = useState('');
   const [onDeviceAnalysis, setOnDeviceAnalysis] = useState<OnDeviceEvidenceAnalysis | null>(null);
 
   const fetchAttachments = useCallback(async () => {
-    if (!skillId) return;
+    if (!skillId) {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await SkillApi.getAttachments(skillId);
       setAttachments(res.data?.data ?? []);
     } catch (e) {
-      console.error('Lỗi tải attachments:', e);
+      console.warn('Lỗi tải attachments:', e);
     } finally {
       setLoading(false);
     }
@@ -79,16 +83,26 @@ export default function SkillAttachmentsScreen() {
   }, [fetchAttachments]);
 
   // ── Upload ──────────────────────────────────────────────────────────────────
-  const uploadFile = async (uri: string, name: string, type: string) => {
+  const uploadFile = async (uri: string, name: string, type: string, webFile?: File) => {
     if (!skillId) return;
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append('file', {
-        uri: Platform.OS === 'ios' ? uri.replace('file://', '') : uri,
-        name: name,
-        type: type,
-      } as any);
+      if (Platform.OS === 'web') {
+        if (webFile) {
+          formData.append('file', webFile, name);
+        } else {
+          const resp = await fetch(uri);
+          const blob = await resp.blob();
+          formData.append('file', blob, name);
+        }
+      } else {
+        formData.append('file', {
+          uri: Platform.OS === 'ios' ? uri.replace('file://', '') : uri,
+          name: name,
+          type: type,
+        } as any);
+      }
 
       await SkillApi.uploadAttachment(skillId, formData);
       Alert.alert('Thành công', 'File đã được upload!');
@@ -102,54 +116,70 @@ export default function SkillAttachmentsScreen() {
   };
 
   const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Cần quyền truy cập', 'Vui lòng cấp quyền truy cập ảnh trong cài đặt.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false,
-      quality: 0.85,
-    });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const name = asset.fileName ?? `image_${Date.now()}.jpg`;
-      const type = asset.mimeType ?? 'image/jpeg';
-      const analysis = await analyzeEvidenceImageOnDevice(
-        {
-          uri: asset.uri,
-          width: asset.width,
-          height: asset.height,
-          fileSize: asset.fileSize,
-          fileName: asset.fileName,
-          mimeType: asset.mimeType,
-        },
-        skillName || 'Kỹ năng',
-      );
-      setOnDeviceAnalysis(analysis);
-      setFileToRename({ uri: asset.uri, name, type });
-      setNewFileName(analysis.suggestedTitle);
-      setRenameModalVisible(true);
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Cần quyền truy cập', 'Vui lòng cấp quyền truy cập ảnh trong cài đặt.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        const name = asset.fileName ?? `image_${Date.now()}.jpg`;
+        const type = asset.mimeType ?? 'image/jpeg';
+        const analysis = await analyzeEvidenceImageOnDevice(
+          {
+            uri: asset.uri,
+            width: asset.width,
+            height: asset.height,
+            fileSize: asset.fileSize,
+            fileName: asset.fileName,
+            mimeType: asset.mimeType,
+          },
+          skillName || 'Kỹ năng',
+        );
+        setOnDeviceAnalysis(analysis);
+        setFileToRename({ uri: asset.uri, name, type, webFile: (asset as any).file });
+        setNewFileName(analysis.suggestedTitle);
+        setRenameModalVisible(true);
+      }
+    } catch (e) {
+      console.warn('Lỗi chọn ảnh minh chứng:', e);
+      Alert.alert('Lỗi', 'Không thể chọn tệp lúc này. Vui lòng thử lại.');
     }
   };
 
   const pickDocument = async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-powerpoint',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      ],
-      copyToCacheDirectory: true,
-    });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      setFileToRename({ uri: asset.uri, name: asset.name, type: asset.mimeType ?? 'application/octet-stream' });
-      setNewFileName(asset.name);
-      setRenameModalVisible(true);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.ms-powerpoint',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ],
+        copyToCacheDirectory: true,
+      });
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        setOnDeviceAnalysis(null);
+        setFileToRename({
+          uri: asset.uri,
+          name: asset.name,
+          type: asset.mimeType ?? 'application/octet-stream',
+          webFile: (asset as any).file,
+        });
+        setNewFileName(asset.name);
+        setRenameModalVisible(true);
+      }
+    } catch (e) {
+      console.warn('Lỗi chọn tài liệu minh chứng:', e);
+      Alert.alert('Lỗi', 'Không thể chọn tệp lúc này. Vui lòng thử lại.');
     }
   };
 
@@ -196,7 +226,7 @@ export default function SkillAttachmentsScreen() {
     return (
       <TouchableOpacity
         style={styles.card}
-        onPress={() => isImage ? setPreviewImage(item.fileUrl) : Linking.openURL(item.fileUrl)}
+        onPress={() => isImage ? setPreviewImage(item.fileUrl) : void openExternalUrlSafe(item.fileUrl, 'Không mở được tài liệu')}
         activeOpacity={0.85}
       >
         {/* Thumbnail / Icon */}
@@ -318,7 +348,7 @@ export default function SkillAttachmentsScreen() {
       </Modal>
 
       {/* Rename Modal */}
-      <Modal visible={renameModalVisible} transparent animationType="fade" onRequestClose={() => setRenameModalVisible(false)}>
+      <Modal visible={renameModalVisible} transparent animationType="fade" onRequestClose={() => { setRenameModalVisible(false); setOnDeviceAnalysis(null); setFileToRename(null); }}>
         <View style={styles.renameOverlay}>
           <View style={styles.renameBox}>
             <Text style={styles.renameTitle}>Đổi tên file</Text>
@@ -353,7 +383,7 @@ export default function SkillAttachmentsScreen() {
               selectTextOnFocus
             />
             <View style={styles.renameActions}>
-              <TouchableOpacity style={[styles.renameBtn, styles.renameCancel]} onPress={() => { setRenameModalVisible(false); setFileToRename(null); }}>
+              <TouchableOpacity style={[styles.renameBtn, styles.renameCancel]} onPress={() => { setRenameModalVisible(false); setOnDeviceAnalysis(null); setFileToRename(null); }}>
                 <Text style={styles.renameCancelText}>Hủy</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.renameBtn, styles.renameConfirm]} onPress={async () => {
@@ -365,7 +395,8 @@ export default function SkillAttachmentsScreen() {
                 if (ext && !finalName.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) {
                   finalName = `${finalName}.${ext}`;
                 }
-                await uploadFile(fileToRename.uri, finalName, fileToRename.type);
+                await uploadFile(fileToRename.uri, finalName, fileToRename.type, fileToRename.webFile);
+                setOnDeviceAnalysis(null);
                 setFileToRename(null);
               }}>
                 <Text style={styles.renameConfirmText}>Tải lên</Text>

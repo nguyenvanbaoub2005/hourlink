@@ -21,7 +21,7 @@ export default function SkillsScreen() {
         setSkills(res.data.data);
       }
     } catch (error) {
-      console.error('Lỗi khi tải kỹ năng:', error);
+      console.warn('Lỗi khi tải kỹ năng:', error);
     } finally {
       setLoading(false);
     }
@@ -37,7 +37,7 @@ export default function SkillsScreen() {
       setSkills(prev => prev.map(s => s.id === id ? { ...s, status: currentStatus === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' } : s));
       await SkillApi.toggleVisibility(id);
     } catch (error) {
-      console.error('Lỗi khi cập nhật trạng thái:', error);
+      console.warn('Lỗi khi cập nhật trạng thái:', error);
       // Revert if failed
       fetchSkills();
     }

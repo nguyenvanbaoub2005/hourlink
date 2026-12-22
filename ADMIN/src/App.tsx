@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useThemeStore } from '@/store/themeStore';
 import AdminLayout from '@/components/layout/AdminLayout';
+import AdminErrorBoundary from '@/components/common/AdminErrorBoundary';
 
 const LoginPage = lazy(() => import('@/pages/login/LoginPage'));
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
@@ -74,7 +75,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AppRoutes />
+        <AdminErrorBoundary>
+          <AppRoutes />
+        </AdminErrorBoundary>
         <Toaster 
           position="top-right" 
           toastOptions={{

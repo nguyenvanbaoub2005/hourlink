@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Modal,
   StyleSheet,
   Text,
@@ -13,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import PracticeApi, { type PracticeAssessmentResponse } from '@api/practice';
 import { Colors, Radius, Spacing } from '@constants/Colors';
-import { shareTextSafe } from '@utils/shareText';
+import { openExternalUrlSafe, shareTextSafe } from '@utils/shareText';
 
 interface Props {
   appointmentId: string;
@@ -303,7 +302,7 @@ export default function SoftSkillPracticeCard({
               {!!practice.submissionLink && (
                 <TouchableOpacity
                   style={styles.linkRow}
-                  onPress={() => Linking.openURL(practice.submissionLink!)}
+                  onPress={() => void openExternalUrlSafe(practice.submissionLink, 'Không mở được liên kết bài nộp')}
                 >
                   <Ionicons name="link" size={15} color="#2563EB" />
                   <Text style={styles.linkText} numberOfLines={1}>

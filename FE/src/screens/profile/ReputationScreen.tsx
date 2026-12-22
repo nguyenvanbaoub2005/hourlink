@@ -40,7 +40,10 @@ export default function ReputationScreen() {
   }, [requestedTab]);
 
   const fetchData = async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     try {
       const [profRes, ratRes, badgRes, sysBadgRes] = await Promise.all([
         UserApi.getMyProfile(),
@@ -58,7 +61,7 @@ export default function ReputationScreen() {
       });
       setSystemBadges(sortedSys);
     } catch (e) {
-      console.error('Error fetching reputation data', e);
+      console.warn('Error fetching reputation data', e);
     } finally {
       setLoading(false);
     }
@@ -66,7 +69,7 @@ export default function ReputationScreen() {
 
   React.useEffect(() => {
     fetchData();
-  }, []);
+  }, [user?.id]);
 
   const onRefresh = async () => {
     setRefreshing(true);

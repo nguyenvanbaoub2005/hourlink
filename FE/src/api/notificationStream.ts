@@ -27,6 +27,12 @@ export async function subscribeNotificationStream(
     return;
   }
 
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const onAbort = () => {
+    reader?.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+
   try {
     const response = await expoFetch(`${Config.API_URL}/notifications/stream`, {
       method: 'GET',
@@ -42,7 +48,7 @@ export async function subscribeNotificationStream(
       return;
     }
 
-    const reader = response.body.getReader();
+    reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
 
@@ -73,5 +79,8 @@ export async function subscribeNotificationStream(
       return;
     }
     handlers.onDisconnected?.('network_error');
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    reader?.cancel().catch(() => {});
   }
 }

@@ -16,7 +16,6 @@ export interface SkillAttachmentResponse {
  * Base URL: /skills
  */
 const SkillApi = {
-  getSkills: () => api.get('/skill'),
   getMySkills: () => api.get('/skill/my-skills'),
   createSkill: (data: any) => api.post('/skill', data),
   updateSkill: (id: string, data: any) => api.put(`/skill/${id}`, data),

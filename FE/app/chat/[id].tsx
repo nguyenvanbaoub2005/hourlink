@@ -274,7 +274,10 @@ export default function ChatRoomScreen() {
 
   // ─── Tải lịch sử tin nhắn qua REST ──────────────────────────────────────
   const fetchMessages = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await ChatApi.getMessages(id, 0, 50);
       const raw: any[] = res.data?.data?.content ?? [];

@@ -229,9 +229,13 @@ export default function NotificationToast() {
             if (disposed || currentController.signal.aborted) return;
             setUnreadCount(serverUnread);
           },
-          onDisconnected: () => {
+          onDisconnected: (reason) => {
             if (disposed || currentController.signal.aborted) return;
             setRealtimeConnected(false);
+            if (reason === 'http_401') {
+              // Kích hoạt interceptor làm mới JWT (hoặc đăng xuất sạch nếu refresh token hết hạn)
+              void NotificationApi.getUnreadCount().catch(() => {});
+            }
             scheduleReconnect();
           },
         },

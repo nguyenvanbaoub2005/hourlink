@@ -2,7 +2,6 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Modal,
   RefreshControl,
   ScrollView,
@@ -33,6 +32,7 @@ import { promptAddToCalendar } from '@utils/calendarActions';
 import DateTimePickerModal from '@components/DateTimePickerModal';
 import AttachmentPickerSection from '@components/assignment/AttachmentPickerSection';
 import AttachmentPreviewModal from '@components/assignment/AttachmentPreviewModal';
+import { openExternalUrlSafe } from '@utils/shareText';
 import GradingPanel from '@components/assignment/GradingPanel';
 import ScoreSummaryCard from '@components/assignment/ScoreSummaryCard';
 import type {
@@ -114,7 +114,10 @@ export default function AssignmentDetailScreen() {
 
   const loadDetail = useCallback(
     async (isRefresh = false) => {
-      if (!assignmentId) return;
+      if (!assignmentId) {
+        setLoading(false);
+        return;
+      }
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       try {
@@ -463,7 +466,7 @@ export default function AssignmentDetailScreen() {
       {!!sub.submissionLink && (
         <TouchableOpacity
           style={[styles.linkBtn, { backgroundColor: isDark ? 'rgba(37,99,235,0.18)' : '#EFF6FF' }]}
-          onPress={() => Linking.openURL(sub.submissionLink!)}
+          onPress={() => void openExternalUrlSafe(sub.submissionLink, 'Không mở được liên kết bài nộp')}
         >
           <Ionicons name="link" size={16} color="#2563EB" />
           <Text style={styles.linkText} numberOfLines={1}>

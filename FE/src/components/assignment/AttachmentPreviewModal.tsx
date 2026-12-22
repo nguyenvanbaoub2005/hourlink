@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Modal,
   Platform,
   StyleSheet,
@@ -15,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '@theme';
+import { openExternalUrlSafe } from '@utils/shareText';
 import type { AssignmentAttachment } from '@domain/entities/Assignment';
 import {
   buildInAppDocumentPreviewUrl,
@@ -167,7 +167,7 @@ export default function AttachmentPreviewModal({
 
   const kind = resolveAttachmentKind(current);
   const openExternal = () => {
-    Linking.openURL(current.url).catch(() => {});
+    void openExternalUrlSafe(current.url, 'Không mở được tệp đính kèm');
   };
 
   const canPrev = index > 0;

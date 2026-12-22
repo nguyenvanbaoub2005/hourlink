@@ -67,7 +67,10 @@ export default function AppointmentDetailScreen() {
   const [allRatings, setAllRatings] = useState<RatingResponse[]>([]);
 
   const fetchDetail = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await AppointmentApi.getById(id);
@@ -89,7 +92,7 @@ export default function AppointmentDetailScreen() {
         }
       }
     } catch (err: any) {
-      console.error('Error fetching appointment detail:', err);
+      console.warn('Error fetching appointment detail:', err);
       Alert.alert('Lỗi', 'Không thể tải thông tin lịch hẹn.');
     } finally {
       setLoading(false);

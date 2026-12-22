@@ -55,32 +55,37 @@ export default function EditProfileScreen() {
   };
 
   const handlePickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 1, // Chất lượng gốc, để ImageManipulator xử lý
-      // Không lấy base64 ở đây để tiết kiệm bộ nhớ
-    });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 1, // Chất lượng gốc, để ImageManipulator xử lý
+        // Không lấy base64 ở đây để tiết kiệm bộ nhớ
+      });
 
-    if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
+      if (!result.canceled && result.assets[0]) {
+        const uri = result.assets[0].uri;
 
-      // Nén & Resize ảnh avatar về 400x400 JPEG (Giải pháp 1)
-      const manipResult = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 400, height: 400 } }], // Thu nhỏ về 400x400px
-        {
-          compress: 0.7,                              // Nén 70% chất lượng
-          format: ImageManipulator.SaveFormat.JPEG,   // Xuất ra định dạng JPEG
-          base64: true,                               // Lấy chuỗi base64 từ ảnh đã nén
+        // Nén & Resize ảnh avatar về 400x400 JPEG (Giải pháp 1)
+        const manipResult = await ImageManipulator.manipulateAsync(
+          uri,
+          [{ resize: { width: 400, height: 400 } }], // Thu nhỏ về 400x400px
+          {
+            compress: 0.7,                              // Nén 70% chất lượng
+            format: ImageManipulator.SaveFormat.JPEG,   // Xuất ra định dạng JPEG
+            base64: true,                               // Lấy chuỗi base64 từ ảnh đã nén
+          }
+        );
+
+        if (manipResult.base64) {
+          const base64Img = `data:image/jpeg;base64,${manipResult.base64}`;
+          setProfile({ ...profile, avatarUrl: base64Img });
         }
-      );
-
-      if (manipResult.base64) {
-        const base64Img = `data:image/jpeg;base64,${manipResult.base64}`;
-        setProfile({ ...profile, avatarUrl: base64Img });
       }
+    } catch (error) {
+      console.warn('Không thể xử lý ảnh đại diện:', error);
+      Alert.alert('Lỗi', 'Không thể xử lý ảnh này. Vui lòng thử chọn ảnh JPG/PNG khác.');
     }
   };
 

@@ -36,7 +36,10 @@ export default function QrScanScreen() {
   const [scanned, setScanned] = useState<boolean>(false);
 
   const fetchVerificationCode = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await AppointmentApi.generateVerification(id);
@@ -44,12 +47,43 @@ export default function QrScanScreen() {
         setVerification(res.data.data);
       }
     } catch (err: any) {
-      console.error('Error generating verification code:', err);
+      console.warn('Error generating verification code:', err);
       Alert.alert('Lỗi', 'Không thể tạo mã xác nhận QR. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
   }, [id]);
+
+  const requestCameraPermissionSafe = useCallback(async () => {
+    if (Platform.OS !== 'web' && permission && !permission.granted && !permission.canAskAgain) {
+      Alert.alert(
+        'Quyền bị từ chối',
+        'Bạn đã từ chối quyền truy cập Camera. Vui lòng mở Cài đặt thiết bị để cấp quyền.',
+        [
+          { text: 'Hủy', style: 'cancel' },
+          { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+    try {
+      const res = await requestPermission();
+      if (Platform.OS === 'web' && !res?.granted) {
+        Alert.alert(
+          'Chưa có quyền Camera trên trình duyệt',
+          'Bạn hãy bật quyền Camera trên thanh địa chỉ trình duyệt, hoặc nhập mã xác thực thủ công ở ô bên dưới.'
+        );
+      }
+    } catch (err) {
+      console.warn('Không thể yêu cầu quyền camera:', err);
+      Alert.alert(
+        'Không thể mở Camera',
+        Platform.OS === 'web'
+          ? 'Trình duyệt hiện không hỗ trợ mở Camera (hoặc đang chạy qua HTTP). Vui lòng nhập mã xác thực thủ công ở ô bên dưới.'
+          : 'Không thể khởi động Camera lúc này. Vui lòng nhập mã xác thực thủ công ở ô bên dưới.'
+      );
+    }
+  }, [permission, requestPermission]);
 
   useEffect(() => {
     fetchVerificationCode();
@@ -119,7 +153,9 @@ export default function QrScanScreen() {
           style={[styles.modeBtn, mode === 'SCAN' && styles.modeBtnActive]}
           onPress={() => {
             setMode('SCAN');
-            if (!permission?.granted) requestPermission();
+            if (!permission?.granted) {
+              void requestCameraPermissionSafe();
+            }
           }}
         >
           <Ionicons name="camera-outline" size={18} color={mode === 'SCAN' ? colors.primary : colors.textSecondary} />
@@ -183,30 +219,7 @@ export default function QrScanScreen() {
                   <Text style={styles.camMsg}>Cần quyền truy cập camera để quét mã QR</Text>
                   <TouchableOpacity 
                     style={styles.permBtn} 
-                    onPress={async () => {
-                      if (Platform.OS === 'web') {
-                        const res = await requestPermission();
-                        if (!res?.granted) {
-                          Alert.alert(
-                            'Chưa có quyền Camera trên trình duyệt',
-                            'Bạn hãy bật quyền Camera trên thanh địa chỉ trình duyệt, hoặc nhập mã xác thực thủ công ở ô bên dưới.'
-                          );
-                        }
-                        return;
-                      }
-                      if (!permission.canAskAgain) {
-                        Alert.alert(
-                          'Quyền bị từ chối', 
-                          'Bạn đã từ chối quyền truy cập Camera. Vui lòng mở Cài đặt thiết bị để cấp quyền.',
-                          [
-                            { text: 'Hủy', style: 'cancel' },
-                            { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() }
-                          ]
-                        );
-                      } else {
-                        await requestPermission();
-                      }
-                    }}
+                    onPress={() => void requestCameraPermissionSafe()}
                   >
                     <Text style={styles.permBtnText}>Cấp quyền Camera</Text>
                   </TouchableOpacity>
