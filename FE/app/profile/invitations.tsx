@@ -126,7 +126,7 @@ export default function InvitationsScreen() {
       setReceived(recRes.data?.data ?? []);
       setSent(sentRes.data?.data ?? []);
     } catch (e) {
-      console.error('Lỗi tải lời mời:', e);
+      console.warn('Lỗi tải lời mời:', e);
     } finally {
       setLoading(false);
     }

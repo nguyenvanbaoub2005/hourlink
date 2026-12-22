@@ -15,6 +15,7 @@ import { useTheme } from '@theme/ThemeContext';
 import type { ColorScheme } from '@theme/colors';
 import { useAuthStore } from '@store/authStore';
 import { useChatStore } from '@store/chatStore';
+import { useNotificationStore } from '@store/notificationStore';
 import CommunityApi from '@api/community';
 import ChatApi from '@api/chat';
 import type { ActivityResponse } from '@types';
@@ -25,6 +26,7 @@ export default function OrganizationHomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { totalUnread: chatUnread, setTotalUnread: setChatUnread } = useChatStore();
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,21 +81,38 @@ export default function OrganizationHomeScreen() {
               <Text style={styles.greeting}>Xin chào,</Text>
               <Text style={styles.name}>{user?.fullName || 'Tổ chức'}</Text>
             </View>
-            <TouchableOpacity
-              style={styles.chatButton}
-              onPress={() => router.push('/chat' as any)}
-              accessibilityRole="button"
-              accessibilityLabel={`Tin nhắn${chatUnread > 0 ? `, ${chatUnread} chưa đọc` : ''}`}
-            >
-              <Ionicons name="chatbubble-ellipses-outline" size={24} color={colors.textPrimary} />
-              {chatUnread > 0 && (
-                <View style={styles.chatBadge}>
-                  <Text style={styles.chatBadgeText}>
-                    {chatUnread > 99 ? '99+' : chatUnread}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.chatButton}
+                onPress={() => router.push('/notifications' as any)}
+                accessibilityRole="button"
+                accessibilityLabel={`Thông báo${unreadCount > 0 ? `, ${unreadCount} chưa đọc` : ''}`}
+              >
+                <Ionicons name="notifications-outline" size={23} color={colors.textPrimary} />
+                {unreadCount > 0 && (
+                  <View style={styles.chatBadge}>
+                    <Text style={styles.chatBadgeText}>
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.chatButton}
+                onPress={() => router.push('/chat' as any)}
+                accessibilityRole="button"
+                accessibilityLabel={`Tin nhắn${chatUnread > 0 ? `, ${chatUnread} chưa đọc` : ''}`}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={24} color={colors.textPrimary} />
+                {chatUnread > 0 && (
+                  <View style={styles.chatBadge}>
+                    <Text style={styles.chatBadgeText}>
+                      {chatUnread > 99 ? '99+' : chatUnread}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={styles.stats}>
@@ -177,6 +196,7 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
   screen: { flex: 1, backgroundColor: colors.bgScreen },
   container: { padding: Spacing.lg, paddingBottom: 40 },
   welcomeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   welcomeText: { flex: 1 },
   greeting: { color: colors.textSecondary },
   name: { fontSize: 23, fontWeight: 'bold', color: colors.textPrimary, marginTop: 2 },

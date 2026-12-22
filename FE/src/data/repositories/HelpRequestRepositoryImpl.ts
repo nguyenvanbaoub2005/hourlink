@@ -23,7 +23,7 @@ export class HelpRequestRepositoryImpl implements IHelpRequestRepository {
 
   async getAll(): Promise<HelpRequestEntity[]> {
     try {
-      const res = await HelpRequestApi.getRequests();
+      const res = await HelpRequestApi.getMyRequests();
       const rawList = res.data?.data || [];
       return rawList.map(EntityMapper.toHelpRequestEntity);
     } catch {
@@ -34,7 +34,7 @@ export class HelpRequestRepositoryImpl implements IHelpRequestRepository {
 
   async getById(id: string): Promise<HelpRequestEntity | null> {
     try {
-      const res = await HelpRequestApi.getRequests();
+      const res = await HelpRequestApi.getMyRequests();
       const item = res.data?.data?.find((r) => r.id === id);
       return item ? EntityMapper.toHelpRequestEntity(item) : null;
     } catch {

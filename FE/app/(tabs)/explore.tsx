@@ -185,7 +185,7 @@ export default function ExploreScreen() {
       const res = await RatingApi.getRatingsReceived(userId, 0, 10);
       setTutorRatings(res.data?.data?.content || []);
     } catch (error) {
-      console.error("Error fetching tutor ratings", error);
+      console.warn("Error fetching tutor ratings", error);
     } finally {
       setLoadingRatings(false);
     }

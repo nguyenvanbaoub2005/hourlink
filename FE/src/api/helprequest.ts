@@ -28,7 +28,6 @@ export interface HelpRequestResponse {
  * Base URL: /help-requests
  */
 const HelpRequestApi = {
-  getRequests: () => api.get<ApiResponse<HelpRequestResponse[]>>('/help-request'),
   getMyRequests: () => api.get<ApiResponse<HelpRequestResponse[]>>('/help-request/my-requests'),
   createRequest: (data: any) => api.post('/help-request', data),
   updateRequest: (id: string, data: any) => api.put<ApiResponse<HelpRequestResponse>>(`/help-request/${id}`, data),

@@ -26,7 +26,7 @@ export default function CommunityHomeScreen() {
       const res = await CommunityApi.getCommunityFeed(0, 50);
       setActivities(res.data?.data?.content || []);
     } catch (e) {
-      console.error('Lỗi tải hoạt động cộng đồng:', e);
+      console.warn('Lỗi tải hoạt động cộng đồng:', e);
     } finally {
       setLoading(false);
     }

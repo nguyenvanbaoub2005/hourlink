@@ -31,7 +31,10 @@ export default function OtpInputScreen() {
   const [otpCode, setOtpCode] = useState<string>('');
 
   const fetchVerificationCode = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await AppointmentApi.generateVerification(id);
@@ -39,7 +42,7 @@ export default function OtpInputScreen() {
         setVerification(res.data.data);
       }
     } catch (err: any) {
-      console.error('Error generating verification code:', err);
+      console.warn('Error generating verification code:', err);
       Alert.alert('Lỗi', 'Không thể tạo mã OTP. Vui lòng thử lại.');
     } finally {
       setLoading(false);

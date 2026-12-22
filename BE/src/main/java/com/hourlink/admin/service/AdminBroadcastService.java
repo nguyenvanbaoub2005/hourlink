@@ -9,11 +9,13 @@ import com.hourlink.admin.enums.BroadcastAudience;
 import com.hourlink.admin.repository.AdminBroadcastRepository;
 import com.hourlink.common.exception.AppException;
 import com.hourlink.common.exception.ErrorCode;
+import com.hourlink.notification.dto.response.NotificationResponse;
 import com.hourlink.notification.entity.Notification;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.repository.NotificationRepository;
 import com.hourlink.notification.repository.UserPushTokenRepository;
 import com.hourlink.notification.service.ExpoPushService;
+import com.hourlink.notification.service.NotificationStreamService;
 import com.hourlink.user.entity.User;
 import com.hourlink.user.enums.UserType;
 import com.hourlink.user.repository.UserRepository;
@@ -55,6 +57,26 @@ public class AdminBroadcastService {
     private final UserPushTokenRepository userPushTokenRepository;
     private final ExpoPushService expoPushService;
     private final AdminAuditService adminAuditService;
+    private final NotificationStreamService notificationStreamService;
+
+    private record RealtimeDelivery(UUID userId, NotificationResponse response, long unreadCount) {}
+
+    public AdminBroadcastService(
+            AdminBroadcastRepository broadcastRepository,
+            UserRepository userRepository,
+            NotificationRepository notificationRepository,
+            UserPushTokenRepository userPushTokenRepository,
+            @Nullable ExpoPushService expoPushService,
+            @Nullable AdminAuditService adminAuditService) {
+        this(
+                broadcastRepository,
+                userRepository,
+                notificationRepository,
+                userPushTokenRepository,
+                expoPushService,
+                adminAuditService,
+                null);
+    }
 
     @Autowired
     public AdminBroadcastService(
@@ -63,13 +85,15 @@ public class AdminBroadcastService {
             NotificationRepository notificationRepository,
             UserPushTokenRepository userPushTokenRepository,
             @Nullable ExpoPushService expoPushService,
-            @Nullable AdminAuditService adminAuditService) {
+            @Nullable AdminAuditService adminAuditService,
+            @Nullable NotificationStreamService notificationStreamService) {
         this.broadcastRepository = broadcastRepository;
         this.userRepository = userRepository;
         this.notificationRepository = notificationRepository;
         this.userPushTokenRepository = userPushTokenRepository;
         this.expoPushService = expoPushService;
         this.adminAuditService = adminAuditService;
+        this.notificationStreamService = notificationStreamService;
     }
 
     public AdminBroadcastOverviewResponse getOverview() {
@@ -168,6 +192,7 @@ public class AdminBroadcastService {
         broadcast = broadcastRepository.save(broadcast);
 
         UUID broadcastId = broadcast.getId();
+        List<RealtimeDelivery> realtimeDeliveries = new ArrayList<>();
         if (!recipients.isEmpty()) {
             List<Notification> notifications = new ArrayList<>(recipients.size());
             for (User recipient : recipients) {
@@ -181,27 +206,56 @@ public class AdminBroadcastService {
                         .isRead(false)
                         .build());
             }
-            notificationRepository.saveAll(notifications);
+            List<Notification> savedNotifications = notificationRepository.saveAll(notifications);
+            if (savedNotifications == null || savedNotifications.isEmpty()) {
+                savedNotifications = notifications;
+            }
+
+            if (notificationStreamService != null) {
+                for (Notification saved : savedNotifications) {
+                    User recipient = saved.getUser();
+                    UUID recipientId = recipient != null ? recipient.getId() : null;
+                    if (recipientId == null || !notificationStreamService.hasActiveSubscribers(recipientId)) {
+                        continue;
+                    }
+                    NotificationResponse payload = NotificationResponse.builder()
+                            .id(saved.getId())
+                            .type(NotificationType.SYSTEM_BROADCAST)
+                            .title(title)
+                            .body(body)
+                            .actorId(admin != null ? admin.getId() : null)
+                            .actorName(admin != null ? admin.getFullName() : null)
+                            .actorAvatarUrl(admin != null ? admin.getAvatarUrl() : null)
+                            .referenceId(broadcastId)
+                            .isRead(false)
+                            .createdAt(saved.getCreatedAt() != null ? saved.getCreatedAt() : Instant.now())
+                            .build();
+                    long unreadCount = recipient.getEmail() != null
+                            ? notificationRepository.countByUser_EmailAndIsReadFalse(recipient.getEmail())
+                            : 1L;
+                    realtimeDeliveries.add(new RealtimeDelivery(recipientId, payload, unreadCount));
+                }
+            }
+        }
+
+        if (!realtimeDeliveries.isEmpty() && notificationStreamService != null) {
+            List<RealtimeDelivery> deliveriesCopy = List.copyOf(realtimeDeliveries);
+            runAfterCommit(() -> {
+                for (RealtimeDelivery delivery : deliveriesCopy) {
+                    notificationStreamService.pushNotification(
+                            delivery.userId(), delivery.response(), delivery.unreadCount());
+                }
+            });
         }
 
         if (!pushTargetUserIds.isEmpty() && expoPushService != null) {
             List<UUID> targetsCopy = List.copyOf(pushTargetUserIds);
-            Runnable dispatch = () -> {
+            runAfterCommit(() -> {
                 for (UUID targetUserId : targetsCopy) {
                     expoPushService.sendPushToUser(
                             targetUserId, NotificationType.SYSTEM_BROADCAST, title, body, broadcastId);
                 }
-            };
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        dispatch.run();
-                    }
-                });
-            } else {
-                dispatch.run();
-            }
+            });
         }
 
         if (adminAuditService != null) {
@@ -218,6 +272,19 @@ public class AdminBroadcastService {
         log.info("Admin {} sent broadcast '{}' to {} users ({}) with {} push targets",
                 finalAdminEmail, title, recipients.size(), audience, pushTargetUserIds.size());
         return toResponse(broadcast);
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private UserType toUserType(BroadcastAudience audience) {

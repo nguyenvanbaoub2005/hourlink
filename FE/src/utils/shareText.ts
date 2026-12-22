@@ -102,6 +102,29 @@ export async function shareTextSafe(payload: ShareTextPayload): Promise<boolean>
   return false;
 }
 
+const ALLOWED_EXTERNAL_SCHEMES = /^(https?:|mailto:|tel:)/i;
+const UNSAFE_OR_EXPLICIT_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/**
+ * Chuẩn hóa liên kết ngoài trước khi mở trên Web / Mobile.
+ * - Giữ nguyên `http://`, `https://`, `mailto:`, `tel:`
+ * - Tự thêm `https://` nếu người dùng chỉ dán domain (VD: `drive.google.com/...`)
+ * - Chặn schema nguy hiểm như `javascript:`, `data:` hoặc chuỗi rỗng (trả về `null`).
+ */
+export function normalizeExternalUrl(raw?: string | null): string | null {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) {
+    return null;
+  }
+  if (ALLOWED_EXTERNAL_SCHEMES.test(trimmed)) {
+    return trimmed;
+  }
+  if (UNSAFE_OR_EXPLICIT_SCHEME.test(trimmed)) {
+    return null;
+  }
+  return `https://${trimmed}`;
+}
+
 /**
  * Mở liên kết tài liệu / đường dẫn ngoài an toàn trên Web và Mobile.
  * Trên Web mở tab mới đồng bộ ngay trong user gesture để không bị trình duyệt chặn popup.
@@ -110,7 +133,8 @@ export async function openExternalUrlSafe(
   url?: string | null,
   errorTitle = 'Không mở được tài liệu'
 ): Promise<boolean> {
-  if (!url || !url.trim()) {
+  const normalizedUrl = normalizeExternalUrl(url);
+  if (!normalizedUrl) {
     showAppAlert({
       type: 'error',
       title: errorTitle,
@@ -120,12 +144,12 @@ export async function openExternalUrlSafe(
   }
 
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    const opened = window.open(normalizedUrl, '_blank', 'noopener,noreferrer');
     if (opened) {
       return true;
     }
     try {
-      await Linking.openURL(url);
+      await Linking.openURL(normalizedUrl);
       return true;
     } catch {
       showAppAlert({
@@ -138,7 +162,7 @@ export async function openExternalUrlSafe(
   }
 
   try {
-    const supported = await Linking.canOpenURL(url);
+    const supported = await Linking.canOpenURL(normalizedUrl);
     if (!supported) {
       showAppAlert({
         type: 'error',
@@ -147,7 +171,7 @@ export async function openExternalUrlSafe(
       });
       return false;
     }
-    await Linking.openURL(url);
+    await Linking.openURL(normalizedUrl);
     return true;
   } catch {
     showAppAlert({

@@ -112,7 +112,7 @@ export default function PostScreen() {
         const durOpt = DURATION_OPTIONS.find(d => d.minutes === durVal) || DURATION_OPTIONS[1];
         setSelectedDur(durOpt);
       } catch (e) {
-        console.error('Error parsing initialData:', e);
+        console.warn('Error parsing initialData:', e);
       }
     }
   }, [editId, initialData]);

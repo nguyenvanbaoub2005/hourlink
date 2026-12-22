@@ -5,6 +5,8 @@ import com.hourlink.appointment.enums.AppointmentStatus;
 import com.hourlink.appointment.repository.AppointmentRepository;
 import com.hourlink.common.exception.AppException;
 import com.hourlink.common.exception.ErrorCode;
+import com.hourlink.notification.enums.NotificationType;
+import com.hourlink.notification.service.NotificationService;
 import com.hourlink.rating.dto.request.RatingRequest;
 import com.hourlink.rating.dto.response.BadgeResponse;
 import com.hourlink.rating.dto.response.RatingResponse;
@@ -15,11 +17,12 @@ import com.hourlink.user.entity.UserBadge;
 import com.hourlink.user.repository.BadgeRepository;
 import com.hourlink.user.repository.UserBadgeRepository;
 import com.hourlink.user.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +40,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class RatingService {
 
     private final RatingRepository ratingRepository;
@@ -45,6 +47,30 @@ public class RatingService {
     private final UserRepository userRepository;
     private final BadgeRepository badgeRepository;
     private final UserBadgeRepository userBadgeRepository;
+    private final NotificationService notificationService;
+
+    public RatingService(RatingRepository ratingRepository,
+                         AppointmentRepository appointmentRepository,
+                         UserRepository userRepository,
+                         BadgeRepository badgeRepository,
+                         UserBadgeRepository userBadgeRepository) {
+        this(ratingRepository, appointmentRepository, userRepository, badgeRepository, userBadgeRepository, null);
+    }
+
+    @Autowired
+    public RatingService(RatingRepository ratingRepository,
+                         AppointmentRepository appointmentRepository,
+                         UserRepository userRepository,
+                         BadgeRepository badgeRepository,
+                         UserBadgeRepository userBadgeRepository,
+                         @Nullable NotificationService notificationService) {
+        this.ratingRepository = ratingRepository;
+        this.appointmentRepository = appointmentRepository;
+        this.userRepository = userRepository;
+        this.badgeRepository = badgeRepository;
+        this.userBadgeRepository = userBadgeRepository;
+        this.notificationService = notificationService;
+    }
 
     // ─── Badge codes — phải khớp với dữ liệu seed trong bảng badge ───────────
     private static final String BADGE_SESSION_1       = "SESSION_1";        // Hoàn thành >= 1 buổi
@@ -127,6 +153,21 @@ public class RatingService {
 
         // 9. Kiểm tra và trao Badge
         checkAndAwardBadges(reviewee);
+
+        // 10. Gửi thông báo thời gian thực cho người được đánh giá
+        if (notificationService != null) {
+            String comment = request.getComment() == null ? "" : request.getComment().trim();
+            String truncated = comment.length() > 80 ? comment.substring(0, 77) + "..." : comment;
+            String body = reviewer.getFullName() + " đã đánh giá bạn " + request.getOverallStars() + " sao"
+                    + (truncated.isEmpty() ? "." : ": \"" + truncated + "\"");
+            notificationService.createNotification(
+                    reviewee,
+                    reviewer,
+                    NotificationType.NEW_RATING,
+                    "Bạn nhận được đánh giá mới",
+                    body,
+                    appointmentId);
+        }
 
         return toResponse(saved);
     }

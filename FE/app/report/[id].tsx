@@ -29,7 +29,10 @@ export default function ReportDetailScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     const load = async () => {
       try {
         if (source === 'MESSAGE') {

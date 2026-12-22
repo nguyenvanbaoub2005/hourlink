@@ -183,8 +183,25 @@ export default function ProfileScreen() {
 
   if (!profile) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={{ color: colors.textMuted }}>Không thể tải hồ sơ</Text>
+      <SafeAreaView style={[styles.center, { backgroundColor: colors.background, paddingHorizontal: 24, gap: 12 }]}>
+        <Ionicons name="alert-circle-outline" size={44} color={colors.textMuted} />
+        <Text style={{ color: colors.textMuted, fontSize: 15, textAlign: 'center' }}>Không thể tải hồ sơ</Text>
+        <TouchableOpacity
+          onPress={() => {
+            setLoading(true);
+            void fetchAll();
+          }}
+          style={{
+            marginTop: 4,
+            paddingHorizontal: 20,
+            paddingVertical: 10,
+            borderRadius: 12,
+            backgroundColor: colors.primary,
+          }}
+          activeOpacity={0.85}
+        >
+          <Text style={{ color: colors.onPrimary, fontWeight: '700', fontSize: 14 }}>Thử lại</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }

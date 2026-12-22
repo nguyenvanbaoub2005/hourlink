@@ -589,10 +589,15 @@ export interface ConfirmParticipantsRequest {
 
 export interface Notification {
   id: string;
-  type: NotificationType;
+  type: NotificationType | string;
   title: string;
+  body?: string;
   content?: string;
+  referenceId?: string;
   relatedId?: string;
+  actorId?: string;
+  actorName?: string;
+  actorAvatarUrl?: string;
   isRead: boolean;
   createdAt: string;
 }
