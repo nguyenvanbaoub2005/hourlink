@@ -8,11 +8,13 @@ import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.enums.BroadcastAudience;
 import com.hourlink.admin.repository.AdminBroadcastRepository;
 import com.hourlink.common.exception.AppException;
+import com.hourlink.notification.dto.response.NotificationResponse;
 import com.hourlink.notification.entity.Notification;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.repository.NotificationRepository;
 import com.hourlink.notification.repository.UserPushTokenRepository;
 import com.hourlink.notification.service.ExpoPushService;
+import com.hourlink.notification.service.NotificationStreamService;
 import com.hourlink.user.entity.User;
 import com.hourlink.user.enums.UserType;
 import com.hourlink.user.repository.UserRepository;
@@ -45,6 +47,7 @@ class AdminBroadcastServiceTest {
     @Mock UserPushTokenRepository userPushTokenRepository;
     @Mock ExpoPushService expoPushService;
     @Mock AdminAuditService adminAuditService;
+    @Mock NotificationStreamService notificationStreamService;
 
     private AdminBroadcastService service;
 
@@ -193,6 +196,62 @@ class AdminBroadcastServiceTest {
         assertEquals(50L, overview.allUsersCount());
         assertEquals(42L, overview.individualCount());
         assertEquals(8L, overview.organizationCount());
+    }
+
+    @Test
+    void sendBroadcast_pushesRealtimeSseOnlyToOnlineSubscribers() {
+        AdminBroadcastService realtimeService = new AdminBroadcastService(
+                broadcastRepository,
+                userRepository,
+                notificationRepository,
+                userPushTokenRepository,
+                expoPushService,
+                adminAuditService,
+                notificationStreamService);
+
+        User admin = user("Admin", "admin@hourlink.vn", UserType.admin);
+        User onlineUser = user("Bảo", "bao@hourlink.vn", UserType.individual);
+        User offlineUser = user("Lan", "lan@hourlink.vn", UserType.individual);
+        UUID broadcastId = UUID.randomUUID();
+
+        when(userRepository.findByEmail("admin@hourlink.vn")).thenReturn(Optional.of(admin));
+        when(userRepository.findActiveNonAdminUsersByType(UserType.individual))
+                .thenReturn(List.of(onlineUser, offlineUser));
+        when(broadcastRepository.save(any(AdminBroadcast.class))).thenAnswer(inv -> {
+            AdminBroadcast b = inv.getArgument(0);
+            b.setId(broadcastId);
+            b.setCreatedAt(Instant.now());
+            return b;
+        });
+        when(notificationRepository.saveAll(any())).thenAnswer(inv -> {
+            List<Notification> items = inv.getArgument(0);
+            for (Notification n : items) {
+                n.setId(UUID.randomUUID());
+                n.setCreatedAt(Instant.now());
+            }
+            return items;
+        });
+        when(notificationStreamService.hasActiveSubscribers(onlineUser.getId())).thenReturn(true);
+        when(notificationStreamService.hasActiveSubscribers(offlineUser.getId())).thenReturn(false);
+        when(notificationRepository.countByUser_EmailAndIsReadFalse(onlineUser.getEmail())).thenReturn(3L);
+
+        realtimeService.sendBroadcast(
+                AdminBroadcastRequest.builder()
+                        .title("Thông báo bảo trì")
+                        .body("Hệ thống cập nhật lúc 21:00.")
+                        .audience(BroadcastAudience.INDIVIDUAL)
+                        .sendPush(false)
+                        .build(),
+                "admin@hourlink.vn");
+
+        ArgumentCaptor<NotificationResponse> respCaptor = ArgumentCaptor.forClass(NotificationResponse.class);
+        verify(notificationStreamService).pushNotification(
+                eq(onlineUser.getId()), respCaptor.capture(), eq(3L));
+        assertEquals(NotificationType.SYSTEM_BROADCAST, respCaptor.getValue().getType());
+        assertEquals("Thông báo bảo trì", respCaptor.getValue().getTitle());
+        assertEquals(broadcastId, respCaptor.getValue().getReferenceId());
+        verify(notificationStreamService, never()).pushNotification(
+                eq(offlineUser.getId()), any(), any(Long.class));
     }
 
     private User user(String name, String email, UserType type) {

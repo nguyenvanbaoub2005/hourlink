@@ -34,14 +34,17 @@ export async function subscribeNotificationStream(
   signal.addEventListener('abort', onAbort, { once: true });
 
   try {
-    const response = await expoFetch(`${Config.API_URL}/notifications/stream`, {
+    const fetchInit = {
       method: 'GET',
+      cache: 'no-store',
       headers: {
         Accept: 'text/event-stream',
+        'Cache-Control': 'no-cache',
         Authorization: `Bearer ${token}`,
       },
       signal,
-    });
+    } as any;
+    const response = await expoFetch(`${Config.API_URL}/notifications/stream`, fetchInit);
 
     if (!response.ok || !response.body) {
       handlers.onDisconnected?.(`http_${response.status}`);

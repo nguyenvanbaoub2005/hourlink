@@ -64,6 +64,10 @@ export function notificationTarget(
     return { pathname: '/profile/wallet' };
   }
 
+  if (type === 'NEW_RATING') {
+    return { pathname: '/profile/reputation' };
+  }
+
   if ([
     'ASSIGNMENT_ASSIGNED',
     'ASSIGNMENT_SUBMITTED',

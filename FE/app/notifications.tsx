@@ -81,6 +81,7 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   APPOINTMENT_DISPUTED:    { icon: 'alert',      color: '#EA580C' },
   APPOINTMENT_DISPUTE_RESOLVED: { icon: 'shield-checkmark', color: '#059669' },
   APPOINTMENT_REMINDER:    { icon: 'alarm',      color: '#D97706' },
+  NEW_RATING:              { icon: 'star',       color: '#9333EA' },
   COMMUNITY_CREDIT_AWARDED:{ icon: 'leaf',       color: '#059669' },
   WALLET_ADJUSTED:         { icon: 'wallet',     color: '#0D9488' },
   COMMUNITY_PARTICIPANT_ABSENT:{ icon: 'close',  color: '#DC2626' },

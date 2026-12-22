@@ -104,3 +104,46 @@ export function shouldTriggerToast(
   }
   return true;
 }
+
+/**
+ * Hợp nhất danh sách từ REST API với danh sách hiện tại trong store,
+ * giữ lại ở đầu mọi thông báo SSE mới đến chưa kịp có mặt trong phản hồi REST.
+ */
+export function mergeNotificationsPreservingRealtime<T extends { id: string }>(
+  serverList: T[],
+  currentList: T[]
+): T[] {
+  const serverIds = new Set<string>();
+  const dedupedServer: T[] = [];
+  for (const item of serverList) {
+    if (!item?.id || serverIds.has(item.id)) continue;
+    serverIds.add(item.id);
+    dedupedServer.push(item);
+  }
+
+  const realtimeOnly: T[] = [];
+  const seenLocal = new Set<string>();
+  for (const item of currentList) {
+    if (!item?.id || serverIds.has(item.id) || seenLocal.has(item.id)) continue;
+    seenLocal.add(item.id);
+    realtimeOnly.push(item);
+  }
+
+  return [...realtimeOnly, ...dedupedServer];
+}
+
+/**
+ * Xếp hàng FIFO cho banner thông báo nổi: chống trùng `id` và giới hạn độ dài hàng đợi.
+ */
+export function enqueueToastItem<T extends { id?: string }>(
+  queue: T[],
+  item: T,
+  maxSize = 6
+): T[] {
+  if (item.id && queue.some((existing) => existing.id === item.id)) {
+    return queue;
+  }
+  const safeMax = Math.max(1, Math.floor(maxSize));
+  const next = [...queue, item];
+  return next.length > safeMax ? next.slice(next.length - safeMax) : next;
+}

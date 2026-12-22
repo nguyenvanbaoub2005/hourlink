@@ -1,5 +1,7 @@
 import {
   computeReconnectDelayMs,
+  enqueueToastItem,
+  mergeNotificationsPreservingRealtime,
   parseNotificationStreamEvent,
   shouldTriggerToast,
 } from '../notificationRealtime';
@@ -82,5 +84,38 @@ describe('notificationRealtime utilities', () => {
     expect(seen.size).toBeLessThanOrEqual(200);
     expect(seen.has('id-1')).toBe(false);
     expect(seen.has('id-250')).toBe(true);
+  });
+
+  it('merges REST notification list while preserving newer realtime SSE items', () => {
+    const current = [
+      { id: 'live-1', title: 'Live' },
+      { id: 'old-1', title: 'Old local' },
+    ];
+    const server = [
+      { id: 'old-1', title: 'Old server' },
+      { id: 'old-2', title: 'Older server' },
+      { id: 'old-1', title: 'Duplicate server' },
+    ];
+
+    expect(mergeNotificationsPreservingRealtime(server, current)).toEqual([
+      { id: 'live-1', title: 'Live' },
+      { id: 'old-1', title: 'Old server' },
+      { id: 'old-2', title: 'Older server' },
+    ]);
+  });
+
+  it('queues floating toast items FIFO without duplicate IDs and respects maxSize', () => {
+    let queue: { id?: string; title: string }[] = [];
+    queue = enqueueToastItem(queue, { id: 'a', title: 'A' }, 3);
+    queue = enqueueToastItem(queue, { id: 'a', title: 'A dup' }, 3);
+    queue = enqueueToastItem(queue, { id: 'b', title: 'B' }, 3);
+    queue = enqueueToastItem(queue, { id: 'c', title: 'C' }, 3);
+    queue = enqueueToastItem(queue, { id: 'd', title: 'D' }, 3);
+
+    expect(queue).toEqual([
+      { id: 'b', title: 'B' },
+      { id: 'c', title: 'C' },
+      { id: 'd', title: 'D' },
+    ]);
   });
 });

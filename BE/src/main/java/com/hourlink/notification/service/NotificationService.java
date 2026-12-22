@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -198,7 +199,7 @@ public class NotificationService {
                 .actorAvatarUrl(n.getActor() != null ? n.getActor().getAvatarUrl() : null)
                 .referenceId(n.getReferenceId())
                 .isRead(n.getIsRead())
-                .createdAt(n.getCreatedAt())
+                .createdAt(n.getCreatedAt() != null ? n.getCreatedAt() : Instant.now())
                 .build();
     }
 }
