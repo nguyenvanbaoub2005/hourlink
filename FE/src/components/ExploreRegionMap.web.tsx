@@ -61,9 +61,10 @@ function buildLeafletHtml(
   const safePins = escapeJsonForScript(pins);
   const safeSelected = escapeJsonForScript(selectedId);
   const safeCenter = escapeJsonForScript(focusCenter);
-  const tileUrl = isDark
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-    : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+  const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const tileFilter = isDark
+    ? 'filter: invert(100%) hue-rotate(180deg) saturate(0.6) brightness(0.88) contrast(0.92);'
+    : 'filter: saturate(0.55) brightness(1.04) contrast(0.92);';
   const bg = isDark ? '#0f172a' : '#f1f5f9';
   const badgeBg = isDark ? '#1e293b' : '#0f172a';
 
@@ -75,6 +76,7 @@ function buildLeafletHtml(
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${bg}; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
+    .leaflet-tile-pane { ${tileFilter} }
     .leaflet-control-zoom { border: 1px solid ${isDark ? '#334155' : '#e2e8f0'} !important; border-radius: 12px !important; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.12) !important; }
     .leaflet-control-zoom a { background: ${isDark ? '#1e293b' : '#ffffff'} !important; color: ${isDark ? '#e2e8f0' : '#0f172a'} !important; border-color: ${isDark ? '#334155' : '#e2e8f0'} !important; }
     .hl-pin-wrap { position: relative; width: 52px; height: 56px; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.16s ease; }
@@ -125,8 +127,7 @@ function buildLeafletHtml(
       var map = L.map('map', { zoomControl: true }).setView([center.lat, center.lng], center.zoom);
 
       L.tileLayer('${tileUrl}', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap',
         maxZoom: 18
       }).addTo(map);
 
@@ -181,11 +182,22 @@ function buildLeafletHtml(
         bounds.push([p.lat, p.lng]);
       });
 
-      if (bounds.length > 1) {
-        map.fitBounds(bounds, { padding: [52, 52], maxZoom: 13 });
-      } else if (bounds.length === 1) {
-        map.setView(bounds[0], 13);
+      function fitToPins() {
+        map.invalidateSize(false);
+        if (bounds.length > 1) {
+          map.fitBounds(bounds, { padding: [56, 56], maxZoom: 14, animate: false });
+        } else if (bounds.length === 1) {
+          map.setView(bounds[0], 14, { animate: false });
+        }
       }
+
+      fitToPins();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(fitToPins);
+      }
+      window.addEventListener('load', fitToPins);
+      window.addEventListener('resize', fitToPins);
+      setTimeout(fitToPins, 120);
     })();
   </script>
 </body>
@@ -248,10 +260,10 @@ export default function ExploreRegionMap<T extends MappableSkillLike>({
   const focusCenter = useMemo(() => {
     if (selectedRegion.trim()) {
       const resolved = resolveRegionCenter(selectedRegion);
-      if (resolved) return { lat: resolved.lat, lng: resolved.lng, zoom: 13 };
+      if (resolved) return { lat: resolved.lat, lng: resolved.lng, zoom: 14 };
     }
     if (mapData.clusters.length === 1) {
-      return { lat: mapData.clusters[0].lat, lng: mapData.clusters[0].lng, zoom: 13 };
+      return { lat: mapData.clusters[0].lat, lng: mapData.clusters[0].lng, zoom: 14 };
     }
     return { lat: VIETNAM_DEFAULT_CENTER.lat, lng: VIETNAM_DEFAULT_CENTER.lng, zoom: 6 };
   }, [selectedRegion, mapData.clusters]);

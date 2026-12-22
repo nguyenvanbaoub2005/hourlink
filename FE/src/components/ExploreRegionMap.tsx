@@ -54,15 +54,15 @@ export default function ExploreRegionMap<T extends MappableSkillLike>({
     if (selectedRegion.trim()) {
       const center = resolveRegionCenter(selectedRegion);
       if (center) {
-        return { latitude: center.lat, longitude: center.lng, latitudeDelta: 0.06, longitudeDelta: 0.06 };
+        return { latitude: center.lat, longitude: center.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 };
       }
     }
     if (mapData.clusters.length === 1) {
       return {
         latitude: mapData.clusters[0].lat,
         longitude: mapData.clusters[0].lng,
-        latitudeDelta: 0.06,
-        longitudeDelta: 0.06,
+        latitudeDelta: 0.045,
+        longitudeDelta: 0.045,
       };
     }
     return {
@@ -143,7 +143,7 @@ export default function ExploreRegionMap<T extends MappableSkillLike>({
                 onPress={() => {
                   onSelectRegion(active ? '' : cluster.label);
                   mapRef.current?.animateToRegion(
-                    { latitude: cluster.lat, longitude: cluster.lng, latitudeDelta: 0.06, longitudeDelta: 0.06 },
+                    { latitude: cluster.lat, longitude: cluster.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 },
                     350
                   );
                 }}
