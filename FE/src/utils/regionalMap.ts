@@ -295,3 +295,47 @@ export function formatAvailableDays(days?: number[] | null): string {
   const unique = Array.from(new Set(days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))).sort((a, b) => a - b);
   return unique.map((d) => (d === 7 ? 'CN' : `T${d + 1}`)).join(', ');
 }
+
+export type ExploreSortBy = 'default' | 'reputation_desc' | 'sessions_desc';
+
+export const EXPLORE_SORT_OPTIONS: Array<{ value: ExploreSortBy; label: string }> = [
+  { value: 'default', label: 'Mặc định' },
+  { value: 'reputation_desc', label: 'Uy tín cao nhất' },
+  { value: 'sessions_desc', label: 'Nhiều buổi nhất' },
+];
+
+export function sortExploreSkills<T extends MappableSkillLike>(
+  skills: T[],
+  sortBy: ExploreSortBy
+): T[] {
+  const copy = [...skills];
+  if (sortBy === 'reputation_desc') {
+    return copy.sort((a, b) => {
+      const repDiff = (b.userReputationScore ?? 0) - (a.userReputationScore ?? 0);
+      if (repDiff !== 0) return repDiff;
+      return (b.userCompletedSessions ?? 0) - (a.userCompletedSessions ?? 0);
+    });
+  }
+  if (sortBy === 'sessions_desc') {
+    return copy.sort((a, b) => {
+      const sesDiff = (b.userCompletedSessions ?? 0) - (a.userCompletedSessions ?? 0);
+      if (sesDiff !== 0) return sesDiff;
+      return (b.userReputationScore ?? 0) - (a.userReputationScore ?? 0);
+    });
+  }
+  return copy;
+}
+
+export function countActiveExploreFilters(filters: {
+  format?: string | null;
+  dayOfWeek?: number | null;
+  region?: string | null;
+  sortBy?: ExploreSortBy;
+}): number {
+  let count = 0;
+  if (filters.format) count += 1;
+  if (filters.dayOfWeek !== null && filters.dayOfWeek !== undefined) count += 1;
+  if (filters.region && filters.region.trim().length > 0) count += 1;
+  if (filters.sortBy && filters.sortBy !== 'default') count += 1;
+  return count;
+}

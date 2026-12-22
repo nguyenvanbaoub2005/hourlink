@@ -1,9 +1,11 @@
 import {
   applyPrivacyBlur,
   buildRegionMapData,
+  countActiveExploreFilters,
   formatAvailableDays,
   normalizeRegionKey,
   resolveRegionCenter,
+  sortExploreSkills,
 } from '../regionalMap';
 
 describe('regionalMap utilities', () => {
@@ -60,5 +62,25 @@ describe('regionalMap utilities', () => {
     expect(formatAvailableDays([1, 6])).toBe('T2, T7');
     expect(formatAvailableDays([])).toBe('');
     expect(formatAvailableDays(undefined)).toBe('');
+  });
+
+  it('sorts explore skills without mutating the input array', () => {
+    const input = [
+      { id: '1', name: 'A', userReputationScore: 4.2, userCompletedSessions: 5 },
+      { id: '2', name: 'B', userReputationScore: 4.9, userCompletedSessions: 2 },
+      { id: '3', name: 'C', userReputationScore: 4.9, userCompletedSessions: 8 },
+      { id: '4', name: 'D', userReputationScore: 3.5, userCompletedSessions: 12 },
+    ];
+
+    expect(sortExploreSkills(input, 'default').map((s) => s.id)).toEqual(['1', '2', '3', '4']);
+    expect(sortExploreSkills(input, 'reputation_desc').map((s) => s.id)).toEqual(['3', '2', '1', '4']);
+    expect(sortExploreSkills(input, 'sessions_desc').map((s) => s.id)).toEqual(['4', '3', '1', '2']);
+    expect(input.map((s) => s.id)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('counts active explore filters accurately', () => {
+    expect(countActiveExploreFilters({ format: null, dayOfWeek: null, region: '', sortBy: 'default' })).toBe(0);
+    expect(countActiveExploreFilters({ format: 'ONLINE', dayOfWeek: 6, region: '  ', sortBy: 'default' })).toBe(2);
+    expect(countActiveExploreFilters({ format: 'BOTH', dayOfWeek: 7, region: 'Cần Thơ', sortBy: 'reputation_desc' })).toBe(4);
   });
 });
