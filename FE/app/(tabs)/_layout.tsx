@@ -3,7 +3,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '@store/authStore';
 import { useNotificationStore } from '@store/notificationStore';
 import { useTheme } from '@theme';
-import FloatingAiBubble from '@components/FloatingAiBubble';
 import { View, Text } from 'react-native';
 
 export default function TabsLayout() {
@@ -26,9 +25,8 @@ export default function TabsLayout() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <Tabs
-        screenOptions={{
+    <Tabs
+      screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
         tabBarStyle: {
@@ -110,8 +108,6 @@ export default function TabsLayout() {
           )
         }}
       />
-      </Tabs>
-      <FloatingAiBubble />
-    </View>
+    </Tabs>
   );
 }

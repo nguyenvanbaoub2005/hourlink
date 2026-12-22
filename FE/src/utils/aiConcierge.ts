@@ -232,6 +232,56 @@ export function parseAiMessageBlocks(content: string): FormattedBlock[] {
   return blocks;
 }
 
+export function clampBubblePosition(
+  x: number,
+  y: number,
+  screenW: number,
+  screenH: number,
+  bubbleSize = 56,
+): { x: number; y: number } {
+  const minX = 12;
+  const maxX = Math.max(minX, screenW - bubbleSize - 12);
+  const minY = 64;
+  const maxY = Math.max(minY, screenH - bubbleSize - 78);
+  return {
+    x: Math.min(Math.max(x, minX), maxX),
+    y: Math.min(Math.max(y, minY), maxY),
+  };
+}
+
+export function snapBubbleToEdge(
+  x: number,
+  y: number,
+  screenW: number,
+  screenH: number,
+  bubbleSize = 56,
+): { x: number; y: number } {
+  const clamped = clampBubblePosition(x, y, screenW, screenH, bubbleSize);
+  const minX = 12;
+  const maxX = Math.max(minX, screenW - bubbleSize - 12);
+  const centerX = clamped.x + bubbleSize / 2;
+  return {
+    x: centerX < screenW / 2 ? minX : maxX,
+    y: clamped.y,
+  };
+}
+
+export function shouldShowFloatingAiBubble(
+  isAuthenticated: boolean,
+  segments: readonly string[],
+): boolean {
+  if (!isAuthenticated) return false;
+  const s0 = String(segments[0] ?? '');
+  const s1 = String(segments[1] ?? '');
+
+  if (!s0 || s0 === '(auth)' || s0 === 'legal') return false;
+  if (s0 === 'profile' && s1 === 'ai-assistant') return false;
+  if (s0 === '(tabs)' && s1 === 'post') return false;
+  if (s0 === 'chat' && s1 === '[id]') return false;
+  if (s0 === 'appointment' && (s1 === 'qr' || s1 === 'otp')) return false;
+  return true;
+}
+
 export function buildActionNavigationTarget(
   card: AiActionCard,
 ): { pathname: string; params?: Record<string, string> } | null {

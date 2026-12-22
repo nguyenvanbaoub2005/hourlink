@@ -1,11 +1,14 @@
 /// <reference types="jest" />
 import {
   buildActionNavigationTarget,
+  clampBubblePosition,
   extractTokenText,
   getActionCardVisual,
   parseAiActionCards,
   parseAiMessageBlocks,
   parseInlineMarkdown,
+  shouldShowFloatingAiBubble,
+  snapBubbleToEdge,
 } from '../aiConcierge';
 
 describe('aiConcierge helpers', () => {
@@ -144,5 +147,31 @@ describe('aiConcierge helpers', () => {
       },
       { type: 'paragraph', segments: [{ text: 'Kết luận', bold: true }] },
     ]);
+  });
+
+  it('clampBubblePosition and snapBubbleToEdge keep chat head inside viewport and snap cleanly', () => {
+    expect(clampBubblePosition(-50, 10, 400, 800, 56)).toEqual({ x: 12, y: 64 });
+    expect(clampBubblePosition(999, 999, 400, 800, 56)).toEqual({ x: 332, y: 666 });
+
+    expect(snapBubbleToEdge(100, 300, 400, 800, 56)).toEqual({ x: 12, y: 300 });
+    expect(snapBubbleToEdge(260, 300, 400, 800, 56)).toEqual({ x: 332, y: 300 });
+  });
+
+  it('shouldShowFloatingAiBubble shows on normal screens and hides on auth, AI page, post, chat room, QR/OTP', () => {
+    expect(shouldShowFloatingAiBubble(false, ['(tabs)', 'home'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['(auth)', 'login'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['legal', 'terms'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['profile', 'ai-assistant'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['(tabs)', 'post'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['chat', '[id]'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['appointment', 'qr'])).toBe(false);
+    expect(shouldShowFloatingAiBubble(true, ['appointment', 'otp'])).toBe(false);
+
+    expect(shouldShowFloatingAiBubble(true, ['(tabs)', 'home'])).toBe(true);
+    expect(shouldShowFloatingAiBubble(true, ['(tabs)', 'explore'])).toBe(true);
+    expect(shouldShowFloatingAiBubble(true, ['(tabs)', 'appointments'])).toBe(true);
+    expect(shouldShowFloatingAiBubble(true, ['(tabs)', 'profile'])).toBe(true);
+    expect(shouldShowFloatingAiBubble(true, ['appointment', '[id]'])).toBe(true);
+    expect(shouldShowFloatingAiBubble(true, ['assignment', '[id]'])).toBe(true);
   });
 });
