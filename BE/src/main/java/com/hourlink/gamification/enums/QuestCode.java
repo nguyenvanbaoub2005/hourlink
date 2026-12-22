@@ -32,7 +32,7 @@ public enum QuestCode {
             "Được tổ chức xác nhận tham gia 1 hoạt động cộng đồng trong tuần này",
             1,
             0.5,
-            "/(tabs)/explore"
+            "/(tabs)/home?tab=community"
     );
 
     private final String title;

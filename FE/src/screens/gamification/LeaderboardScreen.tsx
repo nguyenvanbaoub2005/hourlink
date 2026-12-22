@@ -132,7 +132,7 @@ export default function LeaderboardScreen() {
         ]}
       >
         <TouchableOpacity
-          onPress={() => safeGoBack(router, '/(tabs)/explore')}
+          onPress={() => safeGoBack(router, '/(tabs)/home')}
           accessibilityLabel="Quay lại"
           hitSlop={10}
           style={styles.headerBtn}

@@ -53,7 +53,11 @@ function getGreeting(): string {
 }
 
 // ─── Main Component ────────────────────────────────────────────────────────
-export default function IndividualHomeScreen() {
+export default function IndividualHomeScreen({
+  onOpenCommunity,
+}: {
+  onOpenCommunity?: () => void;
+} = {}) {
   const { colors, isDark } = useTheme();
   const { user } = useAuthStore();
   const router = useRouter();
@@ -404,7 +408,13 @@ export default function IndividualHomeScreen() {
             claimingCode={claimingQuestCode}
             onClaim={(code) => void handleClaimQuest(code)}
             onOpenLeaderboard={() => router.push('/profile/leaderboard' as any)}
-            onOpenQuestRoute={(route) => router.push(route as any)}
+            onOpenQuestRoute={(route) => {
+              if (route.includes('tab=community') && onOpenCommunity) {
+                onOpenCommunity();
+                return;
+              }
+              router.push(route as any);
+            }}
           />
         )}
       </FadeInView>

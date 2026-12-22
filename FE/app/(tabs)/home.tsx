@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Colors } from '@constants/Colors';
 import { useAuthStore } from '@store/authStore';
 import { useTheme } from '@theme';
@@ -13,8 +14,17 @@ import CommunityHomeScreen from '../../src/screens/home/CommunityHomeScreen';
 export default function HomeScreen() {
   const { role, user } = useAuthStore();
   const { colors } = useTheme();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<'individual' | 'community'>('individual');
   const isOrganization = role?.includes('ROLE_ORGANIZATION') || user?.userType === 'organization';
+
+  useEffect(() => {
+    if (!isOrganization && params.tab === 'community') {
+      setActiveTab('community');
+    } else if (params.tab === 'individual') {
+      setActiveTab('individual');
+    }
+  }, [isOrganization, params.tab]);
 
   const renderHomeContent = () => {
     if (isOrganization) {
@@ -28,7 +38,7 @@ export default function HomeScreen() {
     if (role?.includes('ROLE_ADMIN') || user?.userType === 'admin') {
       return <AdminHomeScreen />;
     }
-    return <IndividualHomeScreen />;
+    return <IndividualHomeScreen onOpenCommunity={() => setActiveTab('community')} />;
   };
 
   return (
