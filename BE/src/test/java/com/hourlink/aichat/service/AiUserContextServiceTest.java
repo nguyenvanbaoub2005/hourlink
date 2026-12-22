@@ -274,6 +274,29 @@ class AiUserContextServiceTest {
         assertTrue(faq.contains("báo cáo"));
     }
 
+    @Test
+    void buildActionCards_ignoresCasualPhrasesMatchingOnlySkillDescription() {
+        when(userRepository.findByEmail(learner.getEmail())).thenReturn(Optional.of(learner));
+        when(walletRepository.findByUserId(learner.getId())).thenReturn(Optional.empty());
+        when(availabilitySlotRepository.findByUser_IdAndIsActiveTrueOrderByDayOfWeekAscStartTimeAsc(learner.getId()))
+                .thenReturn(List.of());
+        when(appointmentRepository.findUpcomingWithDetailsForUser(eq(learner.getId()), any(), any()))
+                .thenReturn(List.of());
+        when(assignmentRepository.findAllWithDetailsByLearnerId(learner.getId())).thenReturn(List.of());
+        when(assignmentRepository.findAllWithDetailsByMentorId(learner.getId())).thenReturn(List.of());
+        when(skillRepository.findVisiblePublicSkillsExcludingUser(learner.getId())).thenReturn(List.of(
+                skill(mentorJava, "Dạy lập trình ReactJS cơ bản", "Công nghệ",
+                        "Nếu bạn mới bắt đầu học frontend thì sẽ được hướng dẫn từ đầu."),
+                skill(mentorJp, "Tư vấn dinh dưỡng giảm cân", "Sức khỏe",
+                        "Nếu muốn lên thực đơn an toàn sao cho bền vững.")
+        ));
+
+        AiUserContextSnapshot snapshot = service.buildSnapshot(learner.getEmail(), "nếu sao");
+        assertNotNull(snapshot);
+        assertTrue(snapshot.matchingSkills().isEmpty());
+        assertTrue(service.buildActionCards(snapshot, "nếu sao").isEmpty());
+    }
+
     private User user(String email, String phone, String fullName, double rep, int sessions) {
         User u = User.builder()
                 .email(email)

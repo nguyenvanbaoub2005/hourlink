@@ -96,7 +96,23 @@ class AiChatServiceTest {
 
         assertTrue(systemText.contains("Trợ lý HourLink"));
         assertTrue(systemText.contains("Khả dụng 5.5 TC"));
-        assertEquals(900, body.at("/generationConfig/maxOutputTokens").asInt());
+        assertEquals(2048, body.at("/generationConfig/maxOutputTokens").asInt());
+    }
+
+    @Test
+    void buildBody_setsThinkingBudgetZeroForGemini25Models() throws Exception {
+        ChatStreamRequest request = new ChatStreamRequest(List.of(
+                new ChatStreamRequest.Message("user", "Xin chào")));
+
+        AiChatService gemini25 = new AiChatService();
+        gemini25.setModel("gemini-2.5-flash");
+        JsonNode body25 = mapper.readTree(gemini25.buildBody(request, null));
+        assertEquals(0, body25.at("/generationConfig/thinkingConfig/thinkingBudget").asInt());
+
+        AiChatService geminiOther = new AiChatService();
+        geminiOther.setModel("gemini-2.0-flash");
+        JsonNode bodyOther = mapper.readTree(geminiOther.buildBody(request, null));
+        assertTrue(bodyOther.at("/generationConfig/thinkingConfig").isMissingNode());
     }
 
     @Test

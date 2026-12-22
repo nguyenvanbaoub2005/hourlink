@@ -66,7 +66,10 @@ public class AiUserContextService {
             "thang", "tinh", "hinh", "tong", "quan", "so", "du", "vi", "tc", "time",
             "credit", "gio", "tin", "dung", "bai", "tap", "han", "nop", "cham", "diem",
             "tien", "do", "ket", "qua", "lich", "hen", "buoi", "ranh", "sap", "danh",
-            "gia", "gan", "con", "nhat", "nen", "lai", "ra", "sao", "het"
+            "gia", "gan", "con", "nhat", "nen", "lai", "ra", "sao", "het",
+            "neu", "thi", "ma", "boi", "cung", "rat", "may", "chac", "phai", "biet",
+            "hieu", "noi", "hoi", "xin", "chao", "cam", "on", "vang", "oke", "ok",
+            "vay", "nhi", "ta", "chung"
     );
 
     private final UserRepository userRepository;
@@ -436,7 +439,7 @@ public class AiUserContextService {
             return List.of();
         }
 
-        record ScoredSkill(Skill skill, double keywordScore, double totalScore) {}
+        record ScoredSkill(Skill skill, double primaryScore, double totalScore) {}
 
         List<ScoredSkill> scored = new ArrayList<>();
         for (Skill skill : publicSkills) {
@@ -446,24 +449,25 @@ public class AiUserContextService {
             String descNorm = normalize(skill.getDescription());
             String regionNorm = normalize(skill.getRegion());
 
-            double kwScore = 0.0;
+            double primaryScore = 0.0;
+            double secondaryScore = 0.0;
             for (String kw : keywords) {
-                if (matchesToken(nameNorm, kw)) kwScore += 6.0;
-                else if (matchesToken(catNorm, kw)) kwScore += 4.0;
-                else if (matchesToken(descNorm, kw) || matchesToken(regionNorm, kw)) kwScore += 2.0;
+                if (matchesToken(nameNorm, kw)) primaryScore += 6.0;
+                else if (matchesToken(catNorm, kw)) primaryScore += 4.0;
+                else if (matchesToken(descNorm, kw) || matchesToken(regionNorm, kw)) secondaryScore += 2.0;
             }
             double repBoost = skill.getUser().getReputationScore() * 0.1
                     + Math.min(skill.getUser().getCompletedSessions(), 20) * 0.02;
-            scored.add(new ScoredSkill(skill, kwScore, kwScore + repBoost));
+            scored.add(new ScoredSkill(skill, primaryScore, primaryScore + secondaryScore + repBoost));
         }
 
-        boolean anyKeywordMatch = scored.stream().anyMatch(s -> s.keywordScore() > 0.0);
-        if (!anyKeywordMatch && !wantsMentor) {
+        boolean anyPrimaryMatch = scored.stream().anyMatch(s -> s.primaryScore() > 0.0);
+        if (!anyPrimaryMatch && !wantsMentor) {
             return List.of();
         }
 
         return scored.stream()
-                .filter(s -> anyKeywordMatch ? s.keywordScore() > 0.0 : true)
+                .filter(s -> anyPrimaryMatch ? s.primaryScore() > 0.0 : true)
                 .sorted(Comparator.comparingDouble(ScoredSkill::totalScore).reversed())
                 .limit(3)
                 .map(s -> {
@@ -480,7 +484,7 @@ public class AiUserContextService {
                             round2(mentor.getReputationScore()),
                             mentor.getCompletedSessions(),
                             safeText(sk.getRegion(), safeText(mentor.getRegion(), null)),
-                            s.keywordScore() > 0.0
+                            s.primaryScore() > 0.0
                     );
                 })
                 .toList();

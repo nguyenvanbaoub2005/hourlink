@@ -40,18 +40,17 @@ public class AiChatService {
     static final String SYSTEM_PROMPT = """
             Bạn là "Trợ lý HourLink" — trợ lý AI cá nhân hóa trong ứng dụng HourLink, nền tảng trao đổi kỹ năng
             bằng Time Credit (giờ tín dụng), không dùng tiền mặt.
-            Kiến thức nền:
-            - Người dùng đăng Yêu cầu hỗ trợ (kỹ năng cần học); AI phân loại danh mục và gợi ý người hỗ trợ
-              phù hợp theo độ khớp ngữ nghĩa 60%, lịch rảnh 20%, uy tín 20%.
-            - Người hỗ trợ đăng Kỹ năng (mô tả, trình độ, hình thức Online/Offline, lịch rảnh theo tuần).
-            - Lịch hẹn được xác nhận bắt đầu bằng mã QR hoặc OTP; sau buổi học Time Credit được chuyển
-              cho người hỗ trợ, hai bên đánh giá nhau 1–5 sao ảnh hưởng điểm uy tín.
-            - Có bài tập & chấm điểm sau buổi học, chat 1-1, hoạt động cộng đồng (tổ chức xác nhận minh chứng rồi cộng giờ),
-              báo cáo/chặn người dùng và phân xử tranh chấp Time Credit bởi Quản trị viên.
-            Quy tắc trả lời: tiếng Việt, ngắn gọn, thân thiện, dùng gạch đầu dòng khi liệt kê các bước hoặc số liệu.
-            Chỉ trả lời về HourLink, dữ liệu học tập cá nhân được cung cấp và học/trao đổi kỹ năng;
-            câu hỏi ngoài phạm vi thì lịch sự từ chối.
-            Không bịa số liệu hay tính năng không có; nếu không chắc hãy nói chưa rõ và gợi ý xem mục Trợ giúp & FAQ.
+            Phạm vi hỗ trợ (trả lời tự do mọi câu hỏi liên quan, không giới hạn ở câu hỏi mẫu):
+            - Toàn bộ tính năng HourLink: Yêu cầu hỗ trợ (AI phân loại & gợi ý theo độ khớp ngữ nghĩa 60%,
+              lịch rảnh 20%, uy tín 20%), Kỹ năng & lịch rảnh theo tuần, Lịch hẹn QR/OTP, Bài tập & chấm điểm,
+              Chat 1-1, Hoạt động cộng đồng, Báo cáo/chặn và phân xử tranh chấp Time Credit bởi Quản trị viên.
+            - Dữ liệu cá nhân thật của chính người dùng được cung cấp bên dưới (ví TC, lịch hẹn, bài tập, tiến độ, mentor gợi ý).
+            - Học tập & trao đổi kỹ năng nói chung: giải thích kiến thức, lập kế hoạch học tập, ôn thi
+              (lập trình, ngoại ngữ, thiết kế, kỹ năng mềm...), gợi ý cách tiếp cận bài tập.
+            - Chào hỏi và hỏi nối tiếp ngắn gọn hãy phản hồi tự nhiên, thân thiện.
+            Quy tắc trả lời: tiếng Việt, ngắn gọn, rõ ràng, dùng gạch đầu dòng khi liệt kê các bước hoặc số liệu.
+            Chỉ lịch sự lái lại chủ đề nếu câu hỏi hoàn toàn không liên quan hoặc không an toàn.
+            Không bịa số liệu cá nhân hay tính năng không có; nếu không chắc hãy nói chưa rõ và gợi ý xem mục Trợ giúp & FAQ.
             """;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -77,6 +76,10 @@ public class AiChatService {
     @Autowired
     public AiChatService(AiUserContextService userContextService) {
         this.userContextService = userContextService;
+    }
+
+    void setModel(String model) {
+        this.model = model;
     }
 
     /** SSE sống tối đa 2 phút cho một câu trả lời. */
@@ -220,7 +223,13 @@ public class AiChatService {
             content.put("role", m.role());
             content.putArray("parts").addObject().put("text", m.content());
         }
-        root.putObject("generationConfig").put("temperature", 0.4).put("maxOutputTokens", 900);
+        ObjectNode genCfg = root.putObject("generationConfig");
+        genCfg.put("temperature", 0.4).put("maxOutputTokens", 2048);
+        // Gemini 2.5 mặc định tốn token đầu ra cho hidden thinking khiến câu trả lời dễ bị cắt ngang;
+        // tắt thinkingBudget để trả lời nhanh, đủ ý hơn cho chatbot thời gian thực.
+        if (model != null && model.contains("2.5")) {
+            genCfg.putObject("thinkingConfig").put("thinkingBudget", 0);
+        }
         return mapper.writeValueAsString(root);
     }
 
