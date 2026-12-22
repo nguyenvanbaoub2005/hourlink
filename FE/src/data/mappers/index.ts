@@ -69,6 +69,14 @@ export class EntityMapper {
       },
       matchPercentage: Number(dto.matchScore || dto.matchPercentage || 0),
       reasons: Array.isArray(dto.reasons) ? dto.reasons : (dto.explanation ? [dto.explanation] : []),
+      scheduleOverlapRatio:
+        dto.scheduleOverlapRatio !== undefined && dto.scheduleOverlapRatio !== null
+          ? Number(dto.scheduleOverlapRatio)
+          : null,
+      matchedTimeSlots: Array.isArray(dto.matchedTimeSlots)
+        ? dto.matchedTimeSlots.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0)
+        : [],
+      matchedSlotCount: Number(dto.matchedSlotCount ?? (Array.isArray(dto.matchedTimeSlots) ? dto.matchedTimeSlots.length : 0)),
     };
   }
 }

@@ -73,6 +73,11 @@ export default function AiSuggestScreen() {
     const canInvite = Boolean(helperId && skillId);
     const matchPercentage = Math.max(0, Math.min(100, Math.round(Number(item.matchPercentage) || 0)));
     const reasons = Array.isArray(item.reasons) ? item.reasons.filter(Boolean) : [];
+    const matchedTimeSlots = Array.isArray(item.matchedTimeSlots) ? item.matchedTimeSlots.filter(Boolean) : [];
+    const overlapPercent =
+      item.scheduleOverlapRatio !== undefined && item.scheduleOverlapRatio !== null
+        ? Math.max(0, Math.min(100, Math.round(Number(item.scheduleOverlapRatio) * 100)))
+        : null;
 
     return (
       <View style={styles.card}>
@@ -100,6 +105,27 @@ export default function AiSuggestScreen() {
         <View style={styles.matchTrack}>
           <View style={[styles.matchProgress, { width: `${matchPercentage}%` }]} />
         </View>
+
+        {matchedTimeSlots.length > 0 && (
+          <View style={styles.scheduleMatchBox}>
+            <View style={styles.scheduleMatchHeader}>
+              <Ionicons name="calendar-outline" size={15} color={isDark ? '#6EE7B7' : '#047857'} />
+              <Text style={styles.scheduleMatchTitle}>Khung giờ trùng khớp</Text>
+              {overlapPercent !== null && overlapPercent > 0 && (
+                <View style={styles.schedulePctBadge}>
+                  <Text style={styles.schedulePctText}>{overlapPercent}% trùng lịch</Text>
+                </View>
+              )}
+            </View>
+            <View style={styles.slotChipRow}>
+              {matchedTimeSlots.map((slot, slotIdx) => (
+                <View key={`${slot}-${slotIdx}`} style={styles.slotChip}>
+                  <Text style={styles.slotChipText}>{slot}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         <View style={styles.reasonsContainer}>
           <View style={styles.reasonsHeader}>
@@ -321,6 +347,33 @@ const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create
     overflow: 'hidden', marginTop: 14,
   },
   matchProgress: { height: '100%', backgroundColor: colors.primary, borderRadius: Radius.full },
+  scheduleMatchBox: {
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+    borderWidth: 1, borderColor: isDark ? 'rgba(52, 211, 153, 0.35)' : '#A7F3D0',
+    borderRadius: 13, padding: 11, marginTop: 12,
+  },
+  scheduleMatchHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8,
+  },
+  scheduleMatchTitle: {
+    flex: 1, color: isDark ? '#6EE7B7' : '#065F46', fontSize: 12.5, fontWeight: '800',
+  },
+  schedulePctBadge: {
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.25)' : '#D1FAE5',
+    paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full,
+  },
+  schedulePctText: {
+    color: isDark ? '#A7F3D0' : '#047857', fontSize: 11, fontWeight: '700',
+  },
+  slotChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  slotChip: {
+    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.6)' : '#FFFFFF',
+    borderWidth: 1, borderColor: isDark ? 'rgba(52, 211, 153, 0.4)' : '#6EE7B7',
+    paddingHorizontal: 9, paddingVertical: 4, borderRadius: Radius.full,
+  },
+  slotChipText: {
+    color: isDark ? '#A7F3D0' : '#065F46', fontSize: 11.5, fontWeight: '700',
+  },
   reasonsContainer: {
     backgroundColor: colors.surfaceContainer, padding: 12, borderRadius: 13, marginTop: 13,
     borderWidth: 1, borderColor: colors.border,

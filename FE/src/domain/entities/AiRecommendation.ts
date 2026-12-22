@@ -13,4 +13,7 @@ export interface AiRecommendationEntity {
   };
   matchPercentage: number;
   reasons: string[];
+  scheduleOverlapRatio?: number | null;
+  matchedTimeSlots?: string[];
+  matchedSlotCount?: number;
 }

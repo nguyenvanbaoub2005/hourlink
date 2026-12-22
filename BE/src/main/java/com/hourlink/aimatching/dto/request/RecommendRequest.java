@@ -26,5 +26,8 @@ public class RecommendRequest {
         String skill_description;
         String free_time;
         Double reputation_score;
+        Double schedule_overlap_ratio;
+        List<String> matched_time_slots;
+        String schedule_match_reason;
     }
 }

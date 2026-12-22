@@ -25,8 +25,13 @@ const SkillApi = {
   // Cache-bust để danh mục vừa được Admin thêm/sửa xuất hiện ngay khi màn hình
   // được focus hoặc người dùng kéo để làm mới.
   getCategories: () => api.get('/skill/categories', { params: { _ts: Date.now() } }),
-  searchSkills: (params?: { keyword?: string; categoryId?: string; format?: string; region?: string }) =>
-    api.get('/skill/search', { params }),
+  searchSkills: (params?: {
+    keyword?: string;
+    categoryId?: string;
+    format?: string;
+    region?: string;
+    availableDayOfWeek?: number;
+  }) => api.get('/skill/search', { params }),
   // Attachment APIs
   uploadAttachment: (skillId: string, formData: FormData) =>
     api.post(`/skill/${skillId}/attachments`, formData, {

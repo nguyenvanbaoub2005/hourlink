@@ -14,6 +14,7 @@ try:
         build_semantic_classifier,
         build_text_classifier,
     )
+    from .schedule_scoring import compute_match_score, compute_schedule_score
 except ImportError:  # Chạy `uvicorn main:app` trực tiếp trong thư mục AI
     from hybrid_classifier import (
         SEMANTIC_MODEL_NAME,
@@ -23,6 +24,7 @@ except ImportError:  # Chạy `uvicorn main:app` trực tiếp trong thư mục 
         build_semantic_classifier,
         build_text_classifier,
     )
+    from schedule_scoring import compute_match_score, compute_schedule_score
 
 app = FastAPI(title="HourLink AI Matching API")
 
@@ -48,6 +50,9 @@ class HelperSkill(BaseModel):
     skill_description: Optional[str] = ""
     free_time: Optional[str] = ""
     reputation_score: float
+    schedule_overlap_ratio: Optional[float] = None
+    matched_time_slots: Optional[List[str]] = None
+    schedule_match_reason: Optional[str] = None
 
 class RecommendRequest(BaseModel):
     help_request_id: str
@@ -334,21 +339,21 @@ def recommend_helpers(req: RecommendRequest):
         # Cosine similarity
         cosine_score = util.cos_sim(req_emb, helper_emb).item()
         
-        # 2. Tính điểm Lịch rảnh (Heuristic đơn giản)
-        schedule_score = 0.0
-        # So khớp từ khóa (Trong thực tế cần bộ NLP bóc tách thời gian xịn hơn)
-        if req.desired_time and helper.free_time:
-            req_time_words = set(req.desired_time.lower().split())
-            free_time_words = set(helper.free_time.lower().split())
-            if len(req_time_words.intersection(free_time_words)) > 0:
-                schedule_score = 1.0
+        # 2. Tính điểm Lịch rảnh (ưu tiên schedule_overlap_ratio từ bảng user_availability_slot)
+        schedule_score, schedule_reason = compute_schedule_score(
+            desired_time=req.desired_time,
+            free_time=helper.free_time,
+            schedule_overlap_ratio=helper.schedule_overlap_ratio,
+            matched_time_slots=helper.matched_time_slots,
+            schedule_match_reason=helper.schedule_match_reason,
+        )
 
-        # 3. Điểm Uy tín (0 đến 5 sao -> chuẩn hóa về 0-1)
-        reputation_score = min(5.0, max(0.0, helper.reputation_score)) / 5.0
-
-        # TỔNG ĐIỂM (Trọng số: Nội dung 60%, Lịch 20%, Uy tín 20%)
-        total_score = (cosine_score * 0.6) + (schedule_score * 0.2) + (reputation_score * 0.2)
-        match_percent = min(100, max(0, int(total_score * 100)))
+        # 3. TỔNG ĐIỂM (Trọng số: Nội dung 60%, Lịch 20%, Uy tín 20%)
+        match_percent = compute_match_score(
+            cosine_score=cosine_score,
+            schedule_score=schedule_score,
+            reputation_score=helper.reputation_score,
+        )
 
         # Sinh câu giải thích (Task 16)
         reasons = []
@@ -356,9 +361,9 @@ def recommend_helpers(req: RecommendRequest):
             reasons.append(f"Kỹ năng rất sát với yêu cầu (Độ khớp {int(cosine_score*100)}%).")
         elif cosine_score >= 0.4:
             reasons.append("Kỹ năng có liên quan đến yêu cầu.")
-            
-        if schedule_score == 1.0:
-            reasons.append("Lịch rảnh hoàn toàn trùng khớp.")
+
+        if schedule_reason:
+            reasons.append(schedule_reason)
             
         if helper.reputation_score >= 4.5:
             reasons.append("Người hỗ trợ cực kỳ uy tín (>= 4.5 sao).")

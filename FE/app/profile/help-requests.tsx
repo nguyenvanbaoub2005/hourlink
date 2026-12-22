@@ -35,7 +35,7 @@ export default function HelpRequestsScreen() {
       const res = await HelpRequestApi.getMyRequests();
       setRequests((res.data?.data ?? []).filter(item => item.status !== 'DELETED'));
     } catch (error) {
-      console.error('Lỗi khi tải yêu cầu:', error);
+      console.warn('Lỗi khi tải yêu cầu:', error);
       Alert.alert('Không thể tải yêu cầu', getRequestErrorMessage(error, 'Vui lòng thử lại.'));
     } finally {
       setLoading(false);

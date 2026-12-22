@@ -9,6 +9,7 @@ import com.hourlink.helprequest.entity.HelpRequest;
 import com.hourlink.helprequest.repository.HelpRequestRepository;
 import com.hourlink.skill.dto.response.SkillResponse;
 import com.hourlink.skill.entity.Skill;
+import com.hourlink.skill.enums.SkillStatus;
 import com.hourlink.skill.repository.SkillRepository;
 import com.hourlink.user.dto.PublicProfileResponse;
 import com.hourlink.user.entity.User;
@@ -23,7 +24,10 @@ import org.springframework.boot.web.client.RestTemplateBuilder;
 import jakarta.annotation.PostConstruct;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,6 +40,7 @@ public class AimatchingService {
     private final HelpRequestRepository helpRequestRepository;
     private final SkillRepository skillRepository;
     private final UserRepository userRepository;
+    private final ScheduleOverlapService scheduleOverlapService;
     private final RestTemplateBuilder restTemplateBuilder;
     private RestTemplate restTemplate;
 
@@ -61,25 +66,55 @@ public class AimatchingService {
         HelpRequest helpRequest = helpRequestRepository.findById(helpRequestId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy HelpRequest"));
 
-        // Nếu Request chưa có category thì tạm thời lấy tất cả hoặc một số, ở đây ta lấy theo category
-        List<Skill> relevantSkills = new ArrayList<>();
-        if (helpRequest.getCategory() != null) {
-            relevantSkills = skillRepository.findAllByCategory_Id(helpRequest.getCategory().getId());
-        } else {
-            // Nếu không có category, ta lấy 100 skill ngẫu nhiên để AI tự rank
-            relevantSkills = skillRepository.findAll().stream().limit(100).collect(Collectors.toList());
+        UUID requesterId = helpRequest.getRequester() != null ? helpRequest.getRequester().getId() : null;
+
+        List<Skill> rawSkills = helpRequest.getCategory() != null
+                ? skillRepository.findAllByCategory_Id(helpRequest.getCategory().getId())
+                : skillRepository.findAll().stream().limit(100).collect(Collectors.toList());
+
+        List<Skill> relevantSkills = rawSkills.stream()
+                .filter(skill -> skill != null
+                        && skill.getStatus() == SkillStatus.VISIBLE
+                        && skill.getUser() != null
+                        && !skill.getUser().isLocked()
+                        && !skill.getUser().isDeleted()
+                        && (skill.getCategory() == null || !skill.getCategory().isDeleted())
+                        && (requesterId == null || !requesterId.equals(skill.getUser().getId())))
+                .toList();
+
+        if (relevantSkills.isEmpty()) {
+            return List.of();
         }
 
-        List<RecommendRequest.HelperSkill> helperSkills = relevantSkills.stream().map(skill -> 
-            RecommendRequest.HelperSkill.builder()
-                .user_id(skill.getUser().getId())
-                .skill_id(skill.getId())
-                .skill_name(skill.getName())
-                .skill_description(skill.getDescription())
-                .free_time(skill.getFreeTime())
-                .reputation_score(skill.getUser().getReputationScore())
-                .build()
-        ).collect(Collectors.toList());
+        Set<UUID> helperUserIds = relevantSkills.stream()
+                .map(skill -> skill.getUser().getId())
+                .collect(Collectors.toSet());
+        Map<UUID, ScheduleOverlapService.ScheduleOverlapResult> overlapByUser =
+                scheduleOverlapService.evaluateForHelpers(
+                        requesterId,
+                        helpRequest.getDesiredTime(),
+                        helpRequest.getDuration(),
+                        helperUserIds);
+
+        Map<UUID, Skill> skillById = new HashMap<>();
+        List<RecommendRequest.HelperSkill> helperSkills = new ArrayList<>(relevantSkills.size());
+        for (Skill skill : relevantSkills) {
+            skillById.put(skill.getId(), skill);
+            UUID helperId = skill.getUser().getId();
+            ScheduleOverlapService.ScheduleOverlapResult overlap = overlapByUser.get(helperId);
+            helperSkills.add(RecommendRequest.HelperSkill.builder()
+                    .user_id(helperId)
+                    .skill_id(skill.getId())
+                    .skill_name(skill.getName())
+                    .skill_description(skill.getDescription())
+                    .free_time(skill.getFreeTime())
+                    .reputation_score(skill.getUser().getReputationScore())
+                    .schedule_overlap_ratio(overlap != null ? overlap.overlapRatio() : null)
+                    .matched_time_slots(overlap != null && !overlap.matchedSlots().isEmpty()
+                            ? overlap.matchedSlots() : null)
+                    .schedule_match_reason(overlap != null ? overlap.reason() : null)
+                    .build());
+        }
 
         RecommendRequest pythonRequest = RecommendRequest.builder()
                 .help_request_id(helpRequestId)
@@ -105,9 +140,27 @@ public class AimatchingService {
         }
 
         return pythonResponse.getRecommendations().stream().map(rec -> {
-            User user = userRepository.findById(rec.getUser_id()).orElse(null);
-            Skill skill = skillRepository.findById(rec.getSkill_id()).orElse(null);
-            
+            Skill skill = skillById.get(rec.getSkill_id());
+            if (skill == null && rec.getSkill_id() != null) {
+                skill = skillRepository.findById(rec.getSkill_id()).orElse(null);
+            }
+            User user = skill != null ? skill.getUser() : null;
+            if (user == null && rec.getUser_id() != null) {
+                user = userRepository.findById(rec.getUser_id()).orElse(null);
+            }
+
+            ScheduleOverlapService.ScheduleOverlapResult overlap = rec.getUser_id() != null
+                    ? overlapByUser.get(rec.getUser_id()) : null;
+
+            List<String> reasons = rec.getReasons() != null
+                    ? new ArrayList<>(rec.getReasons())
+                    : new ArrayList<>();
+            if (overlap != null && overlap.reason() != null && !reasons.contains(overlap.reason())) {
+                reasons.remove("Gợi ý mặc định.");
+                int insertAt = reasons.isEmpty() ? 0 : 1;
+                reasons.add(insertAt, overlap.reason());
+            }
+
             PublicProfileResponse userProfile = user != null ? PublicProfileResponse.builder()
                     .id(user.getId())
                     .fullName(user.getFullName())
@@ -124,7 +177,10 @@ public class AimatchingService {
                     .helper(userProfile)
                     .skill(skillResponse)
                     .matchPercentage(rec.getMatch_percentage())
-                    .reasons(rec.getReasons())
+                    .reasons(reasons)
+                    .scheduleOverlapRatio(overlap != null ? overlap.overlapRatio() : null)
+                    .matchedTimeSlots(overlap != null ? overlap.matchedSlots() : List.of())
+                    .matchedSlotCount(overlap != null ? overlap.matchedSlotCount() : 0)
                     .build();
         }).collect(Collectors.toList());
     }

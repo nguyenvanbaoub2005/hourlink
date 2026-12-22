@@ -1,5 +1,8 @@
 package com.hourlink.skill.service;
 
+import com.hourlink.appointment.entity.Appointment;
+import com.hourlink.appointment.repository.AppointmentRepository;
+import com.hourlink.common.exception.AppException;
 import com.hourlink.skill.entity.Skill;
 import com.hourlink.skill.entity.SkillCategory;
 import com.hourlink.skill.enums.SkillStatus;
@@ -7,6 +10,8 @@ import com.hourlink.skill.repository.SkillAttachmentRepository;
 import com.hourlink.skill.repository.SkillCategoryRepository;
 import com.hourlink.skill.repository.SkillRepository;
 import com.hourlink.user.entity.User;
+import com.hourlink.user.entity.UserAvailabilitySlot;
+import com.hourlink.user.repository.UserAvailabilitySlotRepository;
 import com.hourlink.user.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,11 +22,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,13 +42,20 @@ class SkillServiceTest {
     @Mock SkillCategoryRepository categoryRepository;
     @Mock UserRepository userRepository;
     @Mock SkillAttachmentRepository attachmentRepository;
+    @Mock UserAvailabilitySlotRepository availabilitySlotRepository;
+    @Mock AppointmentRepository appointmentRepository;
 
     SkillService service;
 
     @BeforeEach
     void setUp() {
         service = new SkillService(
-                skillRepository, categoryRepository, userRepository, attachmentRepository);
+                skillRepository,
+                categoryRepository,
+                userRepository,
+                attachmentRepository,
+                availabilitySlotRepository,
+                appointmentRepository);
     }
 
     @AfterEach
@@ -106,11 +124,64 @@ class SkillServiceTest {
                 skill("Piano", lockedUser, activeCategory),
                 skill("Thanh nhạc", deletedUser, activeCategory),
                 skill("Hội họa", activeUser, deletedCategory)));
+        when(availabilitySlotRepository
+                .findByUser_IdInAndIsActiveTrueOrderByUser_IdAscDayOfWeekAscStartTimeAsc(any()))
+                .thenReturn(List.of());
 
         var result = service.searchSkills(null, null, null, null);
 
         assertEquals(1, result.size());
         assertEquals(expected.getId(), result.get(0).getId());
+    }
+
+    @Test
+    void searchSkillsAt_filtersByAvailableDayAndExcludesFullyBookedMentor() {
+        SkillCategory cat = category("Lập trình");
+        User freeMentor = user("free@hourlink.vn");
+        User bookedMentor = user("busy@hourlink.vn");
+
+        Skill freeSkill = skill("ReactJS", freeMentor, cat);
+        Skill busySkill = skill("NodeJS", bookedMentor, cat);
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 21, 8, 0); // Thứ 2
+        LocalDate tuesday = LocalDate.of(2026, 12, 22);
+
+        when(skillRepository.findAllByStatus(SkillStatus.VISIBLE)).thenReturn(List.of(freeSkill, busySkill));
+        when(availabilitySlotRepository
+                .findByUser_IdInAndIsActiveTrueOrderByUser_IdAscDayOfWeekAscStartTimeAsc(any()))
+                .thenReturn(List.of(
+                        UserAvailabilitySlot.builder()
+                                .user(freeMentor).dayOfWeek(2)
+                                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(21, 0)).isActive(true).build(),
+                        UserAvailabilitySlot.builder()
+                                .user(freeMentor).dayOfWeek(4)
+                                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(21, 0)).isActive(true).build(),
+                        UserAvailabilitySlot.builder()
+                                .user(bookedMentor).dayOfWeek(2)
+                                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(21, 0)).isActive(true).build()));
+        when(appointmentRepository.findBookedInDateRangeForUsers(any(), any(), any(), any()))
+                .thenReturn(List.of(Appointment.builder()
+                        .provider(bookedMentor)
+                        .receiver(user("learner@hourlink.vn"))
+                        .appointmentDate(tuesday)
+                        .startTime(LocalTime.of(19, 0))
+                        .endTime(LocalTime.of(21, 0))
+                        .build()));
+
+        var result = service.searchSkillsAt(null, null, null, null, 2, now);
+
+        assertEquals(1, result.size());
+        assertEquals(freeSkill.getId(), result.get(0).getId());
+        assertEquals(List.of(2, 4), result.get(0).getAvailableDays());
+        assertTrue(result.get(0).getAvailabilitySummary().contains("T3 (19:00–21:00)"));
+    }
+
+    @Test
+    void searchSkillsAt_rejectsOutOfRangeDayOfWeek() {
+        assertThrows(AppException.class, () ->
+                service.searchSkillsAt(null, null, null, null, 8, LocalDateTime.now()));
+        assertThrows(AppException.class, () ->
+                service.searchSkillsAt(null, null, null, null, 0, LocalDateTime.now()));
     }
 
     private void authenticate(String email) {
