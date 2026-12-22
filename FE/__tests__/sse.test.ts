@@ -33,4 +33,16 @@ describe('parseSseChunk', () => {
     const { events } = parseSseChunk('event:done\n\n:keep-alive\n\n');
     expect(events).toEqual([{ event: 'done', data: '' }]);
   });
+
+  it('tách đúng event "actions" chứa mảng JSON thẻ hành động', () => {
+    const payload = JSON.stringify([
+      { type: 'WALLET', label: 'Mở Ví', route: '/profile/wallet' },
+    ]);
+    const { events, rest } = parseSseChunk(`event:actions\ndata:${payload}\n\nevent:done\ndata:[DONE]\n\n`);
+    expect(events).toEqual([
+      { event: 'actions', data: payload },
+      { event: 'done', data: '[DONE]' },
+    ]);
+    expect(rest).toBe('');
+  });
 });

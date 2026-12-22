@@ -1,8 +1,15 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { secureStorage } from '@utils/secureStorage';
 import Config from '@constants/Config';
+import {
+  parseAiActionCards,
+  type AiActionCard,
+  type AiActionCardType,
+} from '@utils/aiConcierge';
 import { TOKEN_KEY } from './axiosInstance';
 import { parseSseChunk } from './sse';
+
+export type { AiActionCard, AiActionCardType };
 
 export interface AiChatMessage {
   role: 'user' | 'model';
@@ -11,12 +18,14 @@ export interface AiChatMessage {
 
 export interface StreamHandlers {
   onToken: (text: string) => void;
+  onActions?: (actions: AiActionCard[]) => void;
   onDone?: () => void;
   onError?: (message: string) => void;
 }
 
 /**
- * Gọi Trợ lý AI (BE → Gemini) và nhận câu trả lời theo luồng (Server-Sent Events).
+ * Gọi Trợ lý AI Cá nhân hóa (BE → Gemini + dữ liệu thật) và nhận luồng SSE.
+ * Event hỗ trợ: `token`, `actions`, `done`, `error`.
  * Dùng `expo/fetch` vì fetch mặc định của React Native không hỗ trợ đọc response.body dạng stream.
  */
 export async function streamAiChat(
@@ -62,7 +71,10 @@ export async function streamAiChat(
       buffer = rest;
       for (const e of events) {
         if (e.event === 'token') handlers.onToken(e.data);
-        else if (e.event === 'error') handlers.onError?.(e.data);
+        else if (e.event === 'actions') {
+          const cards = parseAiActionCards(e.data);
+          if (cards.length > 0) handlers.onActions?.(cards);
+        } else if (e.event === 'error') handlers.onError?.(e.data);
         else if (e.event === 'done') finish();
       }
     }

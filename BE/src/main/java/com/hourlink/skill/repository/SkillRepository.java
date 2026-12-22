@@ -46,4 +46,20 @@ public interface SkillRepository extends JpaRepository<Skill, UUID>, JpaSpecific
             """)
     List<CategoryStatsProjection> summarizeVisibleCategories(
             @Param("excludedUserId") UUID excludedUserId);
+
+    /**
+     * Lấy danh sách kỹ năng công khai của người dùng đang hoạt động (không khóa/xóa)
+     * phục vụ Trợ lý AI gợi ý mentor phù hợp; tuyệt đối không dùng cho dữ liệu nhạy cảm.
+     */
+    @Query("""
+            SELECT s FROM Skill s
+            JOIN FETCH s.user u
+            LEFT JOIN FETCH s.category c
+            WHERE s.status = com.hourlink.skill.enums.SkillStatus.VISIBLE
+              AND u.isDeleted = false
+              AND u.isLocked = false
+              AND (c IS NULL OR c.isDeleted = false)
+              AND (:excludedUserId IS NULL OR u.id <> :excludedUserId)
+            """)
+    List<Skill> findVisiblePublicSkillsExcludingUser(@Param("excludedUserId") UUID excludedUserId);
 }

@@ -106,4 +106,17 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     List<Appointment> findLifecycleCandidatesForUpdate(
             @Param("statuses") List<AppointmentStatus> statuses,
             @Param("latestDate") LocalDate latestDate);
+
+    /** Các lịch hẹn sắp tới/đang hoạt động của người dùng kèm đầy đủ thông tin để đưa vào ngữ cảnh AI. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"provider", "receiver", "skill"})
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE (a.provider.id = :userId OR a.receiver.id = :userId)
+              AND a.status IN :statuses
+            ORDER BY a.appointmentDate ASC, a.startTime ASC
+            """)
+    List<Appointment> findUpcomingWithDetailsForUser(
+            @Param("userId") UUID userId,
+            @Param("statuses") List<AppointmentStatus> statuses,
+            Pageable pageable);
 }

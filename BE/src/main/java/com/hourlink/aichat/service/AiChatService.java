@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.hourlink.aichat.dto.AiActionCard;
+import com.hourlink.aichat.dto.AiUserContextSnapshot;
 import com.hourlink.aichat.dto.ChatStreamRequest;
+import com.hourlink.common.util.SecurityUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -22,29 +26,32 @@ import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 /**
- * Trợ lý AI của HourLink — gọi Gemini (streamGenerateContent, alt=sse) rồi
- * đẩy từng đoạn token về client qua Server-Sent Events.
+ * Trợ lý AI Cá nhân hóa của HourLink — đọc ngữ cảnh chỉ-đọc từ dữ liệu thật của chính người dùng,
+ * gọi Gemini (streamGenerateContent, alt=sse) và đẩy từng token + thẻ hành động (event {@code actions})
+ * về client qua Server-Sent Events.
  *
- * API key nằm ở backend (biến môi trường GEMINI_API_KEY) nên không lộ ra app.
- * Khi chưa cấu hình key, service trả lời bằng bộ FAQ nội bộ (vẫn stream) để demo không bị gián đoạn.
+ * <p>Khi chưa cấu hình {@code GEMINI_API_KEY} hoặc Gemini gặp lỗi trước khi gửi token đầu tiên,
+ * service tự động chuyển sang {@link ContextAwareFallback} (vẫn dùng dữ liệu thật và phát Action Cards).</p>
  */
 @Slf4j
 @Service
 public class AiChatService {
 
     static final String SYSTEM_PROMPT = """
-            Bạn là "Trợ lý HourLink" — chatbot hỗ trợ người dùng ứng dụng HourLink, nền tảng trao đổi kỹ năng
+            Bạn là "Trợ lý HourLink" — trợ lý AI cá nhân hóa trong ứng dụng HourLink, nền tảng trao đổi kỹ năng
             bằng Time Credit (giờ tín dụng), không dùng tiền mặt.
             Kiến thức nền:
             - Người dùng đăng Yêu cầu hỗ trợ (kỹ năng cần học); AI phân loại danh mục và gợi ý người hỗ trợ
               phù hợp theo độ khớp ngữ nghĩa 60%, lịch rảnh 20%, uy tín 20%.
-            - Người hỗ trợ đăng Kỹ năng (mô tả, trình độ, hình thức Online/Offline, lịch rảnh).
+            - Người hỗ trợ đăng Kỹ năng (mô tả, trình độ, hình thức Online/Offline, lịch rảnh theo tuần).
             - Lịch hẹn được xác nhận bắt đầu bằng mã QR hoặc OTP; sau buổi học Time Credit được chuyển
               cho người hỗ trợ, hai bên đánh giá nhau 1–5 sao ảnh hưởng điểm uy tín.
-            - Có chat 1-1, hoạt động cộng đồng (tổ chức xác nhận minh chứng rồi cộng giờ), báo cáo/chặn người dùng.
-            Quy tắc trả lời: tiếng Việt, ngắn gọn, thân thiện, dùng gạch đầu dòng khi liệt kê các bước.
-            Chỉ trả lời về HourLink và học/trao đổi kỹ năng; câu hỏi ngoài phạm vi thì lịch sự từ chối.
-            Không bịa tính năng không có; nếu không chắc hãy nói chưa rõ và gợi ý xem mục Trợ giúp & FAQ.
+            - Có bài tập & chấm điểm sau buổi học, chat 1-1, hoạt động cộng đồng (tổ chức xác nhận minh chứng rồi cộng giờ),
+              báo cáo/chặn người dùng và phân xử tranh chấp Time Credit bởi Quản trị viên.
+            Quy tắc trả lời: tiếng Việt, ngắn gọn, thân thiện, dùng gạch đầu dòng khi liệt kê các bước hoặc số liệu.
+            Chỉ trả lời về HourLink, dữ liệu học tập cá nhân được cung cấp và học/trao đổi kỹ năng;
+            câu hỏi ngoài phạm vi thì lịch sự từ chối.
+            Không bịa số liệu hay tính năng không có; nếu không chắc hãy nói chưa rõ và gợi ý xem mục Trợ giúp & FAQ.
             """;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -52,6 +59,7 @@ public class AiChatService {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final AiUserContextService userContextService;
 
     @Value("${gemini.api-key:}")
     private String apiKey;
@@ -62,20 +70,56 @@ public class AiChatService {
     @Value("${gemini.base-url:https://generativelanguage.googleapis.com/v1beta}")
     private String baseUrl;
 
+    AiChatService() {
+        this(null);
+    }
+
+    @Autowired
+    public AiChatService(AiUserContextService userContextService) {
+        this.userContextService = userContextService;
+    }
+
     /** SSE sống tối đa 2 phút cho một câu trả lời. */
     public SseEmitter stream(ChatStreamRequest request) {
+        return stream(request, SecurityUtil.getCurrentUserEmailOrNull());
+    }
+
+    public SseEmitter stream(ChatStreamRequest request, String userEmail) {
         SseEmitter emitter = new SseEmitter(120_000L);
         emitter.onTimeout(emitter::complete);
-        executor.execute(() -> run(request, emitter));
+        executor.execute(() -> run(request, userEmail, emitter));
         return emitter;
     }
 
-    private void run(ChatStreamRequest request, SseEmitter emitter) {
+    private void run(ChatStreamRequest request, String userEmail, SseEmitter emitter) {
         try {
+            List<ChatStreamRequest.Message> messages = request.messages();
+            String latestQuestion = messages.get(messages.size() - 1).content();
+
+            AiUserContextSnapshot snapshot = safeBuildSnapshot(userEmail, latestQuestion);
+            List<AiActionCard> actions = safeBuildActions(snapshot, latestQuestion);
+
             if (apiKey == null || apiKey.isBlank()) {
-                streamFallback(request, emitter);
+                streamFallback(latestQuestion, snapshot, emitter);
             } else {
-                streamFromGemini(request, emitter);
+                boolean emittedAny = false;
+                try {
+                    emittedAny = streamFromGemini(request, snapshot, emitter);
+                } catch (Exception geminiEx) {
+                    if (!emittedAny) {
+                        log.warn("Gemini stream lỗi trước khi phát token, chuyển sang fallback ngữ cảnh: {}",
+                                geminiEx.getMessage());
+                        streamFallback(latestQuestion, snapshot, emitter);
+                    } else {
+                        throw geminiEx;
+                    }
+                }
+            }
+
+            if (!actions.isEmpty()) {
+                emitter.send(SseEmitter.event()
+                        .name("actions")
+                        .data(mapper.writeValueAsString(actions)));
             }
             emitter.send(SseEmitter.event().name("done").data("[DONE]"));
             emitter.complete();
@@ -91,15 +135,43 @@ public class AiChatService {
         }
     }
 
+    private AiUserContextSnapshot safeBuildSnapshot(String userEmail, String latestQuestion) {
+        if (userContextService == null || userEmail == null || userEmail.isBlank()) {
+            return null;
+        }
+        try {
+            return userContextService.buildSnapshot(userEmail, latestQuestion);
+        } catch (Exception e) {
+            log.warn("Không đọc được ngữ cảnh người dùng cho AI chat: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private List<AiActionCard> safeBuildActions(AiUserContextSnapshot snapshot, String latestQuestion) {
+        if (userContextService == null || snapshot == null) {
+            return List.of();
+        }
+        try {
+            return userContextService.buildActionCards(snapshot, latestQuestion);
+        } catch (Exception e) {
+            log.warn("Không sinh được Action Cards cho AI chat: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
     // ───────────── Gemini ─────────────
 
-    private void streamFromGemini(ChatStreamRequest request, SseEmitter emitter) throws Exception {
+    private boolean streamFromGemini(
+            ChatStreamRequest request,
+            AiUserContextSnapshot snapshot,
+            SseEmitter emitter
+    ) throws Exception {
         String url = "%s/models/%s:streamGenerateContent?alt=sse".formatted(baseUrl, model);
         HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(90))
                 .header("Content-Type", "application/json")
                 .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(buildBody(request)))
+                .POST(HttpRequest.BodyPublishers.ofString(buildBody(request, snapshot)))
                 .build();
 
         HttpResponse<Stream<String>> response =
@@ -108,26 +180,41 @@ public class AiChatService {
             response.body().close();
             throw new IllegalStateException("Gemini trả về HTTP " + response.statusCode());
         }
+        boolean emitted = false;
         try (Stream<String> lines = response.body()) {
             for (var it = lines.iterator(); it.hasNext(); ) {
                 String text = extractText(it.next());
                 if (!text.isEmpty()) {
                     emitter.send(SseEmitter.event().name("token").data(text));
+                    emitted = true;
                 }
             }
         }
+        return emitted;
     }
 
     String buildBody(ChatStreamRequest request) throws IOException {
+        return buildBody(request, null);
+    }
+
+    String buildBody(ChatStreamRequest request, AiUserContextSnapshot snapshot) throws IOException {
+        String instruction = SYSTEM_PROMPT;
+        if (snapshot != null && userContextService != null) {
+            String contextBlock = userContextService.formatPromptContext(snapshot);
+            if (!contextBlock.isBlank()) {
+                instruction = SYSTEM_PROMPT + "\n\n" + contextBlock;
+            }
+        }
+
         ObjectNode root = mapper.createObjectNode();
-        root.putObject("systemInstruction").putArray("parts").addObject().put("text", SYSTEM_PROMPT);
+        root.putObject("systemInstruction").putArray("parts").addObject().put("text", instruction);
         ArrayNode contents = root.putArray("contents");
         for (ChatStreamRequest.Message m : request.messages()) {
             ObjectNode content = contents.addObject();
             content.put("role", m.role());
             content.putArray("parts").addObject().put("text", m.content());
         }
-        root.putObject("generationConfig").put("temperature", 0.4).put("maxOutputTokens", 700);
+        root.putObject("generationConfig").put("temperature", 0.4).put("maxOutputTokens", 900);
         return mapper.writeValueAsString(root);
     }
 
@@ -144,6 +231,9 @@ public class AiChatService {
             JsonNode parts = mapper.readTree(json).path("candidates").path(0).path("content").path("parts");
             StringBuilder sb = new StringBuilder();
             for (JsonNode part : parts) {
+                if (part.path("thought").asBoolean(false)) {
+                    continue;
+                }
                 sb.append(part.path("text").asText(""));
             }
             return sb.toString();
@@ -152,12 +242,14 @@ public class AiChatService {
         }
     }
 
-    // ───────────── Fallback khi chưa có GEMINI_API_KEY ─────────────
+    // ───────────── Fallback khi chưa có GEMINI_API_KEY hoặc lỗi tạm thời ─────────────
 
-    private void streamFallback(ChatStreamRequest request, SseEmitter emitter) throws Exception {
-        List<ChatStreamRequest.Message> messages = request.messages();
-        String question = messages.get(messages.size() - 1).content();
-        String answer = FaqFallback.answer(question);
+    private void streamFallback(
+            String question,
+            AiUserContextSnapshot snapshot,
+            SseEmitter emitter
+    ) throws Exception {
+        String answer = ContextAwareFallback.answer(question, snapshot);
         // Cắt theo từ để giữ trải nghiệm "gõ dần" giống LLM thật
         for (String word : answer.split("(?<=\\s)")) {
             emitter.send(SseEmitter.event().name("token").data(word));

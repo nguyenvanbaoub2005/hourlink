@@ -13,34 +13,36 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { streamAiChat, type AiChatMessage } from '@api/aichat';
-import { useColors } from '@theme';
+import { streamAiChat, type AiActionCard, type AiChatMessage } from '@api/aichat';
+import { useTheme } from '@theme';
+import { buildActionNavigationTarget, getActionCardVisual } from '@utils/aiConcierge';
 import { safeGoBack } from '@utils/navigation';
 
 interface UiMessage extends AiChatMessage {
   id: string;
   isError?: boolean;
+  actions?: AiActionCard[];
 }
 
 const SUGGESTIONS = [
-  'Time Credit là gì?',
-  'Cách đăng yêu cầu hỗ trợ?',
-  'AI gợi ý người hỗ trợ thế nào?',
-  'Quy trình xác nhận buổi học?',
+  'Tuần này tôi có lịch hẹn và bài tập nào sắp đến hạn?',
+  'Số dư Time Credit hiện tại của tôi là bao nhiêu?',
+  'Đánh giá tiến độ bài tập gần đây và nên làm bài nào trước?',
+  'Gợi ý mentor phù hợp với kỹ năng tôi muốn học',
 ];
 
 const GREETING: UiMessage = {
   id: 'greeting',
   role: 'model',
   content:
-    'Xin chào! Mình là Trợ lý HourLink 👋\nMình có thể giải đáp về Time Credit, cách đăng yêu cầu, gợi ý của AI và lịch hẹn. Bạn cần giúp gì?',
+    'Xin chào! Mình là Trợ lý HourLink 👋\nMình có thể xem trực tiếp lịch hẹn sắp tới, bài tập cần làm, số dư Time Credit và gợi ý mentor phù hợp cho riêng bạn — kèm thẻ hành động mở nhanh 1 chạm.',
 };
 
 let idCounter = 0;
 const nextId = () => `m${Date.now()}_${idCounter++}`;
 
 export default function AiAssistantScreen() {
-  const colors = useColors();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
   const [messages, setMessages] = useState<UiMessage[]>([GREETING]);
   const [input, setInput] = useState('');
@@ -53,6 +55,21 @@ export default function AiAssistantScreen() {
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
   }, []);
+
+  const resetChat = useCallback(() => {
+    if (streaming) return;
+    setMessages([GREETING]);
+    setInput('');
+  }, [streaming]);
+
+  const handleOpenAction = useCallback(
+    (card: AiActionCard) => {
+      const target = buildActionNavigationTarget(card);
+      if (!target) return;
+      router.push(target as any);
+    },
+    [router],
+  );
 
   const send = useCallback(
     async (text: string) => {
@@ -83,6 +100,12 @@ export default function AiAssistantScreen() {
             );
             scrollToEnd();
           },
+          onActions: (actions) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === replyId ? { ...m, actions } : m)),
+            );
+            scrollToEnd();
+          },
           onError: (message) => {
             setMessages((prev) =>
               prev.map((m) =>
@@ -104,42 +127,94 @@ export default function AiAssistantScreen() {
     const mine = item.role === 'user';
     const waiting = !mine && streaming && item.content === '';
     return (
-      <View style={[styles.row, mine ? styles.rowMine : styles.rowBot]}>
-        {!mine && (
-          <View style={[styles.avatar, { backgroundColor: colors.primaryContainer }]}>
-            <Ionicons name="sparkles" size={16} color={colors.primary} />
+      <View style={styles.msgGroup}>
+        <View style={[styles.row, mine ? styles.rowMine : styles.rowBot]}>
+          {!mine && (
+            <View style={[styles.avatar, { backgroundColor: colors.primaryContainer }]}>
+              <Ionicons name="sparkles" size={16} color={colors.primary} />
+            </View>
+          )}
+          <View
+            style={[
+              styles.bubble,
+              mine
+                ? { backgroundColor: colors.primary, borderBottomRightRadius: 4 }
+                : {
+                    backgroundColor: item.isError ? colors.errorContainer : colors.surfaceContainer,
+                    borderBottomLeftRadius: 4,
+                  },
+            ]}
+          >
+            {waiting ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text
+                style={{
+                  color: mine
+                    ? colors.onPrimary
+                    : item.isError
+                      ? colors.onErrorContainer
+                      : colors.onSurface,
+                  fontSize: 15,
+                  lineHeight: 22,
+                }}
+                selectable
+              >
+                {item.content}
+              </Text>
+            )}
+          </View>
+        </View>
+
+        {!mine && item.actions && item.actions.length > 0 && (
+          <View style={styles.actionsWrap}>
+            {item.actions.map((card, idx) => {
+              const visual = getActionCardVisual(card.type);
+              return (
+                <TouchableOpacity
+                  key={`${item.id}_action_${idx}`}
+                  style={[
+                    styles.actionCard,
+                    {
+                      backgroundColor: colors.surfaceCard,
+                      borderColor: colors.outlineVariant,
+                    },
+                  ]}
+                  activeOpacity={0.78}
+                  onPress={() => handleOpenAction(card)}
+                  accessibilityRole="button"
+                  accessibilityLabel={card.label}
+                >
+                  <View
+                    style={[
+                      styles.actionIconBox,
+                      { backgroundColor: isDark ? visual.darkBg : visual.lightBg },
+                    ]}
+                  >
+                    <Ionicons name={visual.icon} size={18} color={visual.color} />
+                  </View>
+                  <View style={styles.actionTextCol}>
+                    <Text
+                      style={[styles.actionLabel, { color: colors.onSurface }]}
+                      numberOfLines={1}
+                    >
+                      {card.label}
+                    </Text>
+                    {!!card.subtitle && (
+                      <Text
+                        style={[styles.actionSubtitle, { color: colors.onSurfaceVariant }]}
+                        numberOfLines={1}
+                      >
+                        {card.subtitle}
+                      </Text>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
-        <View
-          style={[
-            styles.bubble,
-            mine
-              ? { backgroundColor: colors.primary, borderBottomRightRadius: 4 }
-              : {
-                  backgroundColor: item.isError ? colors.errorContainer : colors.surfaceContainer,
-                  borderBottomLeftRadius: 4,
-                },
-          ]}
-        >
-          {waiting ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <Text
-              style={{
-                color: mine
-                  ? colors.onPrimary
-                  : item.isError
-                    ? colors.onErrorContainer
-                    : colors.onSurface,
-                fontSize: 15,
-                lineHeight: 22,
-              }}
-              selectable
-            >
-              {item.content}
-            </Text>
-          )}
-        </View>
       </View>
     );
   };
@@ -157,9 +232,18 @@ export default function AiAssistantScreen() {
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: colors.onSurface }]}>Trợ lý HourLink</Text>
           <Text style={[styles.subtitle, { color: colors.onSurfaceVariant }]}>
-            Gemini · trả lời theo thời gian thực
+            Cá nhân hóa từ dữ liệu thật · Hành động 1 chạm
           </Text>
         </View>
+        <TouchableOpacity
+          onPress={resetChat}
+          disabled={streaming || messages.length <= 1}
+          accessibilityLabel="Cuộc trò chuyện mới"
+          hitSlop={10}
+          style={{ opacity: streaming || messages.length <= 1 ? 0.35 : 1 }}
+        >
+          <Ionicons name="refresh-outline" size={22} color={colors.onSurface} />
+        </TouchableOpacity>
       </View>
 
       <KeyboardAvoidingView
@@ -179,10 +263,18 @@ export default function AiAssistantScreen() {
                 {SUGGESTIONS.map((s) => (
                   <TouchableOpacity
                     key={s}
-                    style={[styles.chip, { borderColor: colors.outline }]}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: colors.outline,
+                        backgroundColor: colors.surfaceCard,
+                      },
+                    ]}
                     onPress={() => send(s)}
                   >
-                    <Text style={{ color: colors.primary, fontSize: 13 }}>{s}</Text>
+                    <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '500' }}>
+                      {s}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -196,7 +288,7 @@ export default function AiAssistantScreen() {
               styles.input,
               { backgroundColor: colors.surfaceContainer, color: colors.onSurface },
             ]}
-            placeholder="Hỏi Trợ lý HourLink..."
+            placeholder="Hỏi về lịch học, bài tập, ví TC hoặc gợi ý mentor..."
             placeholderTextColor={colors.onSurfaceVariant}
             value={input}
             onChangeText={setInput}
@@ -204,6 +296,16 @@ export default function AiAssistantScreen() {
             maxLength={500}
             editable={!streaming}
             onSubmitEditing={() => send(input)}
+            onKeyPress={(e) => {
+              if (
+                Platform.OS === 'web' &&
+                e.nativeEvent.key === 'Enter' &&
+                !(e.nativeEvent as { shiftKey?: boolean }).shiftKey
+              ) {
+                (e as unknown as { preventDefault?: () => void }).preventDefault?.();
+                void send(input);
+              }
+            }}
           />
           {streaming ? (
             <TouchableOpacity
@@ -246,11 +348,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerText: { marginLeft: 8 },
+  headerText: { marginLeft: 8, flex: 1 },
   title: { fontSize: 17, fontWeight: '700' },
   subtitle: { fontSize: 12 },
   list: { padding: 12, paddingBottom: 4 },
-  row: { flexDirection: 'row', marginBottom: 10, alignItems: 'flex-end' },
+  msgGroup: { marginBottom: 10 },
+  row: { flexDirection: 'row', alignItems: 'flex-end' },
   rowMine: { justifyContent: 'flex-end' },
   rowBot: { justifyContent: 'flex-start' },
   avatar: {
@@ -262,8 +365,28 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   bubble: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  actionsWrap: { marginLeft: 36, marginTop: 8, gap: 7, maxWidth: '82%' },
+  actionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  actionIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionTextCol: { flex: 1 },
+  actionLabel: { fontSize: 13.5, fontWeight: '700' },
+  actionSubtitle: { fontSize: 11.5, marginTop: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6, marginLeft: 36 },
-  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
+  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   inputBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
