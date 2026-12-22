@@ -715,6 +715,17 @@ export default function ExploreScreen() {
             selectedRegion={selectedRegion}
             onSelectRegion={setSelectedRegion}
             onSelectSkill={openTutorProfile}
+            onInviteSkill={(sk) => {
+              router.push({
+                pathname: '/profile/send-invitation' as any,
+                params: {
+                  receiverId: sk.userId,
+                  receiverName: sk.userFullName ?? 'Thành viên',
+                  skillId: sk.id,
+                  skillName: sk.name,
+                },
+              });
+            }}
           />
         ) : (
           displayedSkills.map((item, index) => {

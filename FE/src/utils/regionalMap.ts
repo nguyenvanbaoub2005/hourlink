@@ -43,7 +43,42 @@ export interface RegionCluster {
 export interface RegionMapData<T extends MappableSkillLike = MappableSkillLike> {
   clusters: RegionCluster[];
   pins: RegionPin<T>[];
+  mentorPins: RegionMentorPin<T>[];
+  totalMentorCount: number;
+  totalSkillCount: number;
   unmappedCount: number;
+}
+
+export interface RegionMentorPin<T extends MappableSkillLike = MappableSkillLike> {
+  id: string;
+  primarySkill: T;
+  skills: T[];
+  mentorName: string;
+  avatarUrl?: string;
+  reputationScore: number;
+  completedSessions: number;
+  regionKey: string;
+  regionLabel: string;
+  categoryColor: string;
+  categoryName: string;
+  availableDays: number[];
+  availabilitySummary?: string | null;
+  lat: number;
+  lng: number;
+}
+
+export function getCategoryAccentColor(categoryName?: string | null): string {
+  const lower = (categoryName ?? '').trim().toLocaleLowerCase('vi-VN');
+  if (lower.includes('lập trình') || lower.includes('công nghệ')) return '#2563EB';
+  if (lower.includes('ngôn ngữ')) return '#7C3AED';
+  if (lower.includes('thiết kế')) return '#DB2777';
+  if (lower.includes('kinh doanh') || lower.includes('tài chính')) return '#D97706';
+  if (lower.includes('giáo dục')) return '#059669';
+  if (lower.includes('sức khỏe') || lower.includes('thể thao')) return '#DC2626';
+  if (lower.includes('nghệ thuật') || lower.includes('âm nhạc')) return '#4F46E5';
+  if (lower.includes('ẩm thực') || lower.includes('nấu ăn')) return '#C2410C';
+  if (lower.includes('khoa học')) return '#0F766E';
+  return '#0D9488';
 }
 
 export const DAY_OF_WEEK_OPTIONS: Array<{ label: string; value: number | null }> = [
@@ -235,9 +270,44 @@ export function applyPrivacyBlur(
   };
 }
 
+/**
+ * Trải các ghim mentor trong cùng 1 tỉnh/thành theo vòng xoắn góc vàng tất định
+ * (bán kính ~0.55–2.0km quanh tâm thành phố) để bảo vệ quyền riêng tư và chống chồng ghim.
+ */
+export function spreadMentorCoordinate(
+  lat: number,
+  lng: number,
+  index: number,
+  totalInCity: number,
+  seedId: string
+): { lat: number; lng: number } {
+  if (totalInCity <= 1) {
+    return applyPrivacyBlur(lat, lng, seedId);
+  }
+  const baseAngle = ((stableHash(`${seedId}:city`) % 3600) / 3600) * Math.PI * 2;
+  const goldenAngle = 2.399963229728653;
+  const angle = baseAngle + index * goldenAngle;
+  const radiusKm = Math.min(2.0, 0.55 + Math.sqrt(index) * 0.52);
+  const dLat = (radiusKm / 111.0) * Math.sin(angle);
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const dLng = (radiusKm / (111.0 * cosLat)) * Math.cos(angle);
+  return {
+    lat: Number((lat + dLat).toFixed(5)),
+    lng: Number((lng + dLng).toFixed(5)),
+  };
+}
+
 export function buildRegionMapData<T extends MappableSkillLike>(skills: T[]): RegionMapData<T> {
   const clusterMap = new Map<string, { center: RegionCenter; count: number; supporters: Set<string> }>();
   const pins: RegionPin<T>[] = [];
+  const mentorGroups = new Map<
+    string,
+    {
+      id: string;
+      center: RegionCenter;
+      skills: T[];
+    }
+  >();
   let unmappedCount = 0;
 
   for (const skill of skills) {
@@ -258,8 +328,19 @@ export function buildRegionMapData<T extends MappableSkillLike>(skills: T[]): Re
       lng: blurred.lng,
     });
 
-    const existing = clusterMap.get(center.key);
     const supporterKey = skill.userId || skill.id;
+    const mentorGroup = mentorGroups.get(supporterKey);
+    if (mentorGroup) {
+      mentorGroup.skills.push(skill);
+    } else {
+      mentorGroups.set(supporterKey, {
+        id: supporterKey,
+        center,
+        skills: [skill],
+      });
+    }
+
+    const existing = clusterMap.get(center.key);
     if (existing) {
       existing.count += 1;
       existing.supporters.add(supporterKey);
@@ -270,6 +351,56 @@ export function buildRegionMapData<T extends MappableSkillLike>(skills: T[]): Re
         supporters: new Set([supporterKey]),
       });
     }
+  }
+
+  // Nhóm mentor theo tỉnh/thành để trải tọa độ đều, tránh chồng ghim
+  const groupsByCity = new Map<string, Array<{ id: string; center: RegionCenter; skills: T[] }>>();
+  for (const group of mentorGroups.values()) {
+    const list = groupsByCity.get(group.center.key);
+    if (list) {
+      list.push(group);
+    } else {
+      groupsByCity.set(group.center.key, [group]);
+    }
+  }
+
+  const mentorPins: RegionMentorPin<T>[] = [];
+  for (const [cityKey, cityGroups] of groupsByCity.entries()) {
+    cityGroups.sort((a, b) => a.id.localeCompare(b.id));
+    const totalInCity = cityGroups.length;
+    cityGroups.forEach((group, idx) => {
+      const primary = group.skills[0];
+      const coord = spreadMentorCoordinate(
+        group.center.lat,
+        group.center.lng,
+        idx,
+        totalInCity,
+        totalInCity === 1 ? group.id : cityKey
+      );
+      const mergedDays = Array.from(
+        new Set(
+          group.skills.flatMap((s) => (Array.isArray(s.availableDays) ? s.availableDays : []))
+        )
+      ).sort((a, b) => a - b);
+
+      mentorPins.push({
+        id: group.id,
+        primarySkill: primary,
+        skills: group.skills,
+        mentorName: primary.userFullName || 'Thành viên HourLink',
+        avatarUrl: primary.userAvatarUrl,
+        reputationScore: Number(primary.userReputationScore ?? 0),
+        completedSessions: Number(primary.userCompletedSessions ?? 0),
+        regionKey: group.center.key,
+        regionLabel: group.center.label,
+        categoryColor: getCategoryAccentColor(primary.categoryName),
+        categoryName: primary.categoryName || 'Khác',
+        availableDays: mergedDays,
+        availabilitySummary: primary.availabilitySummary ?? null,
+        lat: coord.lat,
+        lng: coord.lng,
+      });
+    });
   }
 
   const clusters: RegionCluster[] = Array.from(clusterMap.values())
@@ -287,7 +418,14 @@ export function buildRegionMapData<T extends MappableSkillLike>(skills: T[]): Re
       return a.label.localeCompare(b.label, 'vi');
     });
 
-  return { clusters, pins, unmappedCount };
+  return {
+    clusters,
+    pins,
+    mentorPins,
+    totalMentorCount: mentorPins.length,
+    totalSkillCount: pins.length,
+    unmappedCount,
+  };
 }
 
 export function formatAvailableDays(days?: number[] | null): string {

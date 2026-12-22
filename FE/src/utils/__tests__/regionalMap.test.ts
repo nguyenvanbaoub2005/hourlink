@@ -3,6 +3,7 @@ import {
   buildRegionMapData,
   countActiveExploreFilters,
   formatAvailableDays,
+  getCategoryAccentColor,
   normalizeRegionKey,
   resolveRegionCenter,
   sortExploreSkills,
@@ -82,5 +83,25 @@ describe('regionalMap utilities', () => {
     expect(countActiveExploreFilters({ format: null, dayOfWeek: null, region: '', sortBy: 'default' })).toBe(0);
     expect(countActiveExploreFilters({ format: 'ONLINE', dayOfWeek: 6, region: '  ', sortBy: 'default' })).toBe(2);
     expect(countActiveExploreFilters({ format: 'BOTH', dayOfWeek: 7, region: 'Cần Thơ', sortBy: 'reputation_desc' })).toBe(4);
+  });
+
+  it('deduplicates mentorPins per user and spreads pins within the same city', () => {
+    const data = buildRegionMapData([
+      { id: 's1', name: 'ReactJS', userId: 'u1', userFullName: 'An', userRegion: 'Huế', categoryName: 'Lập trình', availableDays: [2] },
+      { id: 's2', name: 'NodeJS', userId: 'u1', userFullName: 'An', userRegion: 'Huế', categoryName: 'Lập trình', availableDays: [4, 2] },
+      { id: 's3', name: 'IELTS', userId: 'u2', userFullName: 'Bình', userRegion: 'Huế', categoryName: 'Ngôn ngữ', availableDays: [6] },
+    ]);
+
+    expect(data.totalSkillCount).toBe(3);
+    expect(data.totalMentorCount).toBe(2);
+    expect(data.mentorPins).toHaveLength(2);
+
+    const an = data.mentorPins.find((m) => m.id === 'u1')!;
+    const binh = data.mentorPins.find((m) => m.id === 'u2')!;
+    expect(an.skills).toHaveLength(2);
+    expect(an.availableDays).toEqual([2, 4]);
+    expect(an.categoryColor).toBe(getCategoryAccentColor('Lập trình'));
+    expect(binh.categoryColor).toBe(getCategoryAccentColor('Ngôn ngữ'));
+    expect(an.lat !== binh.lat || an.lng !== binh.lng).toBe(true);
   });
 });
