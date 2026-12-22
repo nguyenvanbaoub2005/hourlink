@@ -355,47 +355,6 @@ export default function IndividualHomeScreen() {
           )}
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </PressableScale>
-
-        {/* ── Trợ lý AI HourLink shortcut ────────────────────────────────── */}
-        <PressableScale
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            marginTop: 8,
-            marginBottom: 4,
-            padding: 13,
-            borderRadius: 16,
-            borderWidth: 1,
-            backgroundColor: colors.surfaceCard,
-            borderColor: isDark ? 'rgba(45,212,191,0.35)' : colors.outlineVariant,
-          }}
-          onPress={() => router.push('/profile/ai-assistant' as any)}
-          accessibilityRole="button"
-          accessibilityLabel="Mở Trợ lý AI HourLink"
-        >
-          <View
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: 12,
-              backgroundColor: isDark ? 'rgba(13,148,136,0.22)' : '#CCFBF1',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="sparkles" size={21} color={isDark ? '#2DD4BF' : '#0D9488'} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14.5, fontWeight: '700', color: colors.onSurface }}>
-              Trợ lý AI HourLink
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.onSurfaceVariant, marginTop: 2 }}>
-              Hỏi nhanh về lịch học, bài tập, ví TC và gợi ý mentor
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-        </PressableScale>
       </FadeInView>
 
       {/* ── Lời mời mới ────────────────────────────────────────────────── */}

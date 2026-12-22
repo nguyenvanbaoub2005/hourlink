@@ -141,6 +141,97 @@ export function getActionCardVisual(type: string): ActionCardVisual {
   }
 }
 
+export interface InlineTextSegment {
+  text: string;
+  bold?: boolean;
+  code?: boolean;
+}
+
+export interface FormattedBlock {
+  type: 'paragraph' | 'bullet';
+  segments: InlineTextSegment[];
+}
+
+export function extractTokenText(rawData: string): string {
+  if (!rawData) return '';
+  if (rawData.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(rawData);
+      if (parsed && typeof parsed === 'object' && 'text' in parsed) {
+        const text = (parsed as { text?: unknown }).text;
+        if (typeof text === 'string') return text;
+      }
+    } catch {
+      return rawData;
+    }
+  }
+  return rawData;
+}
+
+export function parseInlineMarkdown(line: string): InlineTextSegment[] {
+  if (!line) return [];
+  // Strip unmatched trailing ** mid-stream so users never see raw ** while streaming
+  let working = line;
+  const segments: InlineTextSegment[] = [];
+  const pattern = /(\*\*([^*]+?)\*\*|`([^`]+?)`)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(working)) !== null) {
+    if (match.index > lastIndex) {
+      const plain = working.slice(lastIndex, match.index).replace(/\*\*/g, '');
+      if (plain) segments.push({ text: plain });
+    }
+    if (match[2] !== undefined) {
+      segments.push({ text: match[2], bold: true });
+    } else if (match[3] !== undefined) {
+      segments.push({ text: match[3], code: true });
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < working.length) {
+    const tail = working.slice(lastIndex).replace(/\*\*/g, '');
+    if (tail) segments.push({ text: tail });
+  }
+  return segments;
+}
+
+export function parseAiMessageBlocks(content: string): FormattedBlock[] {
+  if (!content) return [];
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const blocks: FormattedBlock[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const headingMatch = /^#{1,3}\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      blocks.push({
+        type: 'paragraph',
+        segments: parseInlineMarkdown(headingMatch[1]).map((seg) => ({ ...seg, bold: true })),
+      });
+      continue;
+    }
+
+    const bulletMatch = /^\s*([-*•])\s+(.+)$/.exec(rawLine);
+    if (bulletMatch) {
+      blocks.push({
+        type: 'bullet',
+        segments: parseInlineMarkdown(bulletMatch[2]),
+      });
+      continue;
+    }
+
+    blocks.push({
+      type: 'paragraph',
+      segments: parseInlineMarkdown(rawLine),
+    });
+  }
+  return blocks;
+}
+
 export function buildActionNavigationTarget(
   card: AiActionCard,
 ): { pathname: string; params?: Record<string, string> } | null {

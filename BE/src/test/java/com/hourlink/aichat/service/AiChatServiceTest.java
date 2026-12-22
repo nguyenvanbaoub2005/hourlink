@@ -106,4 +106,16 @@ class AiChatServiceTest {
                 + "{\"text\":\"Câu trả lời chính\"}]}}]}";
         assertEquals("Câu trả lời chính", service.extractText(line));
     }
+
+    @Test
+    void encodeTokenPayload_preservesLeadingSpacesAndNewlines() throws Exception {
+        JsonNode leadSpace = mapper.readTree(service.encodeTokenPayload(" Văn"));
+        assertEquals(" Văn", leadSpace.get("text").asText());
+
+        JsonNode singleSpace = mapper.readTree(service.encodeTokenPayload(" "));
+        assertEquals(" ", singleSpace.get("text").asText());
+
+        JsonNode multiline = mapper.readTree(service.encodeTokenPayload("dòng 1\ndòng 2"));
+        assertEquals("dòng 1\ndòng 2", multiline.get("text").asText());
+    }
 }

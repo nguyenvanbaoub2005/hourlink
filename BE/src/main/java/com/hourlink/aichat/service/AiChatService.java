@@ -185,12 +185,18 @@ public class AiChatService {
             for (var it = lines.iterator(); it.hasNext(); ) {
                 String text = extractText(it.next());
                 if (!text.isEmpty()) {
-                    emitter.send(SseEmitter.event().name("token").data(text));
+                    emitter.send(SseEmitter.event().name("token").data(encodeTokenPayload(text)));
                     emitted = true;
                 }
             }
         }
         return emitted;
+    }
+
+    String encodeTokenPayload(String text) throws IOException {
+        ObjectNode node = mapper.createObjectNode();
+        node.put("text", text);
+        return mapper.writeValueAsString(node);
     }
 
     String buildBody(ChatStreamRequest request) throws IOException {
@@ -252,7 +258,7 @@ public class AiChatService {
         String answer = ContextAwareFallback.answer(question, snapshot);
         // Cắt theo từ để giữ trải nghiệm "gõ dần" giống LLM thật
         for (String word : answer.split("(?<=\\s)")) {
-            emitter.send(SseEmitter.event().name("token").data(word));
+            emitter.send(SseEmitter.event().name("token").data(encodeTokenPayload(word)));
             Thread.sleep(25);
         }
     }

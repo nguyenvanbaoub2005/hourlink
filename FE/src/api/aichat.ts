@@ -2,6 +2,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { secureStorage } from '@utils/secureStorage';
 import Config from '@constants/Config';
 import {
+  extractTokenText,
   parseAiActionCards,
   type AiActionCard,
   type AiActionCardType,
@@ -70,8 +71,10 @@ export async function streamAiChat(
       const { events, rest } = parseSseChunk(buffer);
       buffer = rest;
       for (const e of events) {
-        if (e.event === 'token') handlers.onToken(e.data);
-        else if (e.event === 'actions') {
+        if (e.event === 'token') {
+          const text = extractTokenText(e.data);
+          if (text) handlers.onToken(text);
+        } else if (e.event === 'actions') {
           const cards = parseAiActionCards(e.data);
           if (cards.length > 0) handlers.onActions?.(cards);
         } else if (e.event === 'error') handlers.onError?.(e.data);

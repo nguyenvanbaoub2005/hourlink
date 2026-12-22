@@ -15,7 +15,11 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { streamAiChat, type AiActionCard, type AiChatMessage } from '@api/aichat';
 import { useTheme } from '@theme';
-import { buildActionNavigationTarget, getActionCardVisual } from '@utils/aiConcierge';
+import {
+  buildActionNavigationTarget,
+  getActionCardVisual,
+  parseAiMessageBlocks,
+} from '@utils/aiConcierge';
 import { safeGoBack } from '@utils/navigation';
 
 interface UiMessage extends AiChatMessage {
@@ -40,6 +44,68 @@ const GREETING: UiMessage = {
 
 let idCounter = 0;
 const nextId = () => `m${Date.now()}_${idCounter++}`;
+
+function FormattedAiText({
+  content,
+  textColor,
+  accentColor,
+  codeBg,
+}: {
+  content: string;
+  textColor: string;
+  accentColor: string;
+  codeBg: string;
+}) {
+  const blocks = parseAiMessageBlocks(content);
+  return (
+    <View style={styles.formattedWrap}>
+      {blocks.map((block, blockIdx) => {
+        const inlineContent = block.segments.map((seg, segIdx) => {
+          if (seg.bold) {
+            return (
+              <Text key={segIdx} style={{ fontWeight: '700', color: textColor }}>
+                {seg.text}
+              </Text>
+            );
+          }
+          if (seg.code) {
+            return (
+              <Text
+                key={segIdx}
+                style={{
+                  fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                  fontSize: 13.5,
+                  backgroundColor: codeBg,
+                  color: accentColor,
+                }}
+              >
+                {seg.text}
+              </Text>
+            );
+          }
+          return seg.text;
+        });
+
+        if (block.type === 'bullet') {
+          return (
+            <View key={blockIdx} style={styles.bulletRow}>
+              <Text style={[styles.bulletDot, { color: accentColor }]}>•</Text>
+              <Text style={[styles.aiText, { color: textColor, flex: 1 }]} selectable>
+                {inlineContent}
+              </Text>
+            </View>
+          );
+        }
+
+        return (
+          <Text key={blockIdx} style={[styles.aiText, { color: textColor }]} selectable>
+            {inlineContent}
+          </Text>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function AiAssistantScreen() {
   const { colors, isDark } = useTheme();
@@ -147,14 +213,17 @@ export default function AiAssistantScreen() {
           >
             {waiting ? (
               <ActivityIndicator size="small" color={colors.primary} />
+            ) : !mine && !item.isError ? (
+              <FormattedAiText
+                content={item.content}
+                textColor={colors.onSurface}
+                accentColor={colors.primary}
+                codeBg={isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)'}
+              />
             ) : (
               <Text
                 style={{
-                  color: mine
-                    ? colors.onPrimary
-                    : item.isError
-                      ? colors.onErrorContainer
-                      : colors.onSurface,
+                  color: mine ? colors.onPrimary : colors.onErrorContainer,
                   fontSize: 15,
                   lineHeight: 22,
                 }}
@@ -365,6 +434,10 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   bubble: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  formattedWrap: { gap: 5 },
+  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingLeft: 2 },
+  bulletDot: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  aiText: { fontSize: 15, lineHeight: 22 },
   actionsWrap: { marginLeft: 36, marginTop: 8, gap: 7, maxWidth: '82%' },
   actionCard: {
     flexDirection: 'row',

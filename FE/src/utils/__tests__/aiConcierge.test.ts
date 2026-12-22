@@ -1,8 +1,11 @@
 /// <reference types="jest" />
 import {
   buildActionNavigationTarget,
+  extractTokenText,
   getActionCardVisual,
   parseAiActionCards,
+  parseAiMessageBlocks,
+  parseInlineMarkdown,
 } from '../aiConcierge';
 
 describe('aiConcierge helpers', () => {
@@ -96,5 +99,50 @@ describe('aiConcierge helpers', () => {
         route: 'profile/wallet',
       }),
     ).toBeNull();
+  });
+
+  it('extractTokenText preserves leading spaces, single space, newlines, and falls back to raw text', () => {
+    expect(extractTokenText(JSON.stringify({ text: ' Văn' }))).toBe(' Văn');
+    expect(extractTokenText(JSON.stringify({ text: ' ' }))).toBe(' ');
+    expect(extractTokenText(JSON.stringify({ text: 'dòng 1\ndòng 2' }))).toBe('dòng 1\ndòng 2');
+    expect(extractTokenText('plain legacy token')).toBe('plain legacy token');
+    expect(extractTokenText('{not json')).toBe('{not json');
+  });
+
+  it('parseInlineMarkdown and parseAiMessageBlocks render bold, bullets, inline code, and strip dangling **', () => {
+    expect(parseInlineMarkdown('**Khả dụng:** 4 TC')).toEqual([
+      { text: 'Khả dụng:', bold: true },
+      { text: ' 4 TC' },
+    ]);
+    expect(parseInlineMarkdown('Dùng lệnh `foo` nhé')).toEqual([
+      { text: 'Dùng lệnh ' },
+      { text: 'foo', code: true },
+      { text: ' nhé' },
+    ]);
+    expect(parseInlineMarkdown('**Đang stream')).toEqual([
+      { text: 'Đang stream' },
+    ]);
+
+    const blocks = parseAiMessageBlocks(
+      'Chào bạn!\n\n- **Tổng đã kiếm:** 6 TC\n- **Tổng đã dùng:** 2 TC\n\n### Kết luận',
+    );
+    expect(blocks).toEqual([
+      { type: 'paragraph', segments: [{ text: 'Chào bạn!' }] },
+      {
+        type: 'bullet',
+        segments: [
+          { text: 'Tổng đã kiếm:', bold: true },
+          { text: ' 6 TC' },
+        ],
+      },
+      {
+        type: 'bullet',
+        segments: [
+          { text: 'Tổng đã dùng:', bold: true },
+          { text: ' 2 TC' },
+        ],
+      },
+      { type: 'paragraph', segments: [{ text: 'Kết luận', bold: true }] },
+    ]);
   });
 });
