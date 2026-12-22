@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@store/authStore';
 import NotificationToast from '@components/NotificationToast';
+import FloatingAiBubble from '@components/FloatingAiBubble';
 import { AppThemeProvider, useTheme } from '@theme';
 import { NetworkProvider } from '../src/offline/NetworkContext';
 import { OfflineBanner } from '../src/components/OfflineBanner';
@@ -137,6 +138,8 @@ function RootNavigationContent() {
           <Stack.Screen name="chat/index" />
           <Stack.Screen name="chat/[id]" />
         </Stack>
+        {/* Bong bóng chat AI nổi kiểu Messenger — cuộc trò chuyện độc lập */}
+        <FloatingAiBubble />
         {/* Toast thông báo nổi — hoạt động trên tất cả màn hình */}
         <NotificationToast />
         {/* Modal thông báo tùy chỉnh hiện đại toàn app */}

@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,12 +23,16 @@ public class AiChatController {
     private final AiChatService aiChatService;
 
     /**
-     * Stream câu trả lời của Trợ lý AI qua Server-Sent Events.
-     * Event: "token" (đoạn text), "done" (kết thúc), "error" (lỗi).
+     * Stream câu trả lời cá nhân hóa của Trợ lý AI qua Server-Sent Events.
+     * Event: "token" (đoạn text), "actions" (mảng JSON tối đa 3 thẻ hành động), "done" (kết thúc), "error" (lỗi).
      */
-    @Operation(summary = "Hỏi Trợ lý AI HourLink — trả lời dạng streaming (SSE)")
+    @Operation(summary = "Hỏi Trợ lý AI HourLink — trả lời cá nhân hóa dạng streaming (SSE) kèm Action Cards")
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@Valid @RequestBody ChatStreamRequest request) {
-        return aiChatService.stream(request);
+    public SseEmitter stream(
+            @Valid @RequestBody ChatStreamRequest request,
+            Authentication authentication
+    ) {
+        String userEmail = authentication != null ? authentication.getName() : null;
+        return aiChatService.stream(request, userEmail);
     }
 }
