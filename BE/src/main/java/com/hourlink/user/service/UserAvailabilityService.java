@@ -159,7 +159,7 @@ public class UserAvailabilityService {
                 .build();
     }
 
-    static List<TimeRangeDto> subtractBusyIntervals(
+    public static List<TimeRangeDto> subtractBusyIntervals(
             List<TimeRangeDto> configured,
             List<TimeRangeDto> booked,
             LocalDate targetDate,

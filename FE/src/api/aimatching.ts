@@ -20,6 +20,9 @@ export interface AiRecommendationResponse {
   skill: any; // SkillResponse
   matchPercentage: number;
   reasons: string[];
+  scheduleOverlapRatio?: number | null;
+  matchedTimeSlots?: string[];
+  matchedSlotCount?: number;
 }
 
 /**

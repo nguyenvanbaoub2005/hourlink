@@ -14,7 +14,9 @@ import RatingApi from '@api/rating';
 import { openChatWithUser } from '@utils/chatNav';
 import type { BadgeResponse, RatingResponse } from '@types';
 import Avatar from '@components/Avatar';
+import ExploreRegionMap from '@components/ExploreRegionMap';
 import { getBadgeVisual } from '@utils/badgeVisual';
+import { DAY_OF_WEEK_OPTIONS, formatAvailableDays } from '@utils/regionalMap';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -44,6 +46,8 @@ type SkillItem = {
   userCompletedSessions?: number;
   userRegion?: string;
   userOccupation?: string;
+  availableDays?: number[];
+  availabilitySummary?: string | null;
 };
 
 type CategoryVisual = { icon: IoniconName; color: string; background: string };
@@ -113,6 +117,8 @@ export default function ExploreScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedFormat, setSelectedFormat] = useState<string | null>(null); // null = Tất cả, 'ONLINE', 'OFFLINE', 'BOTH'
   const [selectedRegion, setSelectedRegion] = useState<string>(''); // '' = Toàn quốc
+  const [selectedDayOfWeek, setSelectedDayOfWeek] = useState<number | null>(null); // 1 = T2 .. 7 = CN
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [skills, setSkills] = useState<SkillItem[]>([]);
@@ -195,6 +201,7 @@ export default function ExploreScreen() {
       if (selectedCategoryId) params.categoryId = selectedCategoryId;
       if (selectedFormat) params.format = selectedFormat;
       if (selectedRegion.trim()) params.region = selectedRegion.trim();
+      if (selectedDayOfWeek !== null) params.availableDayOfWeek = selectedDayOfWeek;
 
       const res = await SkillApi.searchSkills(params);
       if (res.data && res.data.data) {
@@ -213,7 +220,7 @@ export default function ExploreScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchSkills();
-    }, [selectedCategoryId, selectedFormat, selectedRegion])
+    }, [selectedCategoryId, selectedFormat, selectedRegion, selectedDayOfWeek])
   );
 
   useFocusEffect(
@@ -467,13 +474,53 @@ export default function ExploreScreen() {
         </View>
 
         <View style={styles.sectionContainer}>
+          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Rảnh theo Thứ</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+            {DAY_OF_WEEK_OPTIONS.map((day) => {
+              const active = selectedDayOfWeek === day.value;
+              return (
+                <TouchableOpacity
+                  key={day.label}
+                  style={[
+                    styles.formatPill,
+                    { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderWidth: 1, borderColor: colors.outline },
+                    active && {
+                      backgroundColor: isDark ? 'rgba(16,185,129,0.2)' : '#ECFDF5',
+                      borderColor: isDark ? '#34D399' : '#059669',
+                    },
+                  ]}
+                  onPress={() => setSelectedDayOfWeek(active && day.value !== null ? null : day.value)}
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={13}
+                    color={active ? (isDark ? '#6EE7B7' : '#047857') : colors.onSurfaceVariant}
+                  />
+                  <Text
+                    style={[
+                      styles.formatPillText,
+                      { color: colors.onSurfaceVariant },
+                      active && { color: isDark ? '#6EE7B7' : '#047857', fontWeight: '700' },
+                    ]}
+                  >
+                    {day.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <View style={styles.sectionContainer}>
           <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Khu vực / Tỉnh thành</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
             {[
               { label: 'Toàn quốc', value: '' },
-              { label: 'Hà Nội', value: 'Hà Nội' },
               { label: 'TP. HCM', value: 'HCM' },
+              { label: 'Hà Nội', value: 'Hà Nội' },
               { label: 'Đà Nẵng', value: 'Đà Nẵng' },
+              { label: 'Cần Thơ', value: 'Cần Thơ' },
+              { label: 'Hải Phòng', value: 'Hải Phòng' },
               { label: 'Huế', value: 'Huế' },
             ].map((reg) => {
               const active = selectedRegion === reg.value;
@@ -513,21 +560,62 @@ export default function ExploreScreen() {
 
         {/* ── Danh sách kết quả (Người hỗ trợ) ──────────────────────────── */}
         <View style={styles.resultHeader}>
-          <Text style={[styles.resultTitle, { color: colors.onSurface }]}>
-            Danh sách người hỗ trợ ({visibleSupportCount})
-          </Text>
-          {(selectedCategoryId || selectedFormat || selectedRegion || keyword) ? (
+          <View style={styles.resultTitleGroup}>
+            <Text style={[styles.resultTitle, { color: colors.onSurface }]}>
+              Người hỗ trợ ({visibleSupportCount})
+            </Text>
+            {(selectedCategoryId || selectedFormat || selectedRegion || selectedDayOfWeek !== null || keyword) ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedCategoryId(null);
+                  setSelectedFormat(null);
+                  setSelectedRegion('');
+                  setSelectedDayOfWeek(null);
+                  setKeyword('');
+                }}
+              >
+                <Text style={[styles.clearFilterText, isDark && { color: '#F87171' }]}>Xóa bộ lọc</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={[styles.viewToggle, { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderColor: colors.outline }]}>
             <TouchableOpacity
-              onPress={() => {
-                setSelectedCategoryId(null);
-                setSelectedFormat(null);
-                setSelectedRegion('');
-                setKeyword('');
-              }}
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'list' && { backgroundColor: colors.primary },
+              ]}
+              onPress={() => setViewMode('list')}
+              accessibilityRole="button"
+              accessibilityLabel="Xem dạng danh sách"
             >
-              <Text style={[styles.clearFilterText, isDark && { color: '#F87171' }]}>Xóa bộ lọc</Text>
+              <Ionicons
+                name="list-outline"
+                size={15}
+                color={viewMode === 'list' ? colors.onPrimary : colors.onSurfaceVariant}
+              />
+              <Text style={[styles.viewToggleText, { color: viewMode === 'list' ? colors.onPrimary : colors.onSurfaceVariant }]}>
+                Danh sách
+              </Text>
             </TouchableOpacity>
-          ) : null}
+            <TouchableOpacity
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'map' && { backgroundColor: colors.primary },
+              ]}
+              onPress={() => setViewMode('map')}
+              accessibilityRole="button"
+              accessibilityLabel="Xem trên bản đồ khu vực"
+            >
+              <Ionicons
+                name="map-outline"
+                size={15}
+                color={viewMode === 'map' ? colors.onPrimary : colors.onSurfaceVariant}
+              />
+              <Text style={[styles.viewToggleText, { color: viewMode === 'map' ? colors.onPrimary : colors.onSurfaceVariant }]}>
+                Bản đồ
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {loading ? (
@@ -546,8 +634,17 @@ export default function ExploreScreen() {
               Hiện tại chưa có kỹ năng hoặc người hỗ trợ nào khớp với bộ lọc của bạn. Hãy thử đổi từ khóa hoặc chọn danh mục khác nhé!
             </Text>
           </View>
+        ) : viewMode === 'map' ? (
+          <ExploreRegionMap
+            skills={skills}
+            selectedRegion={selectedRegion}
+            onSelectRegion={setSelectedRegion}
+            onSelectSkill={openTutorProfile}
+          />
         ) : (
-          skills.map((item, index) => (
+          skills.map((item, index) => {
+            const availLabel = formatAvailableDays(item.availableDays);
+            return (
             <View key={item.id} style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
               {/* Top row: Avatar & Tutor Info */}
               <View style={styles.cardHeader}>
@@ -601,6 +698,22 @@ export default function ExploreScreen() {
                   <View style={[styles.catBadge, isDark && { backgroundColor: 'rgba(168,85,247,0.2)' }]}>
                     <Text style={[styles.catBadgeText, isDark && { color: '#D8B4FE' }]}>{item.categoryName || 'Khác'}</Text>
                   </View>
+                  {availLabel ? (
+                    <View
+                      style={[
+                        styles.availBadge,
+                        {
+                          backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ECFDF5',
+                          borderColor: isDark ? 'rgba(52,211,153,0.35)' : '#A7F3D0',
+                        },
+                      ]}
+                    >
+                      <Ionicons name="calendar-outline" size={11} color={isDark ? '#6EE7B7' : '#047857'} />
+                      <Text style={[styles.availBadgeText, { color: isDark ? '#A7F3D0' : '#065F46' }]}>
+                        Lịch rảnh: {availLabel}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
 
@@ -623,7 +736,8 @@ export default function ExploreScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
 
@@ -806,7 +920,9 @@ export default function ExploreScreen() {
                         </View>
                         <View style={[styles.infoRowItem, { borderBottomColor: colors.outline }]}>
                           <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Thời gian rảnh</Text>
-                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>{selectedSkill.freeTime || '—'}</Text>
+                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>
+                            {selectedSkill.availabilitySummary || selectedSkill.freeTime || '—'}
+                          </Text>
                         </View>
                         <View style={[styles.infoRowItem, { borderBottomColor: colors.outline }]}>
                           <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Hình thức</Text>
@@ -1039,9 +1155,15 @@ const styles = StyleSheet.create({
   regionPillTextActive: { color: '#fff', fontWeight: '600' },
 
   // Result header
-  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.md, marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingHorizontal: Spacing.md, marginTop: Spacing.lg, marginBottom: Spacing.sm, flexWrap: 'wrap' },
+  resultTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   resultTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.textPrimary },
   clearFilterText: { fontSize: 13, color: '#DC2626', fontWeight: '600' },
+  viewToggle: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.full, padding: 3, borderWidth: 1, gap: 2 },
+  viewToggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radius.full },
+  viewToggleText: { fontSize: 12, fontWeight: '700' },
+  availBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
+  availBadgeText: { fontSize: 11, fontWeight: '600' },
 
   // Loading & Empty
   loadingBox: { padding: 40, alignItems: 'center' },

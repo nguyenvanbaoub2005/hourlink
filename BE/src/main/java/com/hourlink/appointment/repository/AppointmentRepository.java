@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,6 +78,23 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     List<Appointment> findBookedOnDate(
             @Param("userId") UUID userId,
             @Param("date") java.time.LocalDate date,
+            @Param("statuses") List<AppointmentStatus> statuses);
+
+    /** Lấy batch lịch giữ chỗ của nhiều người dùng trong khoảng ngày [startDate, endDate]. */
+    @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.provider p
+            JOIN FETCH a.receiver r
+            WHERE (p.id IN :userIds OR r.id IN :userIds)
+              AND a.appointmentDate >= :startDate
+              AND a.appointmentDate <= :endDate
+              AND a.status IN :statuses
+            ORDER BY a.appointmentDate ASC, a.startTime ASC
+            """)
+    List<Appointment> findBookedInDateRangeForUsers(
+            @Param("userIds") Collection<UUID> userIds,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
             @Param("statuses") List<AppointmentStatus> statuses);
 
     /** Lịch đang hoạt động mới nhất của một cặp người, không phụ thuộc lời mời nào. */
