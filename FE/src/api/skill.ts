@@ -1,6 +1,5 @@
 import api from './axiosInstance';
-import type { ApiResponse, PagedResponse } from '@types';
-// TODO: import request/response types as they are implemented
+import type { ApiResponse } from '@types';
 
 export interface SkillAttachmentResponse {
   id: string;
