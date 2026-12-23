@@ -1,9 +1,12 @@
 import * as SQLite from 'expo-sqlite';
 import type { AssignmentDetailEntity, AssignmentEntity } from '@domain/entities/Assignment';
+import type { AiRecommendationEntity } from '@domain/entities/AiRecommendation';
 import type { Wallet, WalletTransaction } from '@types';
 import {
+  MAX_CACHED_AI_RECOMMENDATIONS,
   MAX_CACHED_ASSIGNMENTS_PER_ROLE,
   MAX_CACHED_ASSIGNMENT_DETAILS,
+  MAX_CACHED_SKILLS,
   MAX_CACHED_WALLET_TRANSACTIONS,
   makeAssignmentCacheKey,
   mergeWalletTransactionsForCache,
@@ -135,6 +138,30 @@ export async function initOfflineDatabase(): Promise<void> {
     CREATE TABLE IF NOT EXISTS cached_wallet_transactions (
       id TEXT PRIMARY KEY,
       created_at INTEGER NOT NULL,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến danh sách Kỹ năng & Mentor (Khám phá / AI Matching offline)
+    CREATE TABLE IF NOT EXISTS cached_skills (
+      id TEXT PRIMARY KEY,
+      category_id TEXT,
+      user_id TEXT,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến Danh mục kỹ năng
+    CREATE TABLE IF NOT EXISTS cached_categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      raw_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Bảng lưu trữ ngoại tuyến kết quả AI gợi ý người hỗ trợ theo yêu cầu
+    CREATE TABLE IF NOT EXISTS cached_ai_recommendations (
+      help_request_id TEXT PRIMARY KEY,
       raw_json TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -595,6 +622,174 @@ export async function getLocalWalletTransactions(
   }
 }
 
+// ==========================================
+// 7. SKILLS, CATEGORIES & AI RECOMMENDATIONS LOCAL STORAGE
+// ==========================================
+
+export async function saveSkillsToLocal(
+  items: any[],
+  replace = false
+): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const list = Array.isArray(items) ? items : [];
+    if (replace) {
+      await db.runAsync('DELETE FROM cached_skills');
+    }
+    const bounded = list.slice(0, MAX_CACHED_SKILLS);
+    for (const item of bounded) {
+      if (!item || !item.id) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cached_skills (id, category_id, user_id, raw_json, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          String(item.id),
+          item.categoryId ? String(item.categoryId) : '',
+          item.userId ? String(item.userId) : '',
+          JSON.stringify(item),
+          now,
+        ]
+      );
+    }
+    if (!replace) {
+      await db.runAsync(
+        `DELETE FROM cached_skills WHERE id NOT IN (
+           SELECT id FROM cached_skills ORDER BY updated_at DESC LIMIT ?
+         )`,
+        [MAX_CACHED_SKILLS]
+      );
+    }
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached skills:', error);
+  }
+  return now;
+}
+
+export async function getLocalSkills(): Promise<CachedListResult<any>> {
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_skills ORDER BY updated_at DESC LIMIT ?',
+      [MAX_CACHED_SKILLS]
+    );
+    const items: any[] = [];
+    let updatedAt: number | null = null;
+    for (const row of rows) {
+      try {
+        items.push(JSON.parse(row.raw_json));
+        if (updatedAt === null || row.updated_at > updatedAt) {
+          updatedAt = row.updated_at;
+        }
+      } catch {
+        // Bỏ qua bản ghi JSON lỗi
+      }
+    }
+    return { items, updatedAt };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached skills:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function saveCategoriesToLocal(items: any[]): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const list = Array.isArray(items) ? items : [];
+    await db.runAsync('DELETE FROM cached_categories');
+    for (const item of list) {
+      if (!item || !item.id || !item.name) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cached_categories (id, name, raw_json, updated_at)
+         VALUES (?, ?, ?, ?)`,
+        [String(item.id), String(item.name), JSON.stringify(item), now]
+      );
+    }
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached categories:', error);
+  }
+  return now;
+}
+
+export async function getLocalCategories(): Promise<CachedListResult<any>> {
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_categories ORDER BY rowid ASC'
+    );
+    const items: any[] = [];
+    let updatedAt: number | null = null;
+    for (const row of rows) {
+      try {
+        items.push(JSON.parse(row.raw_json));
+        if (updatedAt === null || row.updated_at > updatedAt) {
+          updatedAt = row.updated_at;
+        }
+      } catch {
+        // Bỏ qua bản ghi JSON lỗi
+      }
+    }
+    return { items, updatedAt };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached categories:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function saveAiRecommendationsToLocal(
+  helpRequestId: string,
+  items: AiRecommendationEntity[]
+): Promise<number> {
+  const now = Date.now();
+  if (!helpRequestId) return now;
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO cached_ai_recommendations (help_request_id, raw_json, updated_at)
+       VALUES (?, ?, ?)`,
+      [String(helpRequestId), JSON.stringify(Array.isArray(items) ? items : []), now]
+    );
+    await db.runAsync(
+      `DELETE FROM cached_ai_recommendations WHERE help_request_id NOT IN (
+         SELECT help_request_id FROM cached_ai_recommendations ORDER BY updated_at DESC LIMIT ?
+       )`,
+      [MAX_CACHED_AI_RECOMMENDATIONS]
+    );
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached ai recommendations:', error);
+  }
+  return now;
+}
+
+export async function getLocalAiRecommendations(
+  helpRequestId: string
+): Promise<CachedListResult<AiRecommendationEntity>> {
+  if (!helpRequestId) return { items: [], updatedAt: null };
+  try {
+    await ensureOfflineSchema();
+    const db = getDatabase();
+    const rows = await db.getAllAsync<{ raw_json: string; updated_at: number }>(
+      'SELECT raw_json, updated_at FROM cached_ai_recommendations WHERE help_request_id = ? LIMIT 1',
+      [String(helpRequestId)]
+    );
+    if (!rows.length) return { items: [], updatedAt: null };
+    const parsed = JSON.parse(rows[0].raw_json);
+    return {
+      items: Array.isArray(parsed) ? (parsed as AiRecommendationEntity[]) : [],
+      updatedAt: rows[0].updated_at ?? null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached ai recommendations:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
 export async function clearAllLocalCache(): Promise<void> {
   await ensureOfflineSchema();
   const db = getDatabase();
@@ -606,6 +801,9 @@ export async function clearAllLocalCache(): Promise<void> {
     DELETE FROM cached_assignment_details;
     DELETE FROM cached_wallet_summary;
     DELETE FROM cached_wallet_transactions;
+    DELETE FROM cached_skills;
+    DELETE FROM cached_categories;
+    DELETE FROM cached_ai_recommendations;
     DELETE FROM offline_sync_queue;
   `);
 }

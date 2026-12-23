@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Platform
+  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Spacing, Radius } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
 import InvitationApi from '@api/invitation';
+import { showAppAlert } from '@components/AppAlertModal';
+import { executeOfflineMutation, useNetwork } from '@offline';
 import { safeGoBack } from '@utils/navigation';
 
 const FORMAT_OPTIONS = [
@@ -37,6 +39,7 @@ const TIME_SUGGESTIONS = [
 
 export default function SendInvitationScreen() {
   const router = useRouter();
+  const { isOffline } = useNetwork();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const params = useLocalSearchParams<{
@@ -56,31 +59,52 @@ export default function SendInvitationScreen() {
 
   const handleSend = async () => {
     if (!content.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập nội dung yêu cầu hỗ trợ.');
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng nhập nội dung yêu cầu hỗ trợ.' });
       return;
     }
     if (!params.receiverId) {
-      Alert.alert('Lỗi', 'Không tìm thấy thông tin người nhận.');
+      showAppAlert({ type: 'error', title: 'Lỗi', message: 'Không tìm thấy thông tin người nhận.' });
       return;
     }
 
+    const payload = {
+      receiverId: params.receiverId,
+      skillId: params.skillId || undefined,
+      helpRequestId: params.helpRequestId || undefined,
+      content: content.trim(),
+      message: message.trim() || undefined,
+      proposedTime: proposedTime.trim() || undefined,
+      duration,
+      format,
+    };
+
     setSubmitting(true);
     try {
-      await InvitationApi.sendInvitation({
-        receiverId: params.receiverId,
-        skillId: params.skillId || undefined,
-        helpRequestId: params.helpRequestId || undefined,
-        content: content.trim(),
-        message: message.trim() || undefined,
-        proposedTime: proposedTime.trim() || undefined,
-        duration,
-        format,
+      const result = await executeOfflineMutation({
+        actionType: 'SEND_INVITATION',
+        endpoint: '/invitation',
+        method: 'POST',
+        payload,
+        isOffline,
+        onlineAction: () => InvitationApi.sendInvitation(payload),
       });
 
-      Alert.alert(
-        'Gửi thành công',
-        `Lời mời đã được gửi đến ${params.receiverName}. Bạn sẽ nhận được thông báo khi họ phản hồi.`,
-        [
+      if (result.isQueuedOffline) {
+        showAppAlert({
+          type: 'offline',
+          title: 'Đã lưu lời mời ngoại tuyến',
+          message: `Lời mời gửi tới ${params.receiverName} đã lưu vào hàng đợi và sẽ tự động gửi khi có mạng.`,
+          confirmText: 'Đã hiểu',
+          onConfirm: () => safeGoBack(router, '/profile/invitations'),
+        });
+        return;
+      }
+
+      showAppAlert({
+        type: 'success',
+        title: 'Gửi thành công',
+        message: `Lời mời đã được gửi đến ${params.receiverName}. Bạn sẽ nhận được thông báo khi họ phản hồi.`,
+        buttons: [
           {
             text: 'Xem lời mời đã gửi',
             onPress: () => {
@@ -88,14 +112,14 @@ export default function SendInvitationScreen() {
                 pathname: '/profile/invitations',
                 params: { tab: 'SENT' },
               });
-            }
+            },
           },
           { text: 'OK', onPress: () => safeGoBack(router, '/profile/invitations') },
-        ]
-      );
+        ],
+      });
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? 'Không thể gửi lời mời. Vui lòng thử lại.';
-      Alert.alert('Lỗi', msg);
+      showAppAlert({ type: 'error', title: 'Lỗi', message: msg });
     } finally {
       setSubmitting(false);
     }

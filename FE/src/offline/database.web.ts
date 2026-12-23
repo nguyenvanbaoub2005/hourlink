@@ -5,10 +5,13 @@
  */
 
 import type { AssignmentDetailEntity, AssignmentEntity } from '@domain/entities/Assignment';
+import type { AiRecommendationEntity } from '@domain/entities/AiRecommendation';
 import type { Wallet, WalletTransaction } from '@types';
 import {
+  MAX_CACHED_AI_RECOMMENDATIONS,
   MAX_CACHED_ASSIGNMENTS_PER_ROLE,
   MAX_CACHED_ASSIGNMENT_DETAILS,
+  MAX_CACHED_SKILLS,
   MAX_CACHED_WALLET_TRANSACTIONS,
   mergeWalletTransactionsForCache,
   type AssignmentCacheRole,
@@ -37,6 +40,9 @@ const KEYS = {
   assignmentDetails: 'hourlink_offline_assignment_details',
   walletSummary: 'hourlink_offline_wallet_summary',
   walletTransactions: 'hourlink_offline_wallet_transactions',
+  skills: 'hourlink_offline_skills',
+  categories: 'hourlink_offline_categories',
+  aiRecommendations: 'hourlink_offline_ai_recommendations',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -328,6 +334,128 @@ export async function getLocalWalletTransactions(
     items,
     updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
   };
+}
+
+type StoredAiRecommendationMap = Record<
+  string,
+  { items: AiRecommendationEntity[]; updatedAt: number }
+>;
+
+export async function saveSkillsToLocal(
+  items: any[],
+  replace = false
+): Promise<number> {
+  const now = Date.now();
+  try {
+    const incoming = Array.isArray(items) ? items.filter((it) => it && it.id) : [];
+    let merged: any[];
+    if (replace) {
+      merged = incoming.slice(0, MAX_CACHED_SKILLS);
+    } else {
+      const current = await getLocalSkills();
+      const map = new Map<string, any>();
+      for (const item of current.items) {
+        if (item?.id) map.set(String(item.id), item);
+      }
+      for (const item of incoming) {
+        map.set(String(item.id), item);
+      }
+      merged = Array.from(map.values()).slice(-MAX_CACHED_SKILLS);
+    }
+    writeJson(KEYS.skills, { items: merged, updatedAt: now });
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached skills:', error);
+  }
+  return now;
+}
+
+export async function getLocalSkills(): Promise<CachedListResult<any>> {
+  try {
+    const stored = readJson<CachedListResult<any>>(KEYS.skills, {
+      items: [],
+      updatedAt: null,
+    });
+    return {
+      items: Array.isArray(stored?.items) ? stored.items : [],
+      updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached skills:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function saveCategoriesToLocal(items: any[]): Promise<number> {
+  const now = Date.now();
+  try {
+    const valid = Array.isArray(items)
+      ? items.filter((it) => it && it.id && it.name)
+      : [];
+    writeJson(KEYS.categories, { items: valid, updatedAt: now });
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached categories:', error);
+  }
+  return now;
+}
+
+export async function getLocalCategories(): Promise<CachedListResult<any>> {
+  try {
+    const stored = readJson<CachedListResult<any>>(KEYS.categories, {
+      items: [],
+      updatedAt: null,
+    });
+    return {
+      items: Array.isArray(stored?.items) ? stored.items : [],
+      updatedAt: typeof stored?.updatedAt === 'number' ? stored.updatedAt : null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached categories:', error);
+    return { items: [], updatedAt: null };
+  }
+}
+
+export async function saveAiRecommendationsToLocal(
+  helpRequestId: string,
+  items: AiRecommendationEntity[]
+): Promise<number> {
+  const now = Date.now();
+  if (!helpRequestId) return now;
+  try {
+    const map = readJson<StoredAiRecommendationMap>(KEYS.aiRecommendations, {});
+    map[String(helpRequestId)] = {
+      items: Array.isArray(items) ? items : [],
+      updatedAt: now,
+    };
+    const entries = Object.entries(map)
+      .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+      .slice(0, MAX_CACHED_AI_RECOMMENDATIONS);
+    const pruned: StoredAiRecommendationMap = {};
+    for (const [k, v] of entries) {
+      pruned[k] = v;
+    }
+    writeJson(KEYS.aiRecommendations, pruned);
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lưu cached ai recommendations:', error);
+  }
+  return now;
+}
+
+export async function getLocalAiRecommendations(
+  helpRequestId: string
+): Promise<CachedListResult<AiRecommendationEntity>> {
+  if (!helpRequestId) return { items: [], updatedAt: null };
+  try {
+    const map = readJson<StoredAiRecommendationMap>(KEYS.aiRecommendations, {});
+    const entry = map[String(helpRequestId)];
+    if (!entry) return { items: [], updatedAt: null };
+    return {
+      items: Array.isArray(entry.items) ? entry.items : [],
+      updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : null,
+    };
+  } catch (error) {
+    console.warn('[OfflineDB] Lỗi lấy cached ai recommendations:', error);
+    return { items: [], updatedAt: null };
+  }
 }
 
 export async function clearAllLocalCache(): Promise<void> {

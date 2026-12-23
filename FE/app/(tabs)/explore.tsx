@@ -15,6 +15,16 @@ import { openChatWithUser } from '@utils/chatNav';
 import type { BadgeResponse, RatingResponse } from '@types';
 import Avatar from '@components/Avatar';
 import ExploreRegionMap from '@components/ExploreRegionMap';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import {
+  getLocalCategories,
+  getLocalSkills,
+  saveCategoriesToLocal,
+  saveSkillsToLocal,
+  useNetwork,
+} from '@offline';
+import { filterLocalSkills } from '@/ai/onDeviceAi';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { getBadgeVisual } from '@utils/badgeVisual';
 import {
   DAY_OF_WEEK_OPTIONS,
@@ -116,6 +126,7 @@ const normalizeCategory = (value: unknown): CategoryItem | null => {
 
 export default function ExploreScreen() {
   const { colors, isDark } = useTheme();
+  const { isOffline } = useNetwork();
   const { width: windowWidth } = useWindowDimensions();
   const router = useRouter();
   const catCols = windowWidth >= 640 ? 4 : 2;
@@ -142,6 +153,8 @@ export default function ExploreScreen() {
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [isFromCache, setIsFromCache] = useState<boolean>(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<number | null>(null);
 
   // Modal chi tiết kỹ năng / người hỗ trợ
   const [selectedSkill, setSelectedSkill] = useState<SkillItem | null>(null);
@@ -192,22 +205,37 @@ export default function ExploreScreen() {
   };
 
   const fetchCategories = async () => {
-    try {
-      const res = await SkillApi.getCategories();
-      const rawCategories = Array.isArray(res.data?.data) ? res.data.data : [];
+    const applyNormalized = (rawCategories: unknown[]) => {
       const uniqueCategories = new Map<string, CategoryItem>();
       rawCategories.forEach((rawCategory: unknown) => {
         const category = normalizeCategory(rawCategory);
         if (category) uniqueCategories.set(category.id, category);
       });
-
       const nextCategories = Array.from(uniqueCategories.values());
       setCategories(nextCategories);
       setSelectedCategoryId((currentId) => (
         currentId && !uniqueCategories.has(currentId) ? null : currentId
       ));
+      return nextCategories;
+    };
+
+    if (isOffline) {
+      const cached = await getLocalCategories();
+      applyNormalized(cached.items);
+      return;
+    }
+
+    try {
+      const res = await SkillApi.getCategories();
+      const rawCategories = Array.isArray(res.data?.data) ? res.data.data : [];
+      const nextCategories = applyNormalized(rawCategories);
+      if (nextCategories.length > 0) {
+        void saveCategoriesToLocal(nextCategories);
+      }
     } catch (e) {
-      console.log('Lỗi tải danh mục:', e);
+      console.warn('Lỗi tải danh mục, thử đọc cache ngoại tuyến:', e);
+      const cached = await getLocalCategories();
+      applyNormalized(cached.items);
     }
   };
 
@@ -221,12 +249,36 @@ export default function ExploreScreen() {
     }
   ) => {
     if (!isRefresh) setLoading(true);
-    try {
-      const kw = overrides?.keyword !== undefined ? overrides.keyword : keyword;
-      const fmt = overrides?.format !== undefined ? overrides.format : selectedFormat;
-      const reg = overrides?.region !== undefined ? overrides.region : selectedRegion;
-      const dow = overrides?.dayOfWeek !== undefined ? overrides.dayOfWeek : selectedDayOfWeek;
+    const kw = overrides?.keyword !== undefined ? overrides.keyword : keyword;
+    const fmt = overrides?.format !== undefined ? overrides.format : selectedFormat;
+    const reg = overrides?.region !== undefined ? overrides.region : selectedRegion;
+    const dow = overrides?.dayOfWeek !== undefined ? overrides.dayOfWeek : selectedDayOfWeek;
+    const isUnfiltered = !kw.trim() && !selectedCategoryId && !fmt && !reg.trim() && dow === null;
 
+    const loadSkillsFromLocalCache = async () => {
+      const cached = await getLocalSkills();
+      const filtered = filterLocalSkills(cached.items as SkillItem[], {
+        keyword: kw,
+        categoryId: selectedCategoryId,
+        format: fmt,
+        region: reg,
+        dayOfWeek: dow,
+      }) as SkillItem[];
+      setSkills(filtered);
+      setIsFromCache(true);
+      setCacheUpdatedAt(cached.updatedAt);
+    };
+
+    if (isOffline) {
+      try {
+        await loadSkillsFromLocalCache();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    try {
       const params: any = {};
       if (kw.trim()) params.keyword = kw.trim();
       if (selectedCategoryId) params.categoryId = selectedCategoryId;
@@ -235,14 +287,20 @@ export default function ExploreScreen() {
       if (dow !== null) params.availableDayOfWeek = dow;
 
       const res = await SkillApi.searchSkills(params);
-      if (res.data && res.data.data) {
-        setSkills(res.data.data);
+      const list = Array.isArray(res.data?.data) ? (res.data.data as SkillItem[]) : [];
+      setSkills(list);
+      setIsFromCache(false);
+      setCacheUpdatedAt(null);
+      if (list.length > 0 || isUnfiltered) {
+        void saveSkillsToLocal(list, isUnfiltered);
+      }
+    } catch (e) {
+      console.warn('Lỗi tìm kiếm người hỗ trợ, kiểm tra cache ngoại tuyến:', e);
+      if (shouldFallbackToOfflineCache(e, isOffline)) {
+        await loadSkillsFromLocalCache();
       } else {
         setSkills([]);
       }
-    } catch (e) {
-      console.log('Lỗi tìm kiếm người hỗ trợ:', e);
-      setSkills([]);
     } finally {
       setLoading(false);
     }
@@ -251,13 +309,13 @@ export default function ExploreScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchSkills();
-    }, [selectedCategoryId, selectedFormat, selectedRegion, selectedDayOfWeek])
+    }, [selectedCategoryId, selectedFormat, selectedRegion, selectedDayOfWeek, isOffline])
   );
 
   useFocusEffect(
     useCallback(() => {
       fetchCategories();
-    }, [])
+    }, [isOffline])
   );
 
   const onRefresh = async () => {
@@ -637,6 +695,15 @@ export default function ExploreScreen() {
         )}
 
         {/* ── Danh sách kết quả (Người hỗ trợ) ──────────────────────────── */}
+        {isFromCache && (
+          <OfflineCacheNotice
+            updatedAt={cacheUpdatedAt}
+            subtitle="Tìm kiếm & lọc đang chạy cục bộ trên danh sách đã lưu."
+            onRetry={() => void fetchSkills(true)}
+            retrying={refreshing}
+            style={{ marginBottom: 12 }}
+          />
+        )}
         <View
           style={styles.resultHeader}
           onLayout={(event) => {
