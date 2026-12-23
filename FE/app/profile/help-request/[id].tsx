@@ -13,6 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import { getLocalHelpRequests, saveHelpRequestsToLocal, useNetwork } from '@offline';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { safeGoBack } from '@utils/navigation';
 import { Radius, Spacing } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
@@ -62,13 +65,27 @@ const getFormatMeta = (format?: string) => {
 
 export default function HelpRequestDetailScreen() {
   const router = useRouter();
+  const { isOffline } = useNetwork();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const requestId = Array.isArray(params.id) ? params.id[0] : params.id;
   const [request, setRequest] = useState<HelpRequestResponse | null>(null);
+  const [isFromCache, setIsFromCache] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadFromLocal = useCallback(async (reqId: string): Promise<boolean> => {
+    const cached = await getLocalHelpRequests();
+    const matched = cached.find((item: any) => String(item?.id) === String(reqId));
+    if (matched) {
+      setRequest(matched as HelpRequestResponse);
+      setIsFromCache(true);
+      setError(null);
+      return true;
+    }
+    return false;
+  }, []);
 
   const fetchRequest = useCallback(async (isRefresh = false) => {
     if (!requestId) {
@@ -82,26 +99,50 @@ export default function HelpRequestDetailScreen() {
     else setLoading(true);
     setError(null);
 
+    if (isOffline) {
+      const ok = await loadFromLocal(requestId);
+      if (!ok) {
+        setRequest(null);
+        setError('Yêu cầu này chưa được lưu ngoại tuyến trên máy.');
+      }
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       const response = await HelpRequestApi.getMyRequests();
       const requests = response.data?.data ?? [];
+      if (requests.length > 0) {
+        void saveHelpRequestsToLocal(requests);
+      }
       const selectedRequest = requests.find(item => String(item.id) === String(requestId));
 
       if (!selectedRequest) {
         setRequest(null);
+        setIsFromCache(false);
         setError('Yêu cầu này không còn tồn tại hoặc bạn không có quyền xem.');
         return;
       }
 
       setRequest(selectedRequest);
+      setIsFromCache(false);
     } catch (fetchError: any) {
+      if (shouldFallbackToOfflineCache(fetchError, isOffline)) {
+        const ok = await loadFromLocal(requestId);
+        if (ok) {
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+      }
       setRequest(null);
       setError(fetchError?.response?.data?.message ?? 'Không thể tải chi tiết yêu cầu. Vui lòng thử lại.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [requestId]);
+  }, [isOffline, loadFromLocal, requestId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -234,6 +275,14 @@ export default function HelpRequestDetailScreen() {
             />
           )}
         >
+          {isFromCache && (
+            <OfflineCacheNotice
+              subtitle="Bạn vẫn có thể xem AI gợi ý cục bộ cho yêu cầu này."
+              onRetry={() => void fetchRequest(true)}
+              retrying={refreshing}
+              style={{ marginBottom: 12 }}
+            />
+          )}
           <View style={styles.heroCard}>
             <View style={styles.heroTopRow}>
               <View style={[styles.statusBadge, { backgroundColor: isDark ? `${statusMeta.color}26` : statusMeta.background }]}>

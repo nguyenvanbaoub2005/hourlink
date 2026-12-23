@@ -12,6 +12,9 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { streamAiChat, type AiActionCard, type AiChatMessage } from '@api/aichat';
+import { streamOfflineAiReply } from '@/ai/offlineAiConcierge';
+import { useNetwork } from '@offline';
+import { useAuthStore } from '@store/authStore';
 import { useTheme } from '@theme';
 import {
   buildActionNavigationTarget,
@@ -22,6 +25,7 @@ import {
 export interface AiChatUiMessage extends AiChatMessage {
   id: string;
   isError?: boolean;
+  isLocalOffline?: boolean;
   actions?: AiActionCard[];
 }
 
@@ -129,6 +133,8 @@ export default function AiChatPanel({
   compact = false,
 }: AiChatPanelProps) {
   const { colors, isDark } = useTheme();
+  const { isOffline } = useNetwork();
+  const currentUser = useAuthStore((s) => s.user);
   const router = useRouter();
   const [input, setInput] = useState('');
   const listRef = useRef<FlatList<AiChatUiMessage>>(null);
@@ -169,34 +175,60 @@ export default function AiChatPanel({
       const controller = new AbortController();
       abortRef.current = controller;
 
-      await streamAiChat(
-        history,
-        {
-          onToken: (token) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === replyId ? { ...m, content: m.content + token } : m)),
-            );
-            scrollToEnd();
+      const appendToken = (token: string) => {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, content: m.content + token } : m)),
+        );
+        scrollToEnd();
+      };
+      const attachActions = (actions: AiActionCard[]) => {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, actions } : m)),
+        );
+        scrollToEnd();
+      };
+
+      if (isOffline) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, isLocalOffline: true } : m)),
+        );
+        await streamOfflineAiReply(
+          question,
+          { onToken: appendToken, onActions: attachActions },
+          controller.signal,
+          currentUser,
+        );
+      } else {
+        const outcome = await streamAiChat(
+          history,
+          {
+            onToken: appendToken,
+            onActions: attachActions,
+            onError: (message) => {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === replyId ? { ...m, content: m.content || message, isError: !m.content } : m,
+                ),
+              );
+            },
           },
-          onActions: (actions) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === replyId ? { ...m, actions } : m)),
-            );
-            scrollToEnd();
-          },
-          onError: (message) => {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === replyId ? { ...m, content: m.content || message, isError: !m.content } : m,
-              ),
-            );
-          },
-        },
-        controller.signal,
-      );
+          controller.signal,
+        );
+        if (!controller.signal.aborted && outcome.canFallbackOffline) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === replyId ? { ...m, isLocalOffline: true } : m)),
+          );
+          await streamOfflineAiReply(
+            question,
+            { onToken: appendToken, onActions: attachActions },
+            controller.signal,
+            currentUser,
+          );
+        }
+      }
       setStreaming(false);
     },
-    [abortRef, messages, scrollToEnd, setMessages, setStreaming, streaming],
+    [abortRef, currentUser, isOffline, messages, scrollToEnd, setMessages, setStreaming, streaming],
   );
 
   const stop = () => abortRef.current?.abort();
@@ -231,13 +263,40 @@ export default function AiChatPanel({
             {waiting ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : !mine && !item.isError ? (
-              <FormattedAiText
-                content={item.content}
-                textColor={colors.onSurface}
-                accentColor={colors.primary}
-                codeBg={isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)'}
-                fontSize={fontSize}
-              />
+              <View style={styles.botContentWrap}>
+                {item.isLocalOffline && (
+                  <View
+                    style={[
+                      styles.localAiBadge,
+                      {
+                        backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
+                        borderColor: isDark ? 'rgba(251, 191, 36, 0.45)' : '#FCD34D',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="hardware-chip-outline"
+                      size={11}
+                      color={isDark ? '#FDE68A' : '#B45309'}
+                    />
+                    <Text
+                      style={[
+                        styles.localAiBadgeText,
+                        { color: isDark ? '#FDE68A' : '#92400E' },
+                      ]}
+                    >
+                      AI cục bộ · Offline
+                    </Text>
+                  </View>
+                )}
+                <FormattedAiText
+                  content={item.content}
+                  textColor={colors.onSurface}
+                  accentColor={colors.primary}
+                  codeBg={isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)'}
+                  fontSize={fontSize}
+                />
+              </View>
             ) : (
               <Text
                 style={{
@@ -311,6 +370,32 @@ export default function AiChatPanel({
 
   return (
     <View style={styles.flex}>
+      {isOffline && (
+        <View
+          style={[
+            styles.offlineStrip,
+            {
+              backgroundColor: isDark ? 'rgba(69, 26, 3, 0.65)' : '#FFFBEB',
+              borderBottomColor: isDark ? '#B45309' : '#FCD34D',
+            },
+          ]}
+        >
+          <Ionicons
+            name="hardware-chip-outline"
+            size={14}
+            color={isDark ? '#FBBF24' : '#D97706'}
+          />
+          <Text
+            style={[
+              styles.offlineStripText,
+              { color: isDark ? '#FDE68A' : '#92400E' },
+            ]}
+            numberOfLines={1}
+          >
+            Chế độ AI cục bộ (Offline) · Đọc dữ liệu đã lưu trên máy
+          </Text>
+        </View>
+      )}
       <FlatList
         ref={listRef}
         data={messages}
@@ -436,6 +521,27 @@ const styles = StyleSheet.create({
   },
   bubble: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleCompact: { maxWidth: '84%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },
+  botContentWrap: { gap: 6 },
+  localAiBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  localAiBadgeText: { fontSize: 10, fontWeight: '700' },
+  offlineStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+  },
+  offlineStripText: { fontSize: 11.5, fontWeight: '600', flex: 1 },
   formattedWrap: { gap: 5 },
   bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingLeft: 2 },
   bulletDot: { fontWeight: '700' },

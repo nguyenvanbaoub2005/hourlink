@@ -13,9 +13,22 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { container } from '../../di/container';
 import type { AiRecommendationEntity } from '../../domain/entities/AiRecommendation';
 import Avatar from '@components/Avatar';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import {
+  getLocalAiRecommendations,
+  getLocalHelpRequests,
+  getLocalSkills,
+  saveAiRecommendationsToLocal,
+  useNetwork,
+} from '@offline';
+import { recommendHelpersOnDevice, type CachedSkillCandidate } from '@/ai/onDeviceAi';
+import { useAuthStore } from '@store/authStore';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { safeGoBack } from '@utils/navigation';
 import { Radius, Spacing } from '@constants/Colors';
 import { useTheme, type ColorScheme } from '@theme';
+
+type SuggestionSourceMode = 'ONLINE' | 'CACHED_AI' | 'LOCAL_AI';
 
 export default function AiSuggestScreen() {
   const params = useLocalSearchParams<{ helpRequestId?: string | string[] }>();
@@ -23,11 +36,47 @@ export default function AiSuggestScreen() {
     ? params.helpRequestId[0]
     : params.helpRequestId;
   const router = useRouter();
+  const { isOffline } = useNetwork();
+  const currentUser = useAuthStore((s) => s.user);
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [recommendations, setRecommendations] = useState<AiRecommendationEntity[]>([]);
+  const [sourceMode, setSourceMode] = useState<SuggestionSourceMode>('ONLINE');
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const runOfflineFallback = useCallback(async (reqId: string): Promise<boolean> => {
+    const cachedRecs = await getLocalAiRecommendations(reqId);
+    if (cachedRecs.items.length > 0) {
+      setRecommendations(cachedRecs.items);
+      setSourceMode('CACHED_AI');
+      setCacheUpdatedAt(cachedRecs.updatedAt);
+      setError(null);
+      return true;
+    }
+
+    const [localReqs, localSkills] = await Promise.all([
+      getLocalHelpRequests(),
+      getLocalSkills(),
+    ]);
+    if (localSkills.items.length === 0) return false;
+
+    const matchedReq = localReqs.find((r: any) => String(r?.id) === String(reqId));
+    const computed = recommendHelpersOnDevice(
+      matchedReq ?? { id: reqId },
+      localSkills.items as CachedSkillCandidate[],
+      currentUser?.id,
+      10,
+    );
+    if (computed.length === 0) return false;
+
+    setRecommendations(computed);
+    setSourceMode('LOCAL_AI');
+    setCacheUpdatedAt(localSkills.updatedAt);
+    setError(null);
+    return true;
+  }, [currentUser?.id]);
 
   const fetchSuggestions = useCallback(async () => {
     if (!helpRequestId) {
@@ -40,16 +89,42 @@ export default function AiSuggestScreen() {
     setLoading(true);
     setError(null);
 
+    if (isOffline) {
+      const ok = await runOfflineFallback(helpRequestId);
+      if (!ok) {
+        setRecommendations([]);
+        setSourceMode('ONLINE');
+        setError('Chưa có dữ liệu Mentor lưu cục bộ để AI ngoại tuyến đối chiếu. Hãy mở mục Khám phá một lần khi có mạng để lưu dữ liệu về máy.');
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       // Gọi qua UseCase của lớp Domain (Clean Architecture 3 lớp)
       const data = await container.getAiSuggestionsUseCase.execute(helpRequestId);
-      setRecommendations(data as any);
+      const list = Array.isArray(data) ? data : [];
+      setRecommendations(list);
+      setSourceMode('ONLINE');
+      setCacheUpdatedAt(null);
+      if (list.length > 0) {
+        void saveAiRecommendationsToLocal(helpRequestId, list);
+      }
     } catch (fetchError: any) {
       const status = fetchError?.response?.status;
       const serverMessage = fetchError?.response?.data?.message;
       const unavailable = !status || status >= 500;
 
+      if (shouldFallbackToOfflineCache(fetchError, isOffline) || unavailable) {
+        const ok = await runOfflineFallback(helpRequestId);
+        if (ok) {
+          setLoading(false);
+          return;
+        }
+      }
+
       setRecommendations([]);
+      setSourceMode('ONLINE');
       setError(
         serverMessage
         ?? (unavailable
@@ -59,7 +134,7 @@ export default function AiSuggestScreen() {
     } finally {
       setLoading(false);
     }
-  }, [helpRequestId]);
+  }, [helpRequestId, isOffline, runOfflineFallback]);
 
   useEffect(() => {
     fetchSuggestions();
@@ -245,13 +320,41 @@ export default function AiSuggestScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
           ListHeaderComponent={(
-            <View style={styles.resultSummary}>
-              <View style={styles.resultSummaryIcon}>
-                <Ionicons name="checkmark-circle" size={22} color="#047857" />
-              </View>
-              <View style={styles.resultSummaryContent}>
-                <Text style={styles.resultSummaryTitle}>Đã tìm thấy {recommendations.length} gợi ý</Text>
-                <Text style={styles.resultSummaryText}>Danh sách được xếp theo mức độ phù hợp cao nhất.</Text>
+            <View>
+              {sourceMode !== 'ONLINE' && (
+                <OfflineCacheNotice
+                  updatedAt={cacheUpdatedAt}
+                  subtitle={
+                    sourceMode === 'LOCAL_AI'
+                      ? 'Đang xếp hạng trực tiếp bằng AI cục bộ (kỹ năng · lịch rảnh · uy tín).'
+                      : 'Hiển thị kết quả AI đã lưu ngoại tuyến cho yêu cầu này.'
+                  }
+                  onRetry={fetchSuggestions}
+                  style={{ marginBottom: 12 }}
+                />
+              )}
+              <View style={styles.resultSummary}>
+                <View style={styles.resultSummaryIcon}>
+                  <Ionicons
+                    name={sourceMode === 'LOCAL_AI' ? 'hardware-chip-outline' : 'checkmark-circle'}
+                    size={22}
+                    color="#047857"
+                  />
+                </View>
+                <View style={styles.resultSummaryContent}>
+                  <Text style={styles.resultSummaryTitle}>
+                    {sourceMode === 'LOCAL_AI'
+                      ? `AI cục bộ tìm thấy ${recommendations.length} gợi ý`
+                      : sourceMode === 'CACHED_AI'
+                        ? `Đã tìm thấy ${recommendations.length} gợi ý (đã lưu)`
+                        : `Đã tìm thấy ${recommendations.length} gợi ý`}
+                  </Text>
+                  <Text style={styles.resultSummaryText}>
+                    {sourceMode === 'LOCAL_AI'
+                      ? 'Xếp hạng ngay trên thiết bị (60% kỹ năng · 20% lịch rảnh · 20% uy tín).'
+                      : 'Danh sách được xếp theo mức độ phù hợp cao nhất.'}
+                  </Text>
+                </View>
               </View>
             </View>
           )}

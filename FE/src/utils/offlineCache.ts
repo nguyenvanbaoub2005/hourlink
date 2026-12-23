@@ -20,6 +20,8 @@ export interface CachedItemResult<T> {
 export const MAX_CACHED_WALLET_TRANSACTIONS = 50;
 export const MAX_CACHED_ASSIGNMENTS_PER_ROLE = 100;
 export const MAX_CACHED_ASSIGNMENT_DETAILS = 40;
+export const MAX_CACHED_SKILLS = 200;
+export const MAX_CACHED_AI_RECOMMENDATIONS = 30;
 
 /**
  * Tạo khóa lưu duy nhất cho từng bài tập theo vai trò (`LEARNER` / `MENTOR`)

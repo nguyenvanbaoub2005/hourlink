@@ -13,7 +13,13 @@ import HelpRequestApi from '@api/helprequest';
 import AiMatchingApi from '@api/aimatching';
 import RegionPickerModal from '@components/RegionPickerModal';
 import { showAppAlert } from '@components/AppAlertModal';
-import { executeOfflineMutation, useNetwork } from '@offline';
+import {
+  executeOfflineMutation,
+  getLocalCategories,
+  saveCategoriesToLocal,
+  useNetwork,
+} from '@offline';
+import { classifySkillOnDevice, normalizeVi } from '@/ai/onDeviceAi';
 import { safeGoBack } from '@utils/navigation';
 
 // ─── Types ─────────────────────────────────────────────────
@@ -60,6 +66,7 @@ export default function PostScreen() {
   const [selectedDur, setSelectedDur] = useState<DurOption>(DURATION_OPTIONS[1]);
   const [category, setCategory] = useState<Category | null>(null);
   const [isPredictingCat, setIsPredictingCat] = useState(false);
+  const [offlineAiHint, setOfflineAiHint] = useState<string | null>(null);
   const [region, setRegion] = useState('');
 
   // ── Skill-only ─────────────────────────────────────────
@@ -75,25 +82,49 @@ export default function PostScreen() {
   const [showDurModal, setShowDurModal] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
 
-  // ── Fetch categories ───────────────────────────────────
+  // ── Fetch categories (có cache ngoại tuyến) ────────────
   useEffect(() => {
+    const order = ['Lập trình', 'Ngôn ngữ', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Sức khỏe', 'Nghệ thuật', 'Khác'];
+    const sortCats = (list: Category[]) =>
+      [...list].sort((a, b) => {
+        const idxA = order.indexOf(a.name);
+        const idxB = order.indexOf(b.name);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (a.name === 'Khác') return 1;
+        if (b.name === 'Khác') return -1;
+        return 0;
+      });
+
+    let active = true;
+    const loadFromCache = async () => {
+      const cached = await getLocalCategories();
+      if (active && cached.items.length > 0) {
+        setCategories(sortCats(cached.items as Category[]));
+      }
+    };
+
+    if (isOffline) {
+      void loadFromCache().finally(() => {
+        if (active) setLoadingCats(false);
+      });
+      return () => { active = false; };
+    }
+
     SkillApi.getCategories()
       .then(res => {
-        const list = res.data.data ?? [];
-        const order = ['Lập trình', 'Ngôn ngữ', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Sức khỏe', 'Nghệ thuật', 'Khác'];
-        const sorted = [...list].sort((a, b) => {
-          const idxA = order.indexOf(a.name);
-          const idxB = order.indexOf(b.name);
-          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-          if (a.name === 'Khác') return 1;
-          if (b.name === 'Khác') return -1;
-          return 0;
-        });
-        setCategories(sorted);
+        const sorted = sortCats(res.data.data ?? []);
+        if (active) setCategories(sorted);
+        if (sorted.length > 0) void saveCategoriesToLocal(sorted);
       })
-      .catch(() => setCategories([]))
-      .finally(() => setLoadingCats(false));
-  }, []);
+      .catch(() => {
+        void loadFromCache();
+      })
+      .finally(() => {
+        if (active) setLoadingCats(false);
+      });
+
+    return () => { active = false; };
+  }, [isOffline]);
 
   useEffect(() => {
     if (editId && initialData) {
@@ -127,13 +158,44 @@ export default function PostScreen() {
     }
   }, [categories, editId, initialData]);
 
-  // ── AI Auto-Predict Category ───────────────────────────
+  // ── AI Auto-Predict Category (Online AI + On-Device Offline fallback) ──
+  const applyOnDeviceClassification = () => {
+    const pred = classifySkillOnDevice(description.trim());
+    const predNorm = normalizeVi(pred.categoryName);
+    const matchedCat = categories.find((c) => {
+      const dbNorm = normalizeVi(c.name);
+      return (
+        dbNorm === predNorm ||
+        dbNorm.includes(predNorm) ||
+        predNorm.includes(dbNorm) ||
+        (predNorm.includes('lap trinh') && dbNorm.includes('lap trinh')) ||
+        (predNorm.includes('ngoai ngu') && dbNorm.includes('ngon ngu')) ||
+        (predNorm.includes('am nhac') && dbNorm.includes('nghe thuat'))
+      );
+    });
+    if (matchedCat && !category) {
+      setCategory(matchedCat);
+    }
+    if (pred.suggestedFormat === 'ONLINE') {
+      setFormat('Online');
+    } else if (pred.suggestedFormat === 'OFFLINE') {
+      setFormat('Trực tiếp');
+    }
+    const pct = Math.round(pred.confidence * 100);
+    setOfflineAiHint(`AI cục bộ (Offline) gợi ý: ${matchedCat?.name || pred.categoryName} (${pct}%)`);
+  };
+
   const handleDescriptionBlur = async () => {
     if (editId) return; // Không tự đổi nếu đang edit
     if (!description || description.trim().length < 10) return; // Mô tả quá ngắn
 
     setIsPredictingCat(true);
+    setOfflineAiHint(null);
     try {
+      if (isOffline) {
+        applyOnDeviceClassification();
+        return;
+      }
       const res = await AiMatchingApi.predictCategory({ description: description.trim() });
       if (res.data.data?.category_name) {
         // Tìm category khớp với tên hoặc ánh xạ
@@ -183,9 +245,11 @@ export default function PostScreen() {
             message: `Dựa vào mô tả của bạn, AI đã tự động điền:\n\n- ${filledFields.join('\n- ')}`,
           });
         }
+      } else {
+        applyOnDeviceClassification();
       }
-    } catch (e) {
-      console.log('AI predict error:', e);
+    } catch {
+      applyOnDeviceClassification();
     } finally {
       setIsPredictingCat(false);
     }
@@ -280,7 +344,7 @@ export default function PostScreen() {
       // Reset
       setTitle(''); setDescription(''); setRegion('');
       setCategory(null); setFreeTime(''); setDesiredTime('');
-      setLevel(''); setCurrentLevel('');
+      setLevel(''); setCurrentLevel(''); setOfflineAiHint(null);
       safeGoBack(router, '/(tabs)/home');
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.';
@@ -410,6 +474,31 @@ export default function PostScreen() {
           onBlur={handleDescriptionBlur}
           multiline numberOfLines={4}
         />
+        {!!offlineAiHint && (
+          <View
+            style={[
+              styles.offlineHintPill,
+              {
+                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FFFBEB',
+                borderColor: isDark ? 'rgba(251, 191, 36, 0.45)' : '#FCD34D',
+              },
+            ]}
+          >
+            <Ionicons
+              name="hardware-chip-outline"
+              size={14}
+              color={isDark ? '#FBBF24' : '#D97706'}
+            />
+            <Text
+              style={[
+                styles.offlineHintText,
+                { color: isDark ? '#FDE68A' : '#92400E' },
+              ]}
+            >
+              {offlineAiHint}
+            </Text>
+          </View>
+        )}
 
         {/* Category */}
         {loadingCats ? (
@@ -609,6 +698,18 @@ const styles = StyleSheet.create({
   creditValueRow:{ flexDirection: 'row', alignItems: 'center', gap: 5 },
   aiStatusRow:   { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
   aiStatusText:  { fontSize: 12, color: Colors.primary, fontStyle: 'italic' },
+  offlineHintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  offlineHintText: { fontSize: 12, fontWeight: '600' },
 
   row:           { flexDirection: 'row', marginTop: 4 },
 

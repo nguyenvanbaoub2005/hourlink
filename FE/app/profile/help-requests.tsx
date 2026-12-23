@@ -4,6 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import HelpRequestApi, { type HelpRequestResponse } from '@api/helprequest';
+import { showAppAlert } from '@components/AppAlertModal';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import { getLocalHelpRequests, saveHelpRequestsToLocal, useNetwork } from '@offline';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { useTheme, type ColorScheme } from '@theme';
 import { safeGoBack } from '@utils/navigation';
 
@@ -22,25 +26,52 @@ const getRequestErrorMessage = (error: any, fallback: string) => {
 
 export default function HelpRequestsScreen() {
   const router = useRouter();
+  const { isOffline } = useNetwork();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [requests, setRequests] = useState<HelpRequestResponse[]>([]);
+  const [isFromCache, setIsFromCache] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ACTIVE' | 'COMPLETED'>('ACTIVE');
   const [processing, setProcessing] = useState<{ id: string; action: RequestAction } | null>(null);
 
+  const loadFromLocal = useCallback(async () => {
+    const cached = await getLocalHelpRequests();
+    const list = (cached as HelpRequestResponse[]).filter((item) => item?.status !== 'DELETED');
+    setRequests(list);
+    setIsFromCache(true);
+  }, []);
+
   const fetchRequests = useCallback(async () => {
     setLoading(true);
+    if (isOffline) {
+      try {
+        await loadFromLocal();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       const res = await HelpRequestApi.getMyRequests();
-      setRequests((res.data?.data ?? []).filter(item => item.status !== 'DELETED'));
+      const active = (res.data?.data ?? []).filter(item => item.status !== 'DELETED');
+      setRequests(active);
+      setIsFromCache(false);
+      if (active.length > 0) {
+        void saveHelpRequestsToLocal(active);
+      }
     } catch (error) {
-      console.warn('Lỗi khi tải yêu cầu:', error);
-      Alert.alert('Không thể tải yêu cầu', getRequestErrorMessage(error, 'Vui lòng thử lại.'));
+      if (shouldFallbackToOfflineCache(error, isOffline)) {
+        await loadFromLocal();
+      } else {
+        console.warn('Lỗi khi tải yêu cầu:', error);
+        Alert.alert('Không thể tải yêu cầu', getRequestErrorMessage(error, 'Vui lòng thử lại.'));
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isOffline, loadFromLocal]);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,6 +91,14 @@ export default function HelpRequestsScreen() {
   };
 
   const deleteRequest = async (item: HelpRequestResponse) => {
+    if (isOffline) {
+      showAppAlert({
+        type: 'offline',
+        title: 'Cần kết nối mạng',
+        message: 'Vui lòng kết nối mạng để xóa yêu cầu này.',
+      });
+      return;
+    }
     setProcessing({ id: item.id, action: 'delete' });
     try {
       await HelpRequestApi.deleteRequest(item.id);
@@ -78,6 +117,14 @@ export default function HelpRequestsScreen() {
   };
 
   const closeRequest = async (item: HelpRequestResponse) => {
+    if (isOffline) {
+      showAppAlert({
+        type: 'offline',
+        title: 'Cần kết nối mạng',
+        message: 'Vui lòng kết nối mạng để đóng yêu cầu này.',
+      });
+      return;
+    }
     setProcessing({ id: item.id, action: 'close' });
     try {
       const response = await HelpRequestApi.closeRequest(item.id);
@@ -250,6 +297,14 @@ export default function HelpRequestsScreen() {
       </View>
 
       {/* List */}
+      {isFromCache && (
+        <OfflineCacheNotice
+          subtitle="Bạn vẫn có thể mở xem AI gợi ý cục bộ cho từng yêu cầu."
+          onRetry={() => void fetchRequests()}
+          retrying={loading}
+          style={{ marginHorizontal: 16, marginTop: 12 }}
+        />
+      )}
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
