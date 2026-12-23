@@ -1,7 +1,7 @@
 # 🕐 HourLink — Nền tảng Trao đổi Kỹ năng Thời gian
 
 > **Đồ án Tốt nghiệp Đại học (Capstone Project)**  
-> Nền tảng kết nối người có nhu cầu học kỹ năng và người sẵn sàng chia sẻ kiến thức theo hình thức trao đổi thời gian (Time Credit Exchange).
+> Hệ sinh thái kết nối người cần học kỹ năng và người chia sẻ kiến thức theo mô hình **Time Credit Exchange** (1 giờ hỗ trợ = 1.0 Time Credit, không dùng tiền mặt), gồm **App Mobile & Web (Expo)**, **Cổng Quản trị (React + Vite)**, **Backend REST/SSE (Spring Boot 3)** và **AI Microservice (FastAPI)**.
 
 ---
 
@@ -14,154 +14,156 @@
 - [Yêu cầu hệ thống](#-yêu-cầu-hệ-thống)
 - [Hướng dẫn cài đặt & Chạy](#-hướng-dẫn-cài-đặt--chạy)
 - [Cấu trúc dự án](#-cấu-trúc-dự-án)
-- [Mô hình AI](#-mô-hình-ai)
-- [CI/CD Pipeline](#-cicd-pipeline)
-- [Thành viên nhóm](#-thành-viên-nhóm)
+- [Hệ sinh thái AI 3 tầng](#-hệ-sinh-thái-ai-3-tầng)
+- [Database Migration (Flyway)](#-database-migration-flyway)
+- [Kiểm thử Tự động & CI/CD](#-kiểm-thử-tự-động--cicd)
+- [Tài liệu tham khảo](#-tài-liệu-tham-khảo)
 
 ---
 
 ## 🎯 Giới thiệu
 
-**HourLink** là ứng dụng di động (iOS & Android) cho phép người dùng:
-- Đăng yêu cầu hỗ trợ kỹ năng (Dạy Toán, lập trình, thiết kế, ngoại ngữ...)
-- AI tự động phân loại yêu cầu và gợi ý người hỗ trợ phù hợp nhất
-- Thanh toán bằng **giờ tín dụng (time credit)** thay vì tiền mặt — giúp ai cũng có thể tham gia
-- Chat realtime, xác nhận buổi học bằng mã QR, đánh giá sau mỗi buổi
+**HourLink** giải quyết bài toán tiếp cận tri thức bình đẳng bằng ngân hàng thời gian (Time Banking):
+- Đăng yêu cầu hỗ trợ kỹ năng hoặc chia sẻ kỹ năng cá nhân, AI tự phân loại 8 danh mục và gợi ý Mentor theo độ khớp ngữ nghĩa, lịch rảnh thật và uy tín.
+- Bảo vệ giao dịch công bằng bằng cơ chế **Time Credit Escrow** (tạm giữ & giải phóng nguyên tử), xác thực buổi học 2 chiều qua **QR / OTP** và phân xử tranh chấp (`DISPUTED`).
+- Tích hợp **Trợ lý AI Cá nhân hóa nổi (Messenger-style)**, **AI Co-pilot chấm bài tập theo barem**, **Offline-First SQLite + On-Device Local AI**, **Thông báo nổi thời gian thực (SSE)** và **Admin Ops Suite**.
+
+Tài liệu chi tiết dành cho Developer & Bảo vệ đồ án:
+- 📘 [`PROJECT_TECHNICAL_DOCUMENTATION.md`](./PROJECT_TECHNICAL_DOCUMENTATION.md) — Đặc tả kỹ thuật toàn diện (kiến trúc, 43 bảng ERD, API, 10 luồng nghiệp vụ Sequence Diagram, 30 câu hỏi vấn đáp).
+- 🎬 [`docs/DEMO_PLAYBOOK.md`](./docs/DEMO_PLAYBOOK.md) — Kịch bản Demo 5 phút & hướng dẫn nạp dữ liệu mẫu.
+- 📦 [`docs/CICD_FASTLANE_GUIDE.md`](./docs/CICD_FASTLANE_GUIDE.md) — Hướng dẫn CI/CD & ký số phát hành Android APK.
 
 ---
 
 ## 🏗️ Kiến trúc hệ thống
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    CLIENT (iPhone / Android)                  │
-│  React Native Expo 58  ·  Clean Architecture 3 lớp           │
-│  Offline-First (SQLite)  ·  Material 3  ·  Dark Mode          │
-└──────────────────────┬──────────────────────────────────────-┘
-                       │ HTTPS / REST API
-          ┌────────────┴────────────┐
-          ▼                         ▼
-┌──────────────────┐    ┌────────────────────┐
-│  Spring Boot BE  │───▶│  FastAPI AI Server │
-│  Port 8085       │    │  Port 8000          │
-│  JWT Auth        │    │  SentenceTransformer│
-│  Swagger UI      │    │  TF-IDF + LR        │
-└────────┬─────────┘    └────────────────────┘
-         │
-    ┌────┴─────┐   ┌──────────────┐
-    │ MySQL DB  │   │   Firebase   │
-    │ Port 3308 │   │ (Chat RT)    │
-    │ (Docker)  │   │ Firestore    │
-    └───────────┘   └──────────────┘
-                    ┌──────────────┐
-                    │  Cloudinary  │
-                    │ (Media CDN)  │
-                    └──────────────┘
+┌──────────────────────────────────┐   ┌───────────────────────────────────┐
+│   MOBILE & WEB CLIENT (FE/)      │   │    ADMIN OPS PORTAL (ADMIN/)      │
+│   Expo SDK 58 · RN 0.88 · TS 6   │   │    React 19 · Vite 6 · TS 5.9     │
+│   Clean Architecture 3 lớp       │   │    12 trang quản trị · Recharts   │
+│   Offline-First SQLite (11 bảng) │   │    Tailwind CSS 4 · TanStack      │
+│   On-Device Local AI · Dark Mode │   │    Audit Logs CSV · SSE Broadcast │
+└────────────────┬─────────────────┘   └─────────────────┬─────────────────┘
+                 │ REST / SSE (JWT)                      │ REST (JWT ROLE_ADMIN)
+                 └──────────────────┬────────────────────┘
+                                    ▼
+                 ┌─────────────────────────────────────────┐
+                 │     BACKEND API (BE/ — Port 8085/api)   │
+                 │  Java 21 · Spring Boot 3.2.5 · Flyway   │
+                 │  21 domain modules · 43 Entities/Tables │
+                 │  Rate Limit · Actuator · SSE Realtime   │
+                 └──┬───────────────┬───────────────────┬──┘
+                    │               │                   │
+       ┌────────────▼───┐   ┌───────▼──────────┐   ┌────▼──────────────────┐
+       │ MySQL 8.0.40   │   │ AI Microservice  │   │ Dịch vụ bên ngoài     │
+       │ Port 3308      │   │ FastAPI :8000    │   │ • Google Gemini API   │
+       │ (Docker)       │   │ (hourlink_ai)    │   │ • Firebase Auth / RT  │
+       │ phpMyAdmin     │   │ TF-IDF + MiniLM  │   │ • Cloudinary CDN      │
+       │ Port 8081      │   │ Schedule Scoring │   │ • Gmail SMTP · Jitsi  │
+       └────────────────┘   └──────────────────┘   │ • Expo Push Service   │
+                                                   └───────────────────────┘
 ```
 
 ---
 
 ## ✨ Tính năng chính
 
-### 👤 Xác thực & Hồ sơ (BaaS + JWT)
-- Đăng ký / Đăng nhập bằng Email hoặc **Google & Apple ID qua Firebase Auth (BaaS)** (`POST /api/auth/social-login`)
-- Tự động khởi tạo hồ sơ & ví **5.0 Time Credit** cho tài khoản mới đăng nhập lần đầu
-- Hồ sơ cá nhân: ảnh đại diện, kỹ năng, lịch rảnh, điểm uy tín
-- Phân quyền: **Cá nhân** (Individual), **Tổ chức** (Organization) & **Quản trị viên** (Admin)
+### 👤 Xác thực, Bảo mật & Hồ sơ
+- Đăng ký / Đăng nhập bằng Email hoặc **Google & Apple ID (Firebase Auth BaaS)**, tự cấp ví **5.0 Time Credit** lần đầu.
+- Xác thực Email & **Quên mật khẩu qua OTP Email**, tự động **thu hồi JWT cũ** khi đổi mật khẩu (`password_changed_at`).
+- **Refresh Token Rotation** đồng bộ cho cả `FE/` và `ADMIN/`, giới hạn tần suất request (**Rate Limiting**) trên `/auth/*` và endpoint AI.
+- Phân quyền RBAC 3 vai trò: **Cá nhân (`USER`)**, **Tổ chức (`ORGANIZATION`)**, **Quản trị viên (`ADMIN`)**.
 
-### 🤖 Hệ sinh thái AI (Server-side ML + Gemini Streaming + On-Device AI)
-- **Phân loại thông minh (Hybrid Classifier):** Nhập mô tả tự nhiên → AI tự phân loại danh mục kỹ năng (Lập trình / Ngôn ngữ / Thiết kế / Giáo dục...) với độ chính xác **~82%**
-- **Gợi ý tự động:** AI tự điền tiêu đề, hình thức (Online/Offline), khung giờ từ câu mô tả
-- **Ghép đôi thông minh (MCDM):** Xếp hạng danh sách người hỗ trợ theo 3 tiêu chí:
-  - **60%** Độ khớp ngữ nghĩa (Cosine Similarity)
-  - **20%** Lịch rảnh trùng khớp
-  - **20%** Điểm uy tín (Rating)
-- **Explainable AI (XAI):** Giải thích lý do gợi ý bằng ngôn ngữ tự nhiên
-- **Chatbot Trợ lý AI HourLink (Gemini Streaming SSE):** Trả lời theo luồng thời gian thực (`POST /api/ai-chat/stream`) giải đáp quy trình Time Credit, lịch hẹn QR/OTP, kèm cơ chế tự động fallback sang bộ FAQ thông minh khi offline
-- **On-Device AI (ML Kit OCR + EdgeVision):** Chạy trực tiếp trên thiết bị (<10ms, 100% offline) khi tải ảnh chứng chỉ kỹ năng hoặc minh chứng hoạt động cộng đồng — tự động gắn nhãn (*Chứng chỉ/Văn bằng*, *Ảnh chụp màn hình*, *Ảnh hoạt động*, *Cảnh báo ảnh mờ*), chấm điểm độ nét (0–100) và gợi ý tên/ghi chú minh chứng
+### 🤖 Hệ sinh thái AI 3 tầng
+- **Tầng 1 — Local ML Microservice (`AI/`):** Hybrid Ensemble Classifier 8 danh mục (~**81.76%** accuracy trên 6.471 mẫu) + **AI Matching MCDM** (**60%** ngữ nghĩa + **20%** trùng lịch rảnh thật từ `user_availability_slot` + **20%** uy tín) kèm Explainable AI.
+- **Tầng 2 — Cloud LLM (Google Gemini, mặc định `gemini-3.5-flash-lite`):**
+  - **Trợ lý AI Cá nhân hóa nổi kiểu Messenger** (`FloatingAiBubble` + `AiChatPanel`): stream token qua SSE, đọc dữ liệu thật Ví / Lịch / Bài tập / Mentor của chính người dùng kèm **Action Cards** mở nhanh 1 chạm (tách biệt lịch sử với trang `Cá nhân → FAQ → Trợ lý AI`).
+  - **AI Co-pilot cho Bài tập:** Soạn đề & barem tự động, gợi ý điểm theo từng tiêu chí và nhận xét nháp (có **Graceful Fallback** sang rule-based khi API quá tải `503` hoặc mất mạng).
+- **Tầng 3 — On-Device / Offline Local AI (`FE/src/ai/`):**
+  - `onDeviceAi.ts`: Chấm chất lượng & phân loại ảnh minh chứng **0ms offline** (phát hiện ảnh mờ `LOW_RESOLUTION_WARNING`, Chứng chỉ `CERTIFICATE_DOCUMENT`, Ảnh hoạt động, Screenshot), phân loại kỹ năng offline khi đăng bài, lọc Khám phá cục bộ (`filterLocalSkills`) và **xếp hạng Mentor cục bộ** (`recommendHelpersOnDevice`) cho màn *AI gợi ý người hỗ trợ*.
+  - `offlineAiConcierge.ts`: **Trợ lý AI cục bộ (Offline)** đọc trực tiếp dữ liệu thật từ SQLite/`localStorage` (Ví TC, 10 giao dịch gần nhất, Lịch hẹn, Bài tập, Yêu cầu, Mentor đã lưu) kèm Action Cards khi mất mạng hoặc BE lỗi `5xx`.
 
-### 📅 Quản lý Lịch hẹn
-- Tạo / Duyệt / Hủy lịch hẹn hỗ trợ
-- **Xác nhận bằng mã QR** khi bắt đầu buổi học
-- Lịch sử buổi học, đánh giá sao sau mỗi buổi
+### 📅 Lịch hẹn, Chống trùng giờ & Phòng học 1-chạm
+- Khai báo **Lịch rảnh theo tuần** (`user_availability_slot`) + **Double-Booking Conflict Guard** chống đặt trùng khung giờ 2 chiều.
+- **Phòng học Online 1-chạm (Jitsi Meet)** không tốn phí.
+- **Xuất Lịch biểu (Google Calendar / `.ics`)** tích hợp ngay trong Chi tiết lịch hẹn.
+- **Đặt tiếp buổi học 1-chạm (Follow-up Booking)** cho buổi đã hoàn thành, liên kết chuỗi buổi học.
+- **Xác thực buổi học 2 chiều bằng QR Code / OTP** trước khi giải phóng Time Credit.
 
-### 💬 Chat Realtime
-- Nhắn tin 1-1 thời gian thực qua Firebase Firestore
-- Gửi file, hình ảnh, tài liệu
+### 💰 Ví Time Credit Escrow & Phân xử Tranh chấp (`DISPUTED`)
+- Tạm giữ (**Escrow**) khi lịch hẹn được xác nhận và giải phóng nguyên tử bằng **Pessimistic Lock** chống chi tiêu lặp (double-spending).
+- Mở tranh chấp buổi học và để Quản trị viên phân xử theo 3 phương án: **Hoàn 100% học viên (`REFUND_FULL`)**, **Trả cho Mentor (`RELEASE_TO_PROVIDER`)**, hoặc **Chia đôi Escrow (`SPLIT_ESCROW`)**.
 
-### 💰 Ví Tín dụng Thời gian
-- Nạp / Rút / Chuyển giờ tín dụng
-- Lịch sử giao dịch chi tiết
-- Thanh toán tự động sau mỗi buổi hỗ trợ hoàn thành
+### 📝 Bài tập, Barem chấm điểm & Tiến bộ học tập
+- Mentor giao bài tập (tự soạn, 8 mẫu barem sẵn hoặc AI Co-pilot), học viên nộp văn bản/link/đa phương tiện (**PDF, DOCX, ZIP, Ảnh, Audio/Video ≤ 50MB**), xem trước tài liệu trực tiếp in-app.
+- **Learning Analytics:** Biểu đồ tiến bộ điểm số, tỷ lệ hoàn thành & thống kê cho cả vai trò Học viên và Mentor.
+- Job nhắc hạn nộp bài tự động kèm thông báo đẩy.
 
-### 📱 Offline-First (Đọc Cache + Hàng đợi Ghi Offline)
-- Dữ liệu lưu cục bộ bằng **SQLite** (`expo-sqlite`) ở chế độ WAL
-- **Hàng đợi ghi ngoại tuyến (`offline_sync_queue`):** Cho phép đăng yêu cầu hỗ trợ & gửi đánh giá buổi học ngay cả khi mất mạng
-- **Chính sách Retry thông minh (`queuePolicy.ts`):** Phân biệt lỗi mạng tạm thời với lỗi 4xx/5xx, tự động khôi phục tác vụ bị kẹt `SYNCING` và đồng bộ ngầm khi có mạng trở lại (`SyncManager`)
-- **Banner cảnh báo nổi (`OfflineBanner`):** Hiển thị trạng thái mạng và số lượng thao tác đang chờ đồng bộ
+### 🗺️ Khám phá Bản đồ Khu vực & Cộng đồng
+- **Bản đồ Khu vực (`ExploreRegionMap`):** OpenStreetMap/Leaflet không cần API key, làm mờ vị trí ~1km bảo vệ quyền riêng tư, kết hợp Modal Bộ lọc nâng cao (Hình thức, Thứ rảnh, Khu vực, Sắp xếp).
+- **Hoạt động Cộng đồng:** Tổ chức/CLB đăng hoạt động, thành viên đăng ký, gửi ảnh minh chứng (qua On-Device AI kiểm tra chất lượng) và duyệt cộng `BONUS` TC.
 
-### 🎨 UI/UX
-- Hỗ trợ **Dark Mode** / Light Mode (tự động theo hệ thống)
-- **Material 3** với `react-native-paper`
-- Animation mượt với **Reanimated 4** (`react-native-reanimated`)
-- Theme hệ thống động với ThemeContext
+### 🏆 Gamification & Thông báo Thời gian thực (SSE + Push)
+- **Chuỗi thói quen (Streaks)**, **Nhiệm vụ tuần (Quests)** nhận thưởng +TC và **Bảng Vinh danh Cộng đồng** + Huy hiệu tiến hóa.
+- **Realtime Floating Notifications (SSE):** Phủ đủ **30/30 `NotificationType`**, banner nổi heads-up (`NotificationToast`) dùng chung Portal trên Web & Mobile + Expo Push Notifications.
 
-### 🔔 Thông báo
-- Push notification qua `expo-notifications`
-- Thông báo khi có yêu cầu mới, lịch hẹn được duyệt, nhắn tin
+### 📱 Offline-First (`FE/src/offline/`)
+- **11 bảng SQLite** (`hourlink.db`, chế độ WAL trên iOS/Android; tự ánh xạ `localStorage` qua `database.web.ts` trên Web).
+- **Đọc ngoại tuyến:** Trang chủ (tự lọc đúng 1 lịch hẹn sắp tới gần nhất, loại bỏ lịch sử cũ), Lịch hẹn, Bài tập & chi tiết đề/điểm, Ví Time Credit (50 giao dịch), Thông báo, Khám phá Mentor (`cached_skills`, `cached_categories`), Yêu cầu hỗ trợ và kết quả AI gợi ý (`cached_ai_recommendations`).
+- **Hàng đợi ghi tự đồng bộ (`offline_sync_queue`):** Đăng yêu cầu hỗ trợ (`CREATE_HELP_REQUEST`), Gửi lời mời (`SEND_INVITATION`) và Đánh giá buổi học (`RATING`) — tự động retry thông minh (`queuePolicy.ts`) khi mạng phục hồi.
 
-### 🏢 Bảng điều khiển Tổ chức
-- Dashboard riêng cho tổ chức (trường học, trung tâm...)
-- Quản lý thành viên, theo dõi hoạt động
+### 🛡️ Cổng Quản trị Ops Suite (`ADMIN/` — 12 trang)
+- Dashboard KPI & biểu đồ Recharts, Quản lý Người dùng & Chi tiết, Kiểm duyệt Kỹ năng, Báo cáo Vi phạm, Ví & **Đối soát tổng số dư (0 lệch)**, Lịch hẹn & **Phân xử Tranh chấp (`DISPUTED`)**, Bài tập, Cộng đồng, **Nhật ký kiểm toán (Audit Logs) + Xuất CSV**, **Phát Thông báo Toàn hệ thống (SSE + Expo Push)**.
 
-### 🎓 Thực hành Kỹ năng Mềm & Chứng nhận Số
-- **Giao bài thực hành** kỹ năng mềm (Giao tiếp, Thuyết trình, Giải quyết xung đột...) sau mỗi buổi hỗ trợ
-- **Gợi ý đề bài AI** tự động dựa trên kỹ năng và lịch hẹn
-- **Người dạy chấm điểm** theo 3 tiêu chí: Giao tiếp, Vận dụng tình huống, Tư duy phản biện (thang 1–10)
-- **Chứng nhận số tự động** (`HL-CERT-YYYY-XXXXXX`) khi điểm trung bình ≥ 5.0, với 3 mức: ĐẠT / GIỎI / XUẤT SẮC
-- **Xác minh chứng chỉ** công khai bằng mã code, không cần đăng nhập
-- Màn hình "Chứng nhận của tôi" trong hồ sơ cá nhân
+### 🎓 Thực hành Kỹ năng mềm & Chứng nhận số (`HL-CERT-YYYY-XXXXXX`)
+- Backend (`practice/` module) và màn hình [`CertificatesScreen.tsx`](./FE/src/screens/profile/CertificatesScreen.tsx) hỗ trợ quản lý chứng nhận đã đạt / đã cấp & tra cứu mã xác thực. *(Lưu ý: card giao bài `SoftSkillPracticeCard.tsx` hiện đang tạm tách khỏi màn Chi tiết lịch hẹn sau khi tích hợp module Bài tập nâng cao.)*
 
 ---
 
 ## 🛠️ Công nghệ sử dụng
 
-### Frontend (Mobile App)
+### Frontend Mobile & Web (`FE/`)
 | Công nghệ | Phiên bản | Mục đích |
 |-----------|-----------|----------|
-| React Native + Expo | SDK 58 | Framework đa nền tảng iOS/Android |
-| Expo Router | ~58.0.31 | File-based Navigation |
-| TypeScript | ~6.0 | Type safety |
-| Zustand | ^4.5 | State management |
-| TanStack Query | ^5.0 | Server state & caching |
-| Axios | ^1.7 | HTTP client |
-| Firebase SDK | ^12 | Realtime chat |
-| expo-sqlite | ~58.0 | Offline local database |
-| react-native-paper | ^5.15 | Material 3 UI components |
-| react-native-reanimated | 4.7.1 | 60fps animations |
-| react-native-maps | 1.29.11 | Bản đồ chọn địa điểm |
-| expo-camera | ~58.0 | Quét mã QR |
+| React Native + Expo | SDK 58 (`0.88.1`) | Ứng dụng đa nền tảng iOS / Android / Web |
+| Expo Router | `~58.0.31` | File-based Navigation (60 màn hình) |
+| TypeScript | `~6.0.3` | Static type safety |
+| Zustand + TanStack Query | `^4.5`, `^5.0` | State toàn cục & server state cache |
+| Axios + `expo/fetch` | `^1.7` | REST client (refresh token) & SSE streaming |
+| `expo-sqlite` + NetInfo | `~58.0.17`, `12.0.1` | Offline-First SQLite (11 bảng) & theo dõi mạng |
+| Firebase SDK | `^12.16.0` | Social Auth & Chat realtime Firestore |
+| React Native Paper / Reanimated 4 | `^5.15`, `4.7.1` | Material 3 UI & Dark/Light Mode |
+| `expo-camera` / `expo-notifications` | `~58.0`, `~58.1` | Quét QR & thông báo cục bộ/đẩy |
 
-### Backend (REST API)
+### Admin Web Portal (`ADMIN/`)
 | Công nghệ | Phiên bản | Mục đích |
 |-----------|-----------|----------|
-| Java Spring Boot | 3.x | REST API framework |
-| Spring Security + JWT | - | Xác thực & phân quyền |
-| Spring Data JPA + Hibernate | - | ORM / Database layer |
-| MySQL | 8.0.40 | Cơ sở dữ liệu chính |
-| Firebase Admin SDK | - | Gửi push notification |
-| Cloudinary | - | Lưu trữ & CDN hình ảnh |
+| React + Vite | `19.2.8`, `6.4.3` | SPA quản trị (code-splitting 12 trang) |
+| TypeScript + oxlint | `~5.9.2`, `^0.16` | Kiểm tra kiểu tĩnh & lint tốc độ cao |
+| Tailwind CSS + Lucide | `^4.3` (postcss), `^1.30` | Giao diện Ops Suite & Dark/Light |
+| TanStack Query / Table + Recharts | `^5.101`, `^8.21`, `^3.10` | Bảng phân trang & biểu đồ thống kê |
+| Zustand + Axios | `^5.0.14`, `^1.19` | Auth store & interceptor refresh token |
+
+### Backend API (`BE/`)
+| Công nghệ | Phiên bản | Mục đích |
+|-----------|-----------|----------|
+| Java + Spring Boot | `21`, `3.2.5` | REST & SSE API (21 domain modules) |
+| Spring Security + Nimbus JOSE JWT | - | RBAC, Refresh Token Rotation, thu hồi token |
+| Spring Data JPA + Hibernate | `6.4.4` | ORM, `Specification`, `ddl-auto: validate` |
+| Flyway | `9.22.3` | Quản lý version database (`V1` → `V7`) |
+| MySQL (Docker) | `8.0.40` | Cơ sở dữ liệu chính (43 bảng) |
+| Spring Boot Actuator | - | Healthcheck `/api/actuator/health` |
+| Firebase Admin / Cloudinary / SMTP | - | Push, Chat RT, Media CDN, gửi OTP Email |
 | Springdoc OpenAPI | - | Swagger UI documentation |
-| Docker | - | Containerized MySQL |
 
-### AI Server
+### AI Microservice (`AI/`)
 | Công nghệ | Phiên bản | Mục đích |
 |-----------|-----------|----------|
-| Python FastAPI | 0.110.0 | AI REST API framework |
-| Sentence-Transformers | 2.5.1 | Semantic embedding (MiniLM-L12-v2) |
-| scikit-learn | 1.4.1 | TF-IDF + Logistic Regression |
-| Pandas + NumPy | - | Xử lý dataset |
-| Pydantic | 2.6.4 | Data validation |
+| Python + FastAPI | `3.11`, `0.110.0` | Microservice AI (`hourlink_ai`, port `8000`) |
+| Sentence-Transformers | `2.5.1` | Semantic embedding (`MiniLM-L12-v2`) |
+| scikit-learn | `1.4.1` | TF-IDF (Word + Char) + Logistic Regression |
+| Pandas / NumPy / Pydantic | - | Huấn luyện dataset & validation schema |
 
 ---
 
@@ -169,259 +171,189 @@
 
 | Thành phần | Yêu cầu |
 |------------|---------|
-| Node.js | >= 22.13.0 (LTS) |
-| Java JDK | >= 17 |
-| Python | >= 3.10 |
+| Node.js | `>= 22.13.0` (LTS) |
+| Java JDK | **21** |
+| Python | `>= 3.11` (nếu chạy AI ngoài Docker) |
 | Docker Desktop | Mới nhất |
-| Expo Go (iPhone/Android) | SDK 58 |
-| Tài khoản Expo | Miễn phí tại [expo.dev](https://expo.dev) |
+| Expo Go (iOS / Android) | SDK 58 |
 
 ---
 
 ## 🚀 Hướng dẫn cài đặt & Chạy
 
-### Bước 0 — Clone & chuẩn bị
-
+### Bước 0 — Clone & chọn nhánh
 ```bash
 git clone https://github.com/nguyenvanbaoub2005/hourlink.git
 cd hourlink
 git checkout develop
 ```
 
-### Bước 1 — Khởi động MySQL (Docker)
+### Bước 1 — Cấu hình biến môi trường
+- **Backend (`BE/.env`):** `DB_PORT` (mặc định `3308`), `DB_USERNAME`, `DB_PASSWORD`, `JWT_SIGNER_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `CLOUDINARY_*`, `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.5-flash-lite`), `AI_SERVICE_URL` (local: `http://localhost:8000`, trong Docker: `http://ai:8000`).
+- **Frontend (`FE/.env`):** `EXPO_PUBLIC_API_URL=http://<YOUR_LOCAL_IP>:8085/api` (trên Web dev chạy `localhost`, app tự gọi `http://localhost:8085/api`).
+- **Admin (`ADMIN/.env`):** `VITE_API_URL=http://localhost:8085/api` (nếu cần ghi đè).
 
-```bash
+### Bước 2 — Khởi động MySQL, phpMyAdmin & AI Microservice bằng Docker Compose
+```powershell
+docker compose -f BE/docker-compose.yml up -d mysql_db phpmyadmin ai
+```
+> - phpMyAdmin: `http://localhost:8081` (`root` / `root`)
+> - AI Healthcheck: `http://localhost:8000/health`
+
+*(Hoặc chạy cả Backend trong Docker: `docker compose -f BE/docker-compose.yml up -d`)*
+
+### Bước 3 — Khởi chạy Backend, Frontend & Admin Web
+
+**Terminal 1 — Backend (Spring Boot, port `8085`):**
+```powershell
 cd BE
-docker compose up -d mysql_db phpmyadmin
+.\mvnw.cmd spring-boot:run
 ```
 
-> phpMyAdmin: http://localhost:8081 (root / root)
-
-### Bước 2 — Cấu hình môi trường
-
-**Backend** — Tạo file `BE/.env`:
-```env
-DB_USERNAME=root
-DB_PASSWORD=root
-JWT_SIGNER_KEY=hourlink-super-secret-key-change-in-production
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
+**Terminal 2 — Frontend Mobile / Web (Expo):**
+```powershell
+cd FE
+npx expo start -c          # Quét QR bằng Expo Go
+# hoặc chạy Web:
+npm run web
 ```
 
-**Frontend** — Chỉnh sửa `FE/.env` với IP máy tính của bạn:
-```env
-EXPO_PUBLIC_API_URL=http://<YOUR_LOCAL_IP>:8085/api
+**Terminal 3 — Admin Ops Portal (Vite):**
+```powershell
+cd ADMIN
+npm run dev
 ```
 
-> Lấy IP máy: `ifconfig | grep "inet "` (Mac/Linux) hoặc `ipconfig` (Windows)
-
-### Bước 3 — Chạy 3 server (mở 3 Terminal riêng biệt)
-
-**Terminal 1 — Backend (Spring Boot):**
-```bash
-cd BE && ./mvnw spring-boot:run
+### Bước 4 — Nạp dữ liệu Demo (tùy chọn, idempotent)
+```powershell
+.\scripts\seed-demo.ps1
 ```
-
-**Terminal 2 — AI Server (FastAPI):**
-```bash
-cd AI && ./venv/bin/python3 -m uvicorn main:app --reload --port 8000
-```
-
-**Terminal 3 — Frontend (Expo):**
-```bash
-cd FE && EXPO_TOKEN="<your_expo_token>" npx expo start -c
-```
-
-### Bước 4 — Mở app trên điện thoại
-
-1. Cài **Expo Go** từ App Store / Google Play
-2. Đăng nhập Expo Go cùng tài khoản với Expo CLI (cần thiết từ SDK 58)
-3. Quét mã QR từ Terminal 3 bằng camera iPhone, hoặc dùng tab **Home** trong Expo Go
+Xem tài khoản demo & kịch bản trình bày 5 phút tại [`docs/DEMO_PLAYBOOK.md`](./docs/DEMO_PLAYBOOK.md).
 
 ---
 
 ## 📁 Cấu trúc dự án
 
 ```
-DACN2/
-├── FE/                          # React Native Expo App
-│   ├── app/                     # Expo Router (file-based routes)
-│   │   ├── (auth)/              # Màn hình xác thực
-│   │   ├── (tabs)/              # Tab navigation chính
-│   │   └── _layout.tsx          # Root layout
+hourlink/
+├── FE/                                # React Native Expo App (iOS / Android / Web)
+│   ├── app/                           # Expo Router (60 màn hình)
 │   └── src/
-│       ├── domain/              # Clean Architecture — Lớp Domain
-│       │   ├── entities/        # TypeScript models thuần túy
-│       │   ├── repositories/    # Repository interfaces (contracts)
-│       │   └── usecases/        # Business logic use cases
-│       ├── data/                # Clean Architecture — Lớp Data
-│       │   ├── repositories/    # Implementations của domain interfaces
-│       │   └── mappers/         # API response → Domain entity
-│       ├── offline/             # Offline-First layer
-│       │   ├── database.ts      # SQLite schema & migrations
-│       │   ├── syncManager.ts   # Background sync logic
-│       │   ├── useOfflineData.ts# Offline data hooks
-│       │   └── NetworkContext.tsx# Network state provider
-│       ├── screens/             # UI Screens (Presentation layer)
-│       │   ├── auth/            # Đăng nhập, đăng ký
-│       │   ├── home/            # Trang chủ (Individual / Organization)
-│       │   ├── helprequest/     # Yêu cầu hỗ trợ + AI Suggest
-│       │   ├── appointment/     # Lịch hẹn + QR Scanner
-│       │   ├── chat/            # Chat realtime
-│       │   ├── wallet/          # Ví tín dụng
-│       │   ├── skill/           # Quản lý kỹ năng
-│       │   └── profile/         # Hồ sơ cá nhân
-│       ├── components/          # Shared UI components
-│       ├── theme/               # Theme system (Dark/Light)
-│       │   ├── ThemeContext.tsx  # Theme provider
-│       │   ├── colors.ts        # Design tokens (M3 color roles)
-│       │   └── motion.tsx       # Animation presets
-│       ├── store/               # Zustand global stores
-│       ├── api/                 # API layer (axios instances)
-│       ├── hooks/               # Custom React hooks
-│       └── constants/           # Config, types, utils
+│       ├── ai/                        # On-Device & Offline Local AI
+│       │   ├── onDeviceAi.ts          # EdgeVision, Classifier, Matching & Filter
+│       │   └── offlineAiConcierge.ts  # Trợ lý AI cục bộ đọc dữ liệu SQLite
+│       ├── api/                       # REST clients + SSE streams (aichat, notificationStream)
+│       ├── components/                # UI dùng chung (FloatingAiBubble, NotificationToast, ExploreRegionMap...)
+│       ├── domain/ · data/ · di/      # Clean Architecture 3 lớp & DI Container
+│       ├── offline/                   # Offline-First (database.ts, database.web.ts, syncManager.ts, queuePolicy.ts)
+│       ├── screens/                   # 31 màn hình Presentation layer
+│       ├── store/                     # Zustand stores (auth, wallet, notification, chat)
+│       ├── theme/                     # Material 3 Dark/Light Mode
+│       └── utils/                     # Helpers thuần & unit test
 │
-├── BE/                          # Spring Boot Backend
-│   └── src/main/java/com/hourlink/
-│       ├── auth/                # JWT, OAuth, security
-│       ├── user/                # User management
-│       ├── helprequest/         # Yêu cầu hỗ trợ
-│       ├── appointment/         # Lịch hẹn
-│       ├── aimatching/          # Gọi AI service
-│       ├── chat/                # Firebase chat integration
-│       ├── wallet/              # Ví tín dụng
-│       ├── skill/               # Kỹ năng
-│       ├── notification/        # Push notification
-│       ├── rating/              # Đánh giá
-│       ├── community/           # Cộng đồng
-│       └── config/              # Security, CORS, Cloudinary
+├── ADMIN/                             # Admin Ops Portal (React 19 + Vite 6)
+│   └── src/{api,components,pages,store,types,utils}/   # 12 trang quản trị
 │
-├── AI/                          # FastAPI AI Service
-│   ├── main.py                  # API endpoints (/predict-category, /recommend)
-│   ├── hybrid_classifier.py     # Hybrid Ensemble Classifier
-│   ├── model_category.pkl       # Pre-trained model bundle (v3)
-│   ├── docs/
-│   │   └── hourlink_skill_dataset_v3.csv  # Training dataset (6471 mẫu)
-│   └── requirements.txt
+├── BE/                                # Spring Boot 3.2.5 Backend (Java 21)
+│   ├── docker-compose.yml             # Stack chung: mysql_db + phpmyadmin + app + ai
+│   └── src/main/
+│       ├── java/com/hourlink/         # 21 domain packages:
+│       │   ├── admin/ aichat/ aimatching/ appointment/ assignment/ auth/ chat/
+│       │   ├── common/ community/ config/ gamification/ helprequest/ invitation/
+│       │   └── notification/ practice/ rating/ report/ security/ skill/ user/ wallet/
+│       └── resources/db/migration/    # Flyway V1__..V7__*.sql (43 bảng)
 │
-├── ADMIN/                       # Admin Dashboard (Vite + React)
-├── docs/                        # Tài liệu dự án
-│   ├── capstone-audit-plan.md   # Kế hoạch 5 tiêu chuẩn Capstone
-│   └── CICD_FASTLANE_GUIDE.md   # Hướng dẫn CI/CD Fastlane
-└── .github/workflows/           # GitHub Actions CI/CD
-    ├── ci.yml                   # Build & Test pipeline
-    └── fastlane-android-release.yml  # Android release pipeline
+├── AI/                                # FastAPI AI Matching Microservice
+│   ├── main.py                        # /health, /predict-category, /recommend
+│   ├── hybrid_classifier.py           # Hybrid TF-IDF + Sentence-Transformer
+│   ├── schedule_scoring.py            # Điểm trùng lịch rảnh thật
+│   ├── model_category.pkl             # Model huấn luyện sẵn (v3)
+│   └── test_*.py                      # Unit tests (Python unittest)
+│
+├── scripts/seed-demo.ps1              # Master seed demo (idempotent)
+├── docs/                              # DEMO_PLAYBOOK.md, CICD_FASTLANE_GUIDE.md
+├── PROJECT_TECHNICAL_DOCUMENTATION.md # Đặc tả kỹ thuật toàn diện
+└── .github/workflows/                 # ci.yml (5 job) & fastlane-android-release.yml
 ```
 
 ---
 
-## 🤖 Mô hình AI
+## 🤖 Hệ sinh thái AI 3 tầng
 
-HourLink tích hợp một **AI Service độc lập** (FastAPI, port 8000) phục vụ 2 chức năng:
+### 1. Local ML Service (`AI/` — Port `8000`)
+- **Phân loại 8 danh mục (`POST /predict-category`):** Hybrid Ensemble (**40%** TF-IDF Word/Char n-gram + Logistic Regression, **60%** `MiniLM-L12-v2` Semantic Embedding + LR). Độ chính xác **81.76%** (5-Fold trên 6.471 mẫu, so với 69.77% TF-IDF thuần và 78.11% Semantic thuần).
+- **Ghép đôi Mentor (`POST /recommend`):**
+  $$\text{Match\%} = 60\% \times \text{Cosine Similarity} + 20\% \times \text{Trùng lịch rảnh} + 20\% \times \frac{\text{Rating}}{5}$$
+  Kèm câu giải thích lý do phù hợp (Explainable AI).
 
-### Chức năng 1: Phân loại & Gợi ý thông minh (`POST /api/ai/predict-category`)
-**Kiến trúc: Hybrid Ensemble Classifier (Mô hình kết hợp lai)**
+### 2. Cloud LLM (`POST /api/ai-chat/stream` & AI Co-pilot)
+- **Trợ lý AI Cá nhân hóa:** Gọi Google Gemini (`gemini-3.5-flash-lite`) stream qua SSE (`expo/fetch`), đính kèm ngữ cảnh thật từ DB và **Action Cards** 1 chạm.
+- **AI Co-pilot Bài tập:** Sinh đề/barem và gợi ý chấm điểm; khi `GEMINI_API_KEY` trống hoặc Google trả `503`/`429`, BE tự fallback an toàn sang `hourlink-rule-copilot`.
 
-| Nhánh | Thuật toán | Trọng số | Điểm mạnh |
-|-------|-----------|----------|-----------|
-| Nhánh 1 | TF-IDF (Word + Char n-gram) + Logistic Regression | 40% | Bắt tên kỹ năng chính xác, chịu lỗi chính tả/thiếu dấu |
-| Nhánh 2 | Sentence-Transformer (MiniLM-L12-v2) + Logistic Regression | 60% | Hiểu ngữ cảnh, từ đồng nghĩa, câu tự nhiên |
-
-**Kết quả thực nghiệm trên 6.471 mẫu kiểm tra (5-Fold):**
-- TF-IDF thuần: **69.77%**
-- Semantic thuần: **78.11%**
-- **Hybrid (đang dùng): 81.76%** ✅
-
-**Danh mục phân loại:** Lập trình · Ngôn ngữ · Thiết kế · Kinh doanh · Giáo dục · Sức khỏe · Nghệ thuật · Khác
-
-### Chức năng 2: Gợi ý người hỗ trợ (`POST /api/ai/recommend`)
-**Kiến trúc: Content-Based Recommendation + Multi-Criteria Decision Making (MCDM)**
-
-$$\text{Match\%} = 60\% \times \text{Cosine Similarity} + 20\% \times \text{Lịch trùng} + 20\% \times \frac{\text{Rating}}{5}$$
-
-Kèm theo **Explainable AI (XAI)** — tự động sinh câu giải thích lý do gợi ý.
-
-### Chức năng 3: Chatbot Trợ lý AI Streaming (`POST /api/ai-chat/stream`)
-- Kết nối **Google Gemini (`gemini-2.0-flash`)** qua giao thức **Server-Sent Events (SSE)** (`alt=sse`), stream từng cụm token về ứng dụng qua `expo/fetch` ReadableStream.
-- Hỗ trợ cơ chế **Offline FAQ Fallback** có khả năng chuẩn hóa tiếng Việt không dấu để luôn trả lời mượt ngay cả khi chưa cấu hình `GEMINI_API_KEY`.
-
-### Chức năng 4: On-Device AI (`FE/src/ai/onDeviceAi.ts`)
-- **EdgeVision & ML Kit OCR Analyzer:** Phân tích đặc trưng hình học, mật độ điểm ảnh và nhận diện văn bản trên chứng chỉ/minh chứng ngay trên thiết bị.
-- **Offline N-Gram Classifier:** Phân loại 8 danh mục kỹ năng và hình thức học (Online/Offline) trực tiếp trên Hermes JS Engine với độ trễ `~1ms`.
+### 3. On-Device / Offline Local AI (`FE/src/ai/`)
+- **`onDeviceAi.ts`:** Chấm điểm & phân loại ảnh minh chứng (`15–99/100`), phân loại danh mục kỹ năng (`classifySkillOnDevice`), lọc danh sách Khám phá (`filterLocalSkills`) và xếp hạng Mentor (`recommendHelpersOnDevice`) ngay trên thiết bị.
+- **`offlineAiConcierge.ts`:** Đọc trực tiếp cache SQLite/`localStorage` trả lời Ví TC, Lịch hẹn, Bài tập, Gợi ý Mentor & FAQ HourLink khi mất mạng hoặc lỗi máy chủ `5xx`.
 
 ---
 
 ## 🗄️ Database Migration (Flyway)
 
-Cấu trúc cơ sở dữ liệu MySQL 8.0 được quản lý theo phiên bản bằng **Flyway** tại `BE/src/main/resources/db/migration/` thay vì chỉ dựa vào `ddl-auto: update`:
+Cơ sở dữ liệu MySQL `8.0.40` quản lý version chặt chẽ với **7 migration** (**43 bảng**, Hibernate `ddl-auto: validate`):
 
-- `V1__baseline_schema.sql`: Schema gốc 40 bảng (hỗ trợ cả database tạo mới và database đang có dữ liệu thông qua `baseline-on-migrate: true`, `baseline-version: "1"`).
-- `V2__add_scheduler_and_query_indexes.sql`: Các composite index tối ưu cho job nhắc hạn bài tập, vòng đời lịch hẹn, danh sách chờ chấm bên Admin và bảng tin thông báo.
-- Hibernate mặc định chạy `ddl-auto: ${JPA_DDL_AUTO:validate}` để đối chiếu entity với schema đã migrate mà không tự sửa DB ngoài kiểm soát.
+| Version | File | Nội dung chính |
+|---------|------|----------------|
+| `V1` | `V1__baseline_schema.sql` | Schema gốc HourLink |
+| `V2` | `V2__add_scheduler_and_query_indexes.sql` | Composite index cho scheduler & truy vấn |
+| `V3` | `V3__user_availability_slots.sql` | Bảng lịch rảnh theo tuần `user_availability_slot` |
+| `V4` | `V4__admin_ops_audit_and_broadcast.sql` | Bảng Audit Logs & Thông báo Toàn hệ thống |
+| `V5` | `V5__user_verification_and_password_security.sql` | Xác thực email, OTP quên mật khẩu & thu hồi JWT |
+| `V6` | `V6__dispute_resolution.sql` | Phân xử tranh chấp `DISPUTED` & giải phóng Escrow |
+| `V7` | `V7__streaks_and_weekly_quests.sql` | Chuỗi thói quen (Streaks) & Nhiệm vụ tuần (Quests) |
 
-```bash
-# Kiểm tra trạng thái migration hoặc xác thực checksum (trong thư mục BE)
-cd BE && ./mvnw flyway:info -Dflyway.url="jdbc:mysql://localhost:${DB_PORT:-3308}/hourlink_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8" -Dflyway.user=root -Dflyway.password=root
-cd BE && ./mvnw flyway:validate -Dflyway.url="jdbc:mysql://localhost:${DB_PORT:-3308}/hourlink_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8" -Dflyway.user=root -Dflyway.password=root
+```powershell
+cd BE
+.\mvnw.cmd flyway:info flyway:validate `
+  "-Dflyway.url=jdbc:mysql://localhost:3308/hourlink_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8" `
+  "-Dflyway.user=root" "-Dflyway.password=root"
 ```
 
 ---
 
-## 🧪 Kiểm thử Tự động (Unit & Integration Tests)
+## 🧪 Kiểm thử Tự động & CI/CD
 
-```bash
-# Frontend (Expo): TypeScript + Jest Unit Tests
-cd FE && npm run typecheck && npm test
+### Chạy kiểm thử tại máy local
+```powershell
+# Frontend (TypeScript + 24 suites / 142 Jest tests)
+cd FE; npm run typecheck; npm test -- --watchAll=false
 
-# Admin Web (Vite): oxlint + TypeScript + Production Build
-cd ADMIN && npm run lint && npm run build
+# Admin Web (oxlint + TypeScript + Vite build)
+cd ADMIN; npm run lint; npm run build
 
-# Backend (Spring Boot): JUnit 5 + Flyway Migration Validation Tests
-cd BE && ./mvnw test
+# Backend (280 JUnit 5 tests)
+cd BE; .\mvnw.cmd test
+
+# AI Service (Python unittest)
+cd AI; python -m unittest discover -s . -p "test_*.py" -v
 ```
 
----
-
-## ⚙️ CI/CD Pipeline
-
-### GitHub Actions (`/.github/workflows/`)
-
-| Workflow | Trigger | Mô tả |
-|----------|---------|-------|
-| `ci.yml` | Push / PR vào `main`, `develop` | Gồm 4 job: `fe-typecheck-and-test`, `admin-lint-and-build`, `be-test`, `be-flyway-verify` (MySQL 8.0.40 fresh + baseline-on-migrate) |
-| `fastlane-android-release.yml` | Push tag `v*` hoặc manual | Build APK/AAB và upload |
-
-### EAS Build (Expo Application Services)
-
-```bash
-# Build APK cho test (Android)
-npx eas-cli build -p android --profile preview
-
-# Build AAB cho production (Google Play)
-npx eas-cli build -p android --profile production
-```
-
-### Fastlane (`/FE/fastlane/`)
-Tự động ký số, đóng gói và phân phối Android APK/AAB.
+### GitHub Actions (`.github/workflows/`)
+| Workflow | Trigger | Chi tiết |
+|----------|---------|----------|
+| **`ci.yml`** | Push / PR vào `main`, `develop` | **5 job song song:** `fe-typecheck-and-test`, `admin-lint-and-build`, `be-test`, `be-flyway-verify` (MySQL `8.0.40` fresh + baseline-on-migrate), `ai-test` |
+| **`fastlane-android-release.yml`** | Push tag `v*` hoặc chạy tay | Typecheck → `expo prebuild` → Fastlane build & ký số Keystore → tạo GitHub Release đính kèm `hourlink-release.apk` + SHA256 |
 
 ---
 
-## 👥 Thành viên nhóm
+## 📚 Tài liệu tham khảo
 
-| Họ tên | MSSV | Vai trò |
-|--------|------|---------|
-| Nguyễn Văn Bảo | - | Full-stack Developer, AI Engineer |
-
----
-
-## 📄 API Documentation
-
-Sau khi khởi động Backend, truy cập Swagger UI:
-> **http://localhost:8085/api/swagger-ui.html**
+- **Swagger UI (khi BE đang chạy):** `http://localhost:8085/api/swagger-ui.html`
+- **Actuator Healthcheck:** `http://localhost:8085/api/actuator/health`
+- **Đặc tả kỹ thuật dự án:** [`PROJECT_TECHNICAL_DOCUMENTATION.md`](./PROJECT_TECHNICAL_DOCUMENTATION.md)
+- **Kịch bản Demo 5 phút:** [`docs/DEMO_PLAYBOOK.md`](./docs/DEMO_PLAYBOOK.md)
+- **Hướng dẫn CI/CD & Fastlane:** [`docs/CICD_FASTLANE_GUIDE.md`](./docs/CICD_FASTLANE_GUIDE.md)
 
 ---
 
 ## 📝 License
 
-Dự án này thuộc sở hữu của nhóm phát triển và được thực hiện cho mục đích học thuật tại trường Đại học.
+Dự án được xây dựng phục vụ mục đích học thuật (Đồ án Tốt nghiệp Đại học).
