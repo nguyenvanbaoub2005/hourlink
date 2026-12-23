@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import UserApi from '@api/user';
 import { InfoCard, ProfilePage } from '@components/ProfilePage';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import { useAuthStore } from '@store/authStore';
 import { validateConfirmPassword, validatePassword } from '@utils/validation';
 
@@ -25,17 +26,19 @@ type PasswordFieldProps = {
 
 function PasswordField({ label, value, onChangeText, placeholder, error }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <View style={[styles.inputWrap, error && styles.inputError]}>
-        <Ionicons name="lock-closed-outline" size={20} color={Colors.textMuted} />
+        <Ionicons name="lock-closed-outline" size={20} color={colors.textMuted} />
         <TextInput
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
           secureTextEntry={!visible}
           autoCapitalize="none"
           autoCorrect={false}
@@ -46,7 +49,7 @@ function PasswordField({ label, value, onChangeText, placeholder, error }: Passw
           accessibilityRole="button"
           accessibilityLabel={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         >
-          <Ionicons name={visible ? 'eye-outline' : 'eye-off-outline'} size={21} color={Colors.textMuted} />
+          <Ionicons name={visible ? 'eye-outline' : 'eye-off-outline'} size={21} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -56,6 +59,8 @@ function PasswordField({ label, value, onChangeText, placeholder, error }: Passw
 
 export default function SecurityScreen() {
   const logout = useAuthStore(state => state.logout);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -152,7 +157,7 @@ export default function SecurityScreen() {
           activeOpacity={0.8}
         >
           {submitting ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.submitText}>Cập nhật mật khẩu</Text>
           )}
@@ -167,39 +172,42 @@ export default function SecurityScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   formCard: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
   },
   field: { marginBottom: Spacing.md },
-  label: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 7 },
+  label: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 7 },
   inputWrap: {
     minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.bgScreen,
+    backgroundColor: colors.surfaceContainer,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.md,
     paddingLeft: 13,
   },
-  inputError: { borderColor: Colors.danger, backgroundColor: '#FEF2F2' },
-  input: { flex: 1, color: Colors.textPrimary, fontSize: 15, paddingHorizontal: 10, paddingVertical: 12 },
+  inputError: {
+    borderColor: colors.danger,
+    backgroundColor: isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
+  },
+  input: { flex: 1, color: colors.textPrimary, fontSize: 15, paddingHorizontal: 10, paddingVertical: 12 },
   eyeButton: { width: 46, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
-  errorText: { color: Colors.danger, fontSize: 12, marginTop: 5 },
+  errorText: { color: colors.danger, fontSize: 12, marginTop: 5 },
   submitButton: {
     minHeight: 52,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
   },
   submitDisabled: { opacity: 0.65 },
-  submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  note: { color: Colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 12, paddingHorizontal: 4 },
+  submitText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
+  note: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 12, paddingHorizontal: 4 },
 });

@@ -137,6 +137,50 @@ public class EmailService {
     }
 
     @Async
+    public void sendPasswordResetOtpEmail(String toEmail, String fullName, String otpCode, int expiryMinutes) {
+        log.info("Sending password reset OTP email to {}", toEmail);
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setFrom(fromEmail);
+            helper.setTo(toEmail);
+            helper.setSubject("[HourLink] Mã OTP đặt lại mật khẩu của bạn");
+
+            String htmlContent = String.format(
+                "<div style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);\">" +
+                "  <div style=\"background: linear-gradient(135deg, #10b981, #059669); padding: 25px; text-align: center; color: white;\">" +
+                "    <h1 style=\"margin: 0; font-size: 28px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;\">HourLink</h1>" +
+                "    <p style=\"margin: 5px 0 0 0; font-size: 13px; font-weight: 500; opacity: 0.9;\">Nền Tảng Trao Đổi Kỹ Năng Bằng Tín Dụng Thời Gian</p>" +
+                "  </div>" +
+                "  <div style=\"padding: 30px; background-color: #ffffff;\">" +
+                "    <p style=\"font-size: 16px; color: #1a202c; margin-top: 0;\">Xin chào <strong>%s</strong>,</p>" +
+                "    <p style=\"font-size: 14px; color: #4a5568; line-height: 1.6;\">Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản HourLink của bạn. Vui lòng nhập mã OTP gồm 6 chữ số bên dưới:</p>" +
+                "    <div style=\"background-color: #f0fdf4; border: 2px dashed #10b981; padding: 20px; margin: 25px 0; border-radius: 10px; text-align: center;\">" +
+                "      <p style=\"margin: 0 0 8px 0; font-size: 13px; color: #6b7280; font-weight: 500;\">Mã xác minh OTP</p>" +
+                "      <p style=\"margin: 0; font-size: 32px; font-weight: 800; color: #059669; letter-spacing: 8px; font-family: 'Courier New', monospace;\">%s</p>" +
+                "      <p style=\"margin: 10px 0 0 0; font-size: 12px; color: #6b7280;\">Hiệu lực trong <strong>%d phút</strong></p>" +
+                "    </div>" +
+                "    <p style=\"font-size: 13px; color: #92400e; background-color: #fffbeb; padding: 12px 16px; border-radius: 8px; font-weight: 500; line-height: 1.5;\">" +
+                "      Không chia sẻ mã OTP này cho bất kỳ ai. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này." +
+                "    </p>" +
+                "  </div>" +
+                "  <div style=\"background-color: #f8fafc; padding: 20px; text-align: center; border-top: 1px solid #f1f5f9;\">" +
+                "    <p style=\"margin: 0; font-size: 12px; color: #94a3b8;\">Đây là email tự động gửi từ hệ thống HourLink.</p>" +
+                "  </div>" +
+                "</div>",
+                fullName, otpCode, expiryMinutes
+            );
+
+            helper.setText(htmlContent, true);
+            mailSender.send(message);
+            log.info("Password reset OTP email successfully sent to {}", toEmail);
+        } catch (MessagingException e) {
+            log.error("Failed to send password reset OTP email to {}", toEmail, e);
+        }
+    }
+
+    @Async
     public void sendSkillWarningEmail(String toEmail, String fullName, String skillName, int warningCount, String reason) {
         log.info("Sending skill warning email to {}", toEmail);
         try {

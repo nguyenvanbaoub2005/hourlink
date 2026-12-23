@@ -33,6 +33,14 @@ public class AppointmentController {
         return ApiResponse.created("Tạo lịch hẹn thành công", appointmentService.createAppointment(request));
     }
 
+    @Operation(summary = "Đặt tiếp buổi học 1-chạm (Follow-up Booking)", description = "Tạo lịch hẹn buổi tiếp theo tiếp nối từ một lịch hẹn đã hoàn thành")
+    @PostMapping("/{id}/follow-up")
+    public ApiResponse<AppointmentResponse> createFollowUpAppointment(
+            @PathVariable UUID id,
+            @RequestBody @Valid CreateFollowUpAppointmentRequest request) {
+        return ApiResponse.created("Đã gửi đề xuất buổi học tiếp theo", appointmentService.createFollowUpAppointment(id, request));
+    }
+
     @Operation(summary = "Xem danh sách lịch hẹn cá nhân", description = "Lấy danh sách lịch hẹn của người dùng hiện tại (filter theo tab)")
     @GetMapping({"", "/my", "/my-appointments"})
     public ApiResponse<Page<AppointmentResponse>> getMyAppointments(
@@ -54,6 +62,12 @@ public class AppointmentController {
             @PathVariable UUID id,
             @RequestBody @Valid RespondAppointmentRequest request) {
         return ApiResponse.success("Phản hồi lịch hẹn thành công", appointmentService.respondAppointment(id, request));
+    }
+
+    @Operation(summary = "Tạo phòng học trực tuyến 1-chạm (HourLink Meet / Jitsi)", description = "Tự sinh link phòng học Jitsi Meet duy nhất cho lịch hẹn Online")
+    @PostMapping("/{id}/generate-meeting-room")
+    public ApiResponse<AppointmentResponse> generateMeetingRoom(@PathVariable UUID id) {
+        return ApiResponse.success("Đã tạo phòng học trực tuyến HourLink Meet", appointmentService.generateMeetingRoom(id));
     }
 
     @Operation(summary = "Tạo mã xác minh (QR/OTP)", description = "Sinh mã QR (OFFLINE) hoặc mã OTP 6 số (ONLINE) khi bắt đầu buổi hỗ trợ")

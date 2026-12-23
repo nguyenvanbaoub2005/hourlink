@@ -4,6 +4,8 @@ import com.hourlink.common.entity.BaseEntity;
 import com.hourlink.community.enums.ActivityStatus;
 import com.hourlink.user.entity.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -57,6 +59,7 @@ public class CommunityActivity extends BaseEntity {
     Double creditReward;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20)")
     @Builder.Default
     ActivityStatus status = ActivityStatus.OPEN;

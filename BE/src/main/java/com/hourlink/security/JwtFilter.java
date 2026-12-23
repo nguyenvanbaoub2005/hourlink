@@ -68,6 +68,11 @@ public class JwtFilter extends OncePerRequestFilter {
                         SecurityContextHolder.clearContext();
                         return;
                     }
+                    if (authService.isTokenRevokedByPasswordChange(signedJWT, user)) {
+                        logger.warn("Rejected token issued before password change: " + email);
+                        SecurityContextHolder.clearContext();
+                        return;
+                    }
                     String currentScope = authService.resolveCurrentScope(user);
                     var authorities = AuthorityUtils.commaSeparatedStringToAuthorityList(
                             currentScope.replace(" ", ","));

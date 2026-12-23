@@ -25,6 +25,7 @@ public enum ErrorCode {
     NOT_FOUND(404,           "Không tìm thấy tài nguyên",               HttpStatus.NOT_FOUND),
     ACCESS_DENIED(403,       "Không có quyền truy cập",                 HttpStatus.FORBIDDEN),
     INVALID_REQUEST(400,     "Yêu cầu không hợp lệ",                    HttpStatus.BAD_REQUEST),
+    RATE_LIMIT_EXCEEDED(429, "Bạn gửi yêu cầu quá nhanh, vui lòng thử lại sau", HttpStatus.TOO_MANY_REQUESTS),
     UPLOAD_FAILED(9001,      "Lỗi upload file",                         HttpStatus.INTERNAL_SERVER_ERROR),
 
     // ─── Auth / User (1xxx) ───────────────────────────────────────────
@@ -39,6 +40,9 @@ public enum ErrorCode {
     NEW_PASSWORD_SAME_AS_OLD(1008, "Mật khẩu mới phải khác mật khẩu cũ",      HttpStatus.BAD_REQUEST),
     ACCOUNT_NOT_VERIFIED(1009,     "Tài khoản chưa được xác minh",             HttpStatus.FORBIDDEN),
     ACCOUNT_DELETED(1010,          "Tài khoản đã bị vô hiệu hóa",              HttpStatus.FORBIDDEN),
+    OTP_COOLDOWN_ACTIVE(1011,      "Vui lòng chờ trước khi yêu cầu gửi lại mã OTP", HttpStatus.TOO_MANY_REQUESTS),
+    OTP_MAX_ATTEMPTS_EXCEEDED(1012,"Bạn đã nhập sai mã OTP quá số lần cho phép. Vui lòng yêu cầu mã mới", HttpStatus.BAD_REQUEST),
+    RESET_TOKEN_INVALID(1013,      "Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng xác minh lại OTP", HttpStatus.BAD_REQUEST),
 
     // ─── Skill (2xxx) ─────────────────────────────────────────────────
     SKILL_NOT_FOUND(2001,          "Không tìm thấy kỹ năng",                   HttpStatus.NOT_FOUND),
@@ -68,6 +72,23 @@ public enum ErrorCode {
     APPOINTMENT_INVALID_STATUS(5002, "Trạng thái lịch hẹn không hợp lệ",       HttpStatus.BAD_REQUEST),
     VERIFICATION_INVALID(5003,     "Mã xác minh không đúng hoặc đã hết hạn",   HttpStatus.BAD_REQUEST),
     ALREADY_CONFIRMED(5004,        "Bạn đã xác nhận buổi học này rồi",          HttpStatus.BAD_REQUEST),
+    APPOINTMENT_TIME_CONFLICT(5005, "Khung giờ này bị trùng với một lịch hẹn đã xác nhận khác", HttpStatus.CONFLICT),
+
+    // ─── Assignment & Grading (51xx) ──────────────────────────────────
+    ASSIGNMENT_NOT_FOUND(5101, "Không tìm thấy bài tập", HttpStatus.NOT_FOUND),
+    ASSIGNMENT_APPOINTMENT_INVALID_STATUS(5102, "Trạng thái lịch hẹn không cho phép thực hiện thao tác bài tập", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_WINDOW_EXPIRED(5103, "Đã quá thời hạn giao bài tập mới sau khi kết thúc buổi học", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_INVALID_STATE(5104, "Trạng thái bài tập không hợp lệ cho thao tác này", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_ALREADY_HAS_SUBMISSIONS(5105, "Không thể sửa hoặc xóa bài tập đã có bài nộp của học viên", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_CRITERIA_INVALID(5106, "Cấu hình barem tiêu chí chấm điểm không hợp lệ", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_SCORE_INVALID(5107, "Điểm số không hợp lệ (chỉ chấp nhận tối đa 2 chữ số thập phân trong phạm vi thang điểm)", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_OVERDUE(5108, "Bài tập đã quá hạn nộp và không cho phép nộp trễ", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_MAX_ATTEMPTS_REACHED(5109, "Bạn đã sử dụng hết số lượt nộp bài cho phép", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_FEEDBACK_REQUIRED(5110, "Vui lòng nhập nhận xét hoặc điểm cần cải thiện khi chấm chưa đạt", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_LIMIT_EXCEEDED(5111, "Đã đạt giới hạn tối đa 20 bài tập cho buổi học này", HttpStatus.BAD_REQUEST),
+    SUBMISSION_NOT_FOUND(5112, "Không tìm thấy bài nộp", HttpStatus.NOT_FOUND),
+    ASSIGNMENT_REGRADE_EXPIRED(5113, "Chỉ được sửa điểm trong vòng 24 giờ sau khi chấm và khi chưa có lần nộp mới", HttpStatus.BAD_REQUEST),
+    ASSIGNMENT_SUBMISSION_EMPTY(5114, "Vui lòng nhập nội dung bài làm, đường link hoặc đính kèm ít nhất 1 tệp", HttpStatus.BAD_REQUEST),
 
     // ─── Wallet (6xxx) ────────────────────────────────────────────────
     WALLET_NOT_FOUND(6001,         "Không tìm thấy ví Time Credit",             HttpStatus.NOT_FOUND),

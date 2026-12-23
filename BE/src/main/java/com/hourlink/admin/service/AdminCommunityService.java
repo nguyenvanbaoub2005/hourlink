@@ -5,7 +5,9 @@ import com.hourlink.admin.dto.response.AdminCommunityActivityResponse;
 import com.hourlink.admin.dto.response.AdminCommunityEvidenceResponse;
 import com.hourlink.admin.dto.response.AdminCommunityParticipantResponse;
 import com.hourlink.admin.dto.response.AdminCommunityStatsResponse;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.common.exception.AppException;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.common.exception.ErrorCode;
 import com.hourlink.community.entity.ActivityParticipant;
 import com.hourlink.community.entity.CommunityActivity;
@@ -38,6 +40,9 @@ public class AdminCommunityService {
     private final CommunityActivityRepository activityRepository;
     private final ActivityParticipantRepository participantRepository;
     private final CommunityService communityService;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     public Page<AdminCommunityActivityResponse> getActivities(
             String search,
@@ -111,13 +116,27 @@ public class AdminCommunityService {
     @Transactional
     public AdminCommunityActivityDetailResponse closeRegistration(UUID id) {
         communityService.closeRegistration(id);
-        return getActivity(id);
+        AdminCommunityActivityDetailResponse detail = getActivity(id);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "COMMUNITY_CLOSE", AdminAuditTargetType.COMMUNITY_ACTIVITY,
+                    id, detail.title(),
+                    "Đóng đăng ký hoạt động cộng đồng: " + detail.title(),
+                    null);
+        }
+        return detail;
     }
 
     @Transactional
     public AdminCommunityActivityDetailResponse cancelActivity(UUID id) {
         communityService.cancelActivity(id);
-        return getActivity(id);
+        AdminCommunityActivityDetailResponse detail = getActivity(id);
+        if (adminAuditService != null) {
+            adminAuditService.record(null, "COMMUNITY_CANCEL", AdminAuditTargetType.COMMUNITY_ACTIVITY,
+                    id, detail.title(),
+                    "Hủy hoạt động cộng đồng: " + detail.title(),
+                    null);
+        }
+        return detail;
     }
 
     private CommunityActivity getOrThrow(UUID id) {

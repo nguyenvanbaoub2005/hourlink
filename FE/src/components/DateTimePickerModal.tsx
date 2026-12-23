@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme, type ColorScheme } from '@theme';
 
 interface DateTimePickerModalProps {
   visible: boolean;
@@ -36,6 +37,8 @@ export default function DateTimePickerModal({
   onSelect,
   title,
 }: DateTimePickerModalProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   // --- Date State ---
   const today = new Date();
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
@@ -132,13 +135,13 @@ export default function DateTimePickerModal({
         {/* Month Navigation Header */}
         <View style={styles.monthHeader}>
           <TouchableOpacity onPress={handlePrevMonth} style={styles.navBtn}>
-            <Ionicons name="chevron-back" size={20} color="#0D9488" />
+            <Ionicons name="chevron-back" size={20} color={colors.secondary} />
           </TouchableOpacity>
           <Text style={styles.monthTitle}>
             {MONTH_NAMES[currentMonth]}, {currentYear}
           </Text>
           <TouchableOpacity onPress={handleNextMonth} style={styles.navBtn}>
-            <Ionicons name="chevron-forward" size={20} color="#0D9488" />
+            <Ionicons name="chevron-forward" size={20} color={colors.secondary} />
           </TouchableOpacity>
         </View>
 
@@ -156,9 +159,9 @@ export default function DateTimePickerModal({
 
         {/* Selected Date Preview */}
         <View style={styles.previewBox}>
-          <Ionicons name="calendar" size={16} color="#0D9488" style={{ marginRight: 8 }} />
+          <Ionicons name="calendar" size={16} color={colors.secondary} style={{ marginRight: 8 }} />
           <Text style={styles.previewText}>
-            Ngày đã chọn: <Text style={{ fontWeight: 'bold', color: '#0D9488' }}>{selectedDate}</Text>
+            Ngày đã chọn: <Text style={{ fontWeight: 'bold', color: colors.secondary }}>{selectedDate}</Text>
           </Text>
         </View>
       </View>
@@ -218,7 +221,7 @@ export default function DateTimePickerModal({
   if (!visible) return null;
 
   return (
-    <View style={[StyleSheet.absoluteFillObject, styles.overlay, { zIndex: 99999, elevation: 99999 }]}>
+    <View style={[StyleSheet.absoluteFill, styles.overlay, { zIndex: 99999, elevation: 99999 }]}>
       <View style={styles.modalCard}>
         {/* Header */}
         <View style={styles.modalHeader}>
@@ -226,7 +229,7 @@ export default function DateTimePickerModal({
             {title || (mode === 'date' ? 'Chọn Ngày Hẹn' : 'Chọn Giờ Bắt Đầu')}
           </Text>
           <TouchableOpacity onPress={onClose} style={styles.closeIconBtn}>
-            <Ionicons name="close" size={22} color="#64748B" />
+            <Ionicons name="close" size={22} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -250,16 +253,18 @@ export default function DateTimePickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(15, 23, 42, 0.68)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   modalCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.border,
     borderRadius: 20,
     width: '100%',
     maxWidth: 400,
@@ -277,12 +282,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: colors.border,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: colors.textPrimary,
   },
   closeIconBtn: {
     padding: 4,
@@ -300,14 +305,14 @@ const styles = StyleSheet.create({
   monthTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: colors.textPrimary,
   },
   navBtn: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.14)' : '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: isDark ? 'rgba(45, 212, 191, 0.35)' : '#CCFBF1',
   },
   dayNamesRow: {
     flexDirection: 'row',
@@ -319,7 +324,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textMuted,
   },
   daysGrid: {
     flexDirection: 'row',
@@ -335,18 +340,18 @@ const styles = StyleSheet.create({
   },
   todayCell: {
     borderWidth: 1.5,
-    borderColor: '#0D9488',
+    borderColor: colors.secondary,
   },
   selectedDayCell: {
     backgroundColor: '#0D9488',
   },
   dayText: {
     fontSize: 14,
-    color: '#334155',
+    color: colors.textPrimary,
     fontWeight: '500',
   },
   todayText: {
-    color: '#0D9488',
+    color: colors.secondary,
     fontWeight: 'bold',
   },
   selectedDayText: {
@@ -356,44 +361,44 @@ const styles = StyleSheet.create({
   previewBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA',
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: isDark ? 'rgba(45, 212, 191, 0.3)' : '#CCFBF1',
     marginTop: 16,
   },
   previewText: {
     fontSize: 13,
-    color: '#334155',
+    color: colors.textSecondary,
   },
   timeContainer: {
     width: '100%',
   },
   timePreviewBox: {
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: isDark ? 'rgba(45, 212, 191, 0.12)' : '#F0FDFA',
     paddingVertical: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: isDark ? 'rgba(45, 212, 191, 0.3)' : '#CCFBF1',
     marginBottom: 16,
   },
   timePreviewText: {
     fontSize: 32,
     fontWeight: 'bold',
-    color: '#0D9488',
+    color: colors.secondary,
     letterSpacing: 2,
   },
   timePreviewSubText: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textMuted,
     marginTop: 4,
   },
   sectionTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
+    color: colors.textSecondary,
     marginBottom: 8,
   },
   timeGrid: {
@@ -404,10 +409,10 @@ const styles = StyleSheet.create({
   timePill: {
     width: '22%',
     paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.surfaceContainer,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     alignItems: 'center',
   },
   timePillActive: {
@@ -417,7 +422,7 @@ const styles = StyleSheet.create({
   timePillText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#334155',
+    color: colors.textPrimary,
   },
   timePillTextActive: {
     color: '#fff',
@@ -430,18 +435,18 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: colors.border,
   },
   cancelBtn: {
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: isDark ? colors.surfaceContainerHigh : '#F1F5F9',
   },
   cancelBtnText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   confirmBtn: {
     flexDirection: 'row',

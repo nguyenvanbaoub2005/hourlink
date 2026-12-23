@@ -9,8 +9,11 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors, Radius } from '@constants/Colors';
 import NotificationApi from '@api/notification';
 import { useNotificationStore } from '@store/notificationStore';
+import { saveNotificationsToLocal, getLocalNotifications } from '../src/offline';
 import Avatar from '@components/Avatar';
 import { notificationTarget } from '@utils/notificationNav';
+import { safeGoBack } from '@utils/navigation';
+import { useTheme } from '@theme';
 
 type NotifItem = {
   id: string;
@@ -39,6 +42,8 @@ const TYPE_CONFIG: Record<string, { icon: string; color: string; bg: string }> =
   APPOINTMENT_CANCELLED:   { icon: 'close-circle-outline',  color: '#DC2626', bg: '#FEE2E2' },
   APPOINTMENT_RESCHEDULED: { icon: 'calendar-outline',      color: '#F97316', bg: '#FFEDD5' },
   APPOINTMENT_COMPLETED:   { icon: 'ribbon-outline',        color: '#9333EA', bg: '#F3E8FF' },
+  APPOINTMENT_DISPUTED:    { icon: 'alert-circle-outline',  color: '#EA580C', bg: '#FFEDD5' },
+  APPOINTMENT_DISPUTE_RESOLVED: { icon: 'shield-checkmark-outline', color: '#059669', bg: '#D1FAE5' },
   APPOINTMENT_REMINDER:    { icon: 'alarm-outline',         color: '#D97706', bg: '#FEF3C7' },
   NEW_RATING:              { icon: 'star-outline',          color: '#9333EA', bg: '#F3E8FF' },
   NEW_MESSAGE:             { icon: 'chatbubble-ellipses',   color: '#0D9488', bg: '#CCFBF1' },
@@ -48,6 +53,13 @@ const TYPE_CONFIG: Record<string, { icon: string; color: string; bg: string }> =
   COMMUNITY_PARTICIPANT_ABSENT:{ icon: 'close-circle-outline', color: '#DC2626', bg: '#FEE2E2' },
   COMMUNITY_ACTIVITY_CANCELLED:{ icon: 'ban-outline',        color: '#64748B', bg: '#F1F5F9' },
   COMMUNITY_NEW_ACTIVITY:{ icon: 'megaphone-outline',         color: '#0D9488', bg: '#CCFBF1' },
+  ASSIGNMENT_ASSIGNED:   { icon: 'document-text-outline',     color: '#2563EB', bg: '#DBEAFE' },
+  ASSIGNMENT_SUBMITTED:  { icon: 'paper-plane-outline',       color: '#7C3AED', bg: '#EDE9FE' },
+  ASSIGNMENT_GRADED:     { icon: 'checkmark-done-outline',    color: '#059669', bg: '#D1FAE5' },
+  ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time-outline',       color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_DUE_SOON:   { icon: 'alarm-outline',             color: '#D97706', bg: '#FEF3C7' },
+  ASSIGNMENT_OVERDUE:    { icon: 'alert-circle-outline',      color: '#DC2626', bg: '#FEE2E2' },
+  SYSTEM_BROADCAST:      { icon: 'megaphone-outline',         color: '#2563EB', bg: '#DBEAFE' },
 };
 
 /** Huy hiệu nhỏ ở góc avatar cho biết loại thông báo — giống Facebook */
@@ -66,12 +78,22 @@ const TYPE_BADGE: Record<string, { icon: string; color: string }> = {
   APPOINTMENT_CANCELLED:   { icon: 'close',      color: '#DC2626' },
   APPOINTMENT_RESCHEDULED: { icon: 'calendar',   color: '#F97316' },
   APPOINTMENT_COMPLETED:   { icon: 'ribbon',     color: '#9333EA' },
+  APPOINTMENT_DISPUTED:    { icon: 'alert',      color: '#EA580C' },
+  APPOINTMENT_DISPUTE_RESOLVED: { icon: 'shield-checkmark', color: '#059669' },
   APPOINTMENT_REMINDER:    { icon: 'alarm',      color: '#D97706' },
+  NEW_RATING:              { icon: 'star',       color: '#9333EA' },
   COMMUNITY_CREDIT_AWARDED:{ icon: 'leaf',       color: '#059669' },
   WALLET_ADJUSTED:         { icon: 'wallet',     color: '#0D9488' },
   COMMUNITY_PARTICIPANT_ABSENT:{ icon: 'close',  color: '#DC2626' },
   COMMUNITY_ACTIVITY_CANCELLED:{ icon: 'ban',    color: '#64748B' },
   COMMUNITY_NEW_ACTIVITY:{ icon: 'megaphone',    color: '#0D9488' },
+  ASSIGNMENT_ASSIGNED:   { icon: 'document-text', color: '#2563EB' },
+  ASSIGNMENT_SUBMITTED:  { icon: 'paper-plane',  color: '#7C3AED' },
+  ASSIGNMENT_GRADED:     { icon: 'checkmark-done', color: '#059669' },
+  ASSIGNMENT_DEADLINE_EXTENDED: { icon: 'time',  color: '#D97706' },
+  ASSIGNMENT_DUE_SOON:   { icon: 'alarm',        color: '#D97706' },
+  ASSIGNMENT_OVERDUE:    { icon: 'alert',        color: '#DC2626' },
+  SYSTEM_BROADCAST:      { icon: 'megaphone',    color: '#2563EB' },
 };
 
 function timeAgo(isoStr: string): string {
@@ -88,38 +110,50 @@ function timeAgo(isoStr: string): string {
 
 export default function NotificationsScreen() {
   const router = useRouter();
-  const [items, setItems] = useState<NotifItem[]>([]);
+  const { colors, isDark } = useTheme();
   const [loading, setLoading] = useState(true);
-  const { setUnreadCount } = useNotificationStore();
+  const {
+    notifications,
+    realtimeConnected,
+    setNotifications,
+    markRead,
+    markAllRead,
+    setUnreadCount,
+  } = useNotificationStore();
+  const items = notifications as NotifItem[];
 
   const fetchNotifications = useCallback(async () => {
-    setLoading(true);
+    setLoading((prev) => (useNotificationStore.getState().notifications.length === 0 ? true : prev));
     try {
       const res = await NotificationApi.getAll();
       const data: NotifItem[] = res.data?.data ?? [];
-      setItems(data);
-      // Cập nhật store
-      const unread = data.filter(n => !n.isRead).length;
-      setUnreadCount(unread);
+      setNotifications(data);
+      if (data.length > 0) {
+        saveNotificationsToLocal(data).catch(() => {});
+      }
     } catch (e) {
-      console.error('Lỗi tải thông báo:', e);
+      console.warn('[Notifications] Lỗi tải thông báo từ mạng, nạp từ SQLite cục bộ:', e);
+      const cached = await getLocalNotifications();
+      if (cached.length > 0) {
+        setNotifications(cached);
+        const unread = cached.filter((n) => !n.isRead).length;
+        setUnreadCount(unread);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setNotifications, setUnreadCount]);
 
   useFocusEffect(useCallback(() => { fetchNotifications(); }, [fetchNotifications]));
 
   const handleMarkRead = async (item: NotifItem) => {
     if (item.isRead) {
-      // Navigate ngay nếu đã đọc
       navigateToRef(item);
       return;
     }
     try {
       await NotificationApi.markRead(item.id);
-      setItems(prev => prev.map(n => n.id === item.id ? { ...n, isRead: true } : n));
-      setUnreadCount(Math.max(0, items.filter(n => !n.isRead).length - 1));
+      markRead(item.id);
       navigateToRef(item);
     } catch {
       navigateToRef(item);
@@ -140,8 +174,7 @@ export default function NotificationsScreen() {
   const handleMarkAllRead = async () => {
     try {
       await NotificationApi.markAllRead();
-      setItems(prev => prev.map(n => ({ ...n, isRead: true })));
-      setUnreadCount(0);
+      markAllRead();
     } catch {
       Alert.alert('Lỗi', 'Không thể đánh dấu đã đọc. Vui lòng thử lại.');
     }
@@ -155,76 +188,107 @@ export default function NotificationsScreen() {
     const hasActor = Boolean(item.actorAvatarUrl || item.actorName);
     return (
       <TouchableOpacity
-        style={[styles.card, !item.isRead && styles.cardUnread]}
+        style={[
+          styles.card,
+          { backgroundColor: colors.surfaceCard },
+          !item.isRead && { backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : '#F0F9FF' },
+        ]}
         onPress={() => handleMarkRead(item)}
         activeOpacity={0.7}
       >
         {/* Unread dot */}
-        {!item.isRead && <View style={styles.unreadDot} />}
+        {!item.isRead && <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />}
 
         {/* Ảnh đại diện người gửi — không có thì rơi về icon theo loại */}
         {hasActor ? (
           <View style={styles.avatarWrap}>
             <Avatar uri={item.actorAvatarUrl} name={item.actorName} size={46} />
             {badge && (
-              <View style={[styles.badge, { backgroundColor: badge.color }]}>
+              <View style={[styles.badge, { backgroundColor: badge.color, borderColor: colors.surfaceCard }]}>
                 <Ionicons name={badge.icon as any} size={10} color="#fff" />
               </View>
             )}
           </View>
         ) : (
-          <View style={[styles.iconWrap, { backgroundColor: cfg.bg }]}>
+          <View style={[styles.iconWrap, { backgroundColor: isDark ? `${cfg.color}28` : cfg.bg }]}>
             <Ionicons name={cfg.icon as any} size={22} color={cfg.color} />
           </View>
         )}
 
         {/* Content */}
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={[styles.notifTitle, !item.isRead && styles.notifTitleBold]}>
+          <Text style={[styles.notifTitle, { color: colors.onSurface }, !item.isRead && styles.notifTitleBold]}>
             {item.title}
           </Text>
-          <Text style={styles.notifBody} numberOfLines={2}>{item.body}</Text>
-          <Text style={styles.notifTime}>{timeAgo(item.createdAt)}</Text>
+          <Text style={[styles.notifBody, { color: colors.onSurfaceVariant }]} numberOfLines={2}>{item.body}</Text>
+          <Text style={[styles.notifTime, { color: colors.textMuted }]}>{timeAgo(item.createdAt)}</Text>
         </View>
 
         {/* Arrow */}
-        <Ionicons name="chevron-forward" size={16} color="#CBD5E1" style={{ marginLeft: 4 }} />
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: 4 }} />
       </TouchableOpacity>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navIcon}>
-          <Ionicons name="chevron-back" size={26} color="#0F172A" />
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.navIcon}>
+          <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 4 }}>
-          <Text style={styles.headerTitle}>Thông báo</Text>
+          <View style={styles.headerTitleRow}>
+            <Text style={[styles.headerTitle, { color: colors.onSurface }]}>Thông báo</Text>
+            {realtimeConnected && (
+              <View
+                style={[
+                  styles.liveBadge,
+                  {
+                    backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ECFDF5',
+                    borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0',
+                  },
+                ]}
+              >
+                <View style={styles.liveDot} />
+                <Text style={[styles.liveText, { color: isDark ? '#6EE7B7' : '#047857' }]}>
+                  Trực tuyến
+                </Text>
+              </View>
+            )}
+          </View>
           {unreadCount > 0 && (
-            <Text style={styles.headerSub}>{unreadCount} thông báo chưa đọc</Text>
+            <Text style={[styles.headerSub, { color: isDark ? colors.primary : '#047857' }]}>{unreadCount} thông báo chưa đọc</Text>
           )}
         </View>
         {unreadCount > 0 && (
-          <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead}>
-            <Ionicons name="checkmark-done-outline" size={17} color={Colors.primary} style={{ marginRight: 4 }} />
-            <Text style={styles.markAllText}>Đọc tất cả</Text>
+          <TouchableOpacity
+            style={[
+              styles.markAllBtn,
+              {
+                backgroundColor: isDark ? colors.primaryContainer : '#ECFDF5',
+                borderColor: isDark ? colors.primary : '#A7F3D0',
+              },
+            ]}
+            onPress={handleMarkAllRead}
+          >
+            <Ionicons name="checkmark-done-outline" size={17} color={isDark ? colors.onPrimaryContainer : '#047857'} style={{ marginRight: 4 }} />
+            <Text style={[styles.markAllText, { color: isDark ? colors.onPrimaryContainer : '#047857' }]}>Đọc tất cả</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : items.length === 0 ? (
         <View style={styles.center}>
-          <View style={styles.emptyIconWrap}>
-            <Ionicons name="notifications-off-outline" size={52} color="#CBD5E1" />
+          <View style={[styles.emptyIconWrap, { backgroundColor: colors.surfaceVariant }]}>
+            <Ionicons name="notifications-off-outline" size={52} color={colors.textMuted} />
           </View>
-          <Text style={styles.emptyTitle}>Chưa có thông báo nào</Text>
-          <Text style={styles.emptyDesc}>
+          <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>Chưa có thông báo nào</Text>
+          <Text style={[styles.emptyDesc, { color: colors.onSurfaceVariant }]}>
             Khi bạn nhận được lời mời hoặc có cập nhật mới, thông báo sẽ xuất hiện ở đây.
           </Text>
         </View>
@@ -235,7 +299,7 @@ export default function NotificationsScreen() {
           renderItem={renderItem}
           contentContainerStyle={{ paddingVertical: 8 }}
           showsVerticalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: '#F1F5F9', marginHorizontal: 16 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.outline, marginHorizontal: 16 }} />}
         />
       )}
     </SafeAreaView>
@@ -251,7 +315,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
   },
   navIcon: { padding: 4 },
+  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  liveBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 8, paddingVertical: 2,
+    borderRadius: 999, borderWidth: 1,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
+  liveText: { fontSize: 10.5, fontWeight: '700' },
   headerSub: { fontSize: 12, color: Colors.primary, marginTop: 1 },
   markAllBtn: {
     flexDirection: 'row', alignItems: 'center',
@@ -298,7 +370,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#fff',
   },
   notifTitle: { fontSize: 14, color: '#334155', lineHeight: 20, marginBottom: 2 },
-  notifTitleBold: { fontWeight: '700', color: '#0F172A' },
+  notifTitleBold: { fontWeight: '700' },
   notifBody: { fontSize: 13, color: '#64748B', lineHeight: 18, marginBottom: 4 },
   notifTime: { fontSize: 11, color: '#94A3B8' },
 });

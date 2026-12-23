@@ -1,21 +1,40 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, ActivityIndicator, RefreshControl, Image, Modal,
-  Dimensions, Alert
+  useWindowDimensions, Pressable
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Colors, Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme';
 import SkillApi from '@api/skill';
 import RatingApi from '@api/rating';
 import { openChatWithUser } from '@utils/chatNav';
 import type { BadgeResponse, RatingResponse } from '@types';
 import Avatar from '@components/Avatar';
+import ExploreRegionMap from '@components/ExploreRegionMap';
+import OfflineCacheNotice from '@components/OfflineCacheNotice';
+import {
+  getLocalCategories,
+  getLocalSkills,
+  saveCategoriesToLocal,
+  saveSkillsToLocal,
+  useNetwork,
+} from '@offline';
+import { filterLocalSkills } from '@/ai/onDeviceAi';
+import { shouldFallbackToOfflineCache } from '@utils/offlineCache';
 import { getBadgeVisual } from '@utils/badgeVisual';
+import {
+  DAY_OF_WEEK_OPTIONS,
+  EXPLORE_SORT_OPTIONS,
+  countActiveExploreFilters,
+  formatAvailableDays,
+  sortExploreSkills,
+  type ExploreSortBy,
+} from '@utils/regionalMap';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 // Types
@@ -44,6 +63,8 @@ type SkillItem = {
   userCompletedSessions?: number;
   userRegion?: string;
   userOccupation?: string;
+  availableDays?: number[];
+  availabilitySummary?: string | null;
 };
 
 type CategoryVisual = { icon: IoniconName; color: string; background: string };
@@ -104,16 +125,36 @@ const normalizeCategory = (value: unknown): CategoryItem | null => {
 };
 
 export default function ExploreScreen() {
+  const { colors, isDark } = useTheme();
+  const { isOffline } = useNetwork();
+  const { width: windowWidth } = useWindowDimensions();
   const router = useRouter();
+  const catCols = windowWidth >= 640 ? 4 : 2;
+  const categoryCardWidth = catCols === 4 ? '23.5%' : '48.5%';
   const [keyword, setKeyword] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedFormat, setSelectedFormat] = useState<string | null>(null); // null = Tất cả, 'ONLINE', 'OFFLINE', 'BOTH'
   const [selectedRegion, setSelectedRegion] = useState<string>(''); // '' = Toàn quốc
+  const [selectedDayOfWeek, setSelectedDayOfWeek] = useState<number | null>(null); // 1 = T2 .. 7 = CN
+  const [sortBy, setSortBy] = useState<ExploreSortBy>('default');
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+
+  // Modal Bộ lọc nâng cao (state nháp, chỉ áp dụng khi bấm "Áp dụng")
+  const [filterModalVisible, setFilterModalVisible] = useState<boolean>(false);
+  const [draftFormat, setDraftFormat] = useState<string | null>(null);
+  const [draftDayOfWeek, setDraftDayOfWeek] = useState<number | null>(null);
+  const [draftRegion, setDraftRegion] = useState<string>('');
+  const [draftSortBy, setDraftSortBy] = useState<ExploreSortBy>('default');
+
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const resultsSectionY = useRef<number>(0);
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [isFromCache, setIsFromCache] = useState<boolean>(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<number | null>(null);
 
   // Modal chi tiết kỹ năng / người hỗ trợ
   const [selectedSkill, setSelectedSkill] = useState<SkillItem | null>(null);
@@ -157,50 +198,109 @@ export default function ExploreScreen() {
       const res = await RatingApi.getRatingsReceived(userId, 0, 10);
       setTutorRatings(res.data?.data?.content || []);
     } catch (error) {
-      console.error("Error fetching tutor ratings", error);
+      console.warn("Error fetching tutor ratings", error);
     } finally {
       setLoadingRatings(false);
     }
   };
 
   const fetchCategories = async () => {
-    try {
-      const res = await SkillApi.getCategories();
-      const rawCategories = Array.isArray(res.data?.data) ? res.data.data : [];
+    const applyNormalized = (rawCategories: unknown[]) => {
       const uniqueCategories = new Map<string, CategoryItem>();
       rawCategories.forEach((rawCategory: unknown) => {
         const category = normalizeCategory(rawCategory);
         if (category) uniqueCategories.set(category.id, category);
       });
-
       const nextCategories = Array.from(uniqueCategories.values());
       setCategories(nextCategories);
       setSelectedCategoryId((currentId) => (
         currentId && !uniqueCategories.has(currentId) ? null : currentId
       ));
+      return nextCategories;
+    };
+
+    if (isOffline) {
+      const cached = await getLocalCategories();
+      applyNormalized(cached.items);
+      return;
+    }
+
+    try {
+      const res = await SkillApi.getCategories();
+      const rawCategories = Array.isArray(res.data?.data) ? res.data.data : [];
+      const nextCategories = applyNormalized(rawCategories);
+      if (nextCategories.length > 0) {
+        void saveCategoriesToLocal(nextCategories);
+      }
     } catch (e) {
-      console.log('Lỗi tải danh mục:', e);
+      console.warn('Lỗi tải danh mục, thử đọc cache ngoại tuyến:', e);
+      const cached = await getLocalCategories();
+      applyNormalized(cached.items);
     }
   };
 
-  const fetchSkills = async (isRefresh = false) => {
+  const fetchSkills = async (
+    isRefresh = false,
+    overrides?: {
+      keyword?: string;
+      format?: string | null;
+      region?: string;
+      dayOfWeek?: number | null;
+    }
+  ) => {
     if (!isRefresh) setLoading(true);
+    const kw = overrides?.keyword !== undefined ? overrides.keyword : keyword;
+    const fmt = overrides?.format !== undefined ? overrides.format : selectedFormat;
+    const reg = overrides?.region !== undefined ? overrides.region : selectedRegion;
+    const dow = overrides?.dayOfWeek !== undefined ? overrides.dayOfWeek : selectedDayOfWeek;
+    const isUnfiltered = !kw.trim() && !selectedCategoryId && !fmt && !reg.trim() && dow === null;
+
+    const loadSkillsFromLocalCache = async () => {
+      const cached = await getLocalSkills();
+      const filtered = filterLocalSkills(cached.items as SkillItem[], {
+        keyword: kw,
+        categoryId: selectedCategoryId,
+        format: fmt,
+        region: reg,
+        dayOfWeek: dow,
+      }) as SkillItem[];
+      setSkills(filtered);
+      setIsFromCache(true);
+      setCacheUpdatedAt(cached.updatedAt);
+    };
+
+    if (isOffline) {
+      try {
+        await loadSkillsFromLocalCache();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       const params: any = {};
-      if (keyword.trim()) params.keyword = keyword.trim();
+      if (kw.trim()) params.keyword = kw.trim();
       if (selectedCategoryId) params.categoryId = selectedCategoryId;
-      if (selectedFormat) params.format = selectedFormat;
-      if (selectedRegion.trim()) params.region = selectedRegion.trim();
+      if (fmt) params.format = fmt;
+      if (reg.trim()) params.region = reg.trim();
+      if (dow !== null) params.availableDayOfWeek = dow;
 
       const res = await SkillApi.searchSkills(params);
-      if (res.data && res.data.data) {
-        setSkills(res.data.data);
+      const list = Array.isArray(res.data?.data) ? (res.data.data as SkillItem[]) : [];
+      setSkills(list);
+      setIsFromCache(false);
+      setCacheUpdatedAt(null);
+      if (list.length > 0 || isUnfiltered) {
+        void saveSkillsToLocal(list, isUnfiltered);
+      }
+    } catch (e) {
+      console.warn('Lỗi tìm kiếm người hỗ trợ, kiểm tra cache ngoại tuyến:', e);
+      if (shouldFallbackToOfflineCache(e, isOffline)) {
+        await loadSkillsFromLocalCache();
       } else {
         setSkills([]);
       }
-    } catch (e) {
-      console.log('Lỗi tìm kiếm người hỗ trợ:', e);
-      setSkills([]);
     } finally {
       setLoading(false);
     }
@@ -209,13 +309,13 @@ export default function ExploreScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchSkills();
-    }, [selectedCategoryId, selectedFormat, selectedRegion])
+    }, [selectedCategoryId, selectedFormat, selectedRegion, selectedDayOfWeek, isOffline])
   );
 
   useFocusEffect(
     useCallback(() => {
       fetchCategories();
-    }, [])
+    }, [isOffline])
   );
 
   const onRefresh = async () => {
@@ -227,8 +327,76 @@ export default function ExploreScreen() {
     }
   };
 
+  const scrollToResults = () => {
+    scrollViewRef.current?.scrollTo({
+      y: Math.max(0, resultsSectionY.current - 8),
+      animated: true,
+    });
+  };
+
   const handleSearchSubmit = () => {
-    fetchSkills();
+    void fetchSkills();
+    scrollToResults();
+  };
+
+  const openFilterModal = () => {
+    setDraftFormat(selectedFormat);
+    setDraftDayOfWeek(selectedDayOfWeek);
+    setDraftRegion(selectedRegion);
+    setDraftSortBy(sortBy);
+    setFilterModalVisible(true);
+  };
+
+  const applyFilters = () => {
+    setSelectedFormat(draftFormat);
+    setSelectedDayOfWeek(draftDayOfWeek);
+    setSelectedRegion(draftRegion.trim());
+    setSortBy(draftSortBy);
+    setFilterModalVisible(false);
+    setTimeout(() => scrollToResults(), 140);
+  };
+
+  const resetDraftFilters = () => {
+    setDraftFormat(null);
+    setDraftDayOfWeek(null);
+    setDraftRegion('');
+    setDraftSortBy('default');
+  };
+
+  const clearAllFilters = () => {
+    const hadKeywordOnly =
+      Boolean(keyword.trim()) &&
+      !selectedCategoryId &&
+      !selectedFormat &&
+      !selectedRegion.trim() &&
+      selectedDayOfWeek === null;
+    setSelectedCategoryId(null);
+    setSelectedFormat(null);
+    setSelectedRegion('');
+    setSelectedDayOfWeek(null);
+    setSortBy('default');
+    setKeyword('');
+    if (hadKeywordOnly) {
+      void fetchSkills(false, { keyword: '' });
+    }
+  };
+
+  const openTutorProfile = (skill: SkillItem) => {
+    setSelectedSkill(skill);
+    setModalTab('intro');
+    setModalVisible(true);
+  };
+
+  const openSkillEvidence = (skill: SkillItem) => {
+    setModalVisible(false);
+    router.push({
+      pathname: '/profile/skill-evidence/[id]' as any,
+      params: {
+        id: skill.id,
+        skillName: skill.name,
+        ownerName: skill.userFullName ?? 'Người hỗ trợ',
+      },
+    });
   };
 
   const formatLabel = (fmt: string) => {
@@ -263,49 +431,167 @@ export default function ExploreScreen() {
   };
 
   // Lấy danh sách kỹ năng nổi bật thực tế từ DB (không tạo dữ liệu giả lập)
+  const displayedSkills = useMemo(() => sortExploreSkills(skills, sortBy), [skills, sortBy]);
   const trendingSkills = Array.from(new Set(skills.map(s => s.name))).slice(0, 10);
-  const visibleSupportCount = new Set(skills.map((skill) => skill.userId || skill.id)).size;
+  const visibleSupportCount = new Set(displayedSkills.map((skill) => skill.userId || skill.id)).size;
+  const activeFilterCount = countActiveExploreFilters({
+    format: selectedFormat,
+    dayOfWeek: selectedDayOfWeek,
+    region: selectedRegion,
+    sortBy,
+  });
+  const activeSortLabel = EXPLORE_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Mặc định';
+  const activeDayChipLabel = DAY_OF_WEEK_OPTIONS.find((opt) => opt.value === selectedDayOfWeek)?.label ?? '';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Khám phá</Text>
-        <Text style={styles.headerSub}>Tìm kiếm & lọc người hỗ trợ theo kỹ năng</Text>
+      <View style={[styles.header, { backgroundColor: colors.surface }]}>
+        <Text style={[styles.headerTitle, { color: colors.onBackground }]}>Khám phá</Text>
+        <Text style={[styles.headerSub, { color: colors.onSurfaceVariant }]}>Tìm kiếm & lọc người hỗ trợ theo kỹ năng</Text>
       </View>
 
       {/* ── Search Bar ──────────────────────────────────────────────────── */}
-      <View style={styles.searchContainer}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={20} color={Colors.textMuted} style={{ marginRight: 8 }} />
+      <View style={[styles.searchContainer, { backgroundColor: colors.surface, borderBottomColor: activeFilterCount > 0 ? 'transparent' : colors.outline }]}>
+        <View style={[styles.searchBar, { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderWidth: 1, borderColor: colors.outline }]}>
+          <Ionicons name="search-outline" size={20} color={colors.onSurfaceVariant} style={{ marginRight: 8 }} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: colors.onSurface }]}
             placeholder="Tìm theo kỹ năng, tên người hỗ trợ..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={colors.textMuted}
             value={keyword}
             onChangeText={setKeyword}
             onSubmitEditing={handleSearchSubmit}
             returnKeyType="search"
           />
           {keyword.length > 0 && (
-            <TouchableOpacity onPress={() => { setKeyword(''); }} style={{ padding: 4 }}>
-              <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+            <TouchableOpacity
+              onPress={() => {
+                setKeyword('');
+                void fetchSkills(false, { keyword: '' });
+              }}
+              style={{ padding: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel="Xóa từ khóa tìm kiếm"
+            >
+              <Ionicons name="close-circle" size={18} color={colors.onSurfaceVariant} />
             </TouchableOpacity>
           )}
         </View>
-        <TouchableOpacity style={styles.searchButton} onPress={handleSearchSubmit}>
-          <Ionicons name="filter" size={20} color="#fff" />
+        <TouchableOpacity
+          style={[styles.searchButton, { backgroundColor: colors.primary }]}
+          onPress={openFilterModal}
+          accessibilityRole="button"
+          accessibilityLabel={
+            activeFilterCount > 0
+              ? `Mở bộ lọc nâng cao (${activeFilterCount} đang bật)`
+              : 'Mở bộ lọc nâng cao'
+          }
+        >
+          <Ionicons name="options-outline" size={20} color={colors.onPrimary} />
+          {activeFilterCount > 0 && (
+            <View
+              style={[
+                styles.filterBadge,
+                { borderColor: colors.surface },
+              ]}
+            >
+              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
+      {/* ── Chip tóm tắt bộ lọc đang bật ────────────────────────────────── */}
+      {activeFilterCount > 0 && (
+        <View style={[styles.activeFilterBar, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeFilterRow}>
+            {selectedFormat && (
+              <TouchableOpacity
+                style={[
+                  styles.activeChip,
+                  {
+                    backgroundColor: isDark ? 'rgba(56,189,248,0.18)' : '#E0F2FE',
+                    borderColor: isDark ? '#38BDF8' : '#7DD3FC',
+                  },
+                ]}
+                onPress={() => setSelectedFormat(null)}
+              >
+                <Text style={[styles.activeChipText, { color: isDark ? '#BAE6FD' : '#0369A1' }]}>
+                  {formatLabel(selectedFormat)}
+                </Text>
+                <Ionicons name="close" size={13} color={isDark ? '#BAE6FD' : '#0369A1'} />
+              </TouchableOpacity>
+            )}
+            {selectedDayOfWeek !== null && (
+              <TouchableOpacity
+                style={[
+                  styles.activeChip,
+                  {
+                    backgroundColor: isDark ? 'rgba(16,185,129,0.2)' : '#ECFDF5',
+                    borderColor: isDark ? '#34D399' : '#6EE7B7',
+                  },
+                ]}
+                onPress={() => setSelectedDayOfWeek(null)}
+              >
+                <Text style={[styles.activeChipText, { color: isDark ? '#A7F3D0' : '#047857' }]}>
+                  Rảnh: {activeDayChipLabel}
+                </Text>
+                <Ionicons name="close" size={13} color={isDark ? '#A7F3D0' : '#047857'} />
+              </TouchableOpacity>
+            )}
+            {selectedRegion.trim().length > 0 && (
+              <TouchableOpacity
+                style={[
+                  styles.activeChip,
+                  {
+                    backgroundColor: isDark ? 'rgba(148,163,184,0.2)' : '#F1F5F9',
+                    borderColor: colors.outline,
+                  },
+                ]}
+                onPress={() => setSelectedRegion('')}
+              >
+                <Ionicons name="location-outline" size={12} color={colors.onSurface} />
+                <Text style={[styles.activeChipText, { color: colors.onSurface }]}>
+                  {selectedRegion}
+                </Text>
+                <Ionicons name="close" size={13} color={colors.onSurface} />
+              </TouchableOpacity>
+            )}
+            {sortBy !== 'default' && (
+              <TouchableOpacity
+                style={[
+                  styles.activeChip,
+                  {
+                    backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7',
+                    borderColor: isDark ? '#FBBF24' : '#FCD34D',
+                  },
+                ]}
+                onPress={() => setSortBy('default')}
+              >
+                <Ionicons name="swap-vertical-outline" size={12} color={isDark ? '#FDE68A' : '#B45309'} />
+                <Text style={[styles.activeChipText, { color: isDark ? '#FDE68A' : '#B45309' }]}>
+                  {activeSortLabel}
+                </Text>
+                <Ionicons name="close" size={13} color={isDark ? '#FDE68A' : '#B45309'} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={clearAllFilters} style={styles.clearAllInlineBtn}>
+              <Text style={[styles.clearFilterText, isDark && { color: '#F87171' }]}>Xóa tất cả</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      )}
+
       <ScrollView
+        ref={scrollViewRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        {/* ── Danh mục (Theo mẫu ảnh grid 4x2) ───────────────────────────── */}
+        {/* ── Danh mục (Responsive 2 cột trên mobile, 4 cột trên màn rộng) ── */}
         <View style={styles.sectionContainer}>
-          <Text style={styles.sectionTitle}>Danh mục</Text>
+          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Danh mục</Text>
           <View style={styles.categoryGrid}>
             {categories.map((cat) => {
               const active = selectedCategoryId === cat.id;
@@ -315,28 +601,50 @@ export default function ExploreScreen() {
                   key={cat.id}
                   style={[
                     styles.categoryCard,
+                    {
+                      width: categoryCardWidth,
+                      backgroundColor: colors.surfaceCard,
+                      borderColor: colors.outline,
+                    },
                     active && styles.categoryCardActive,
-                    active && { backgroundColor: categoryVisual.background, borderColor: categoryVisual.color },
+                    active && {
+                      backgroundColor: isDark ? `${categoryVisual.color}26` : categoryVisual.background,
+                      borderColor: categoryVisual.color,
+                    },
                   ]}
                   onPress={() => setSelectedCategoryId(active ? null : cat.id)}
                 >
                   <View style={[
                     styles.catIconCircle,
-                    { backgroundColor: active ? categoryVisual.color : categoryVisual.background },
+                    {
+                      backgroundColor: active
+                        ? categoryVisual.color
+                        : isDark ? `${categoryVisual.color}26` : categoryVisual.background,
+                    },
                   ]}>
                     <Ionicons name={categoryVisual.icon} size={22} color={active ? '#FFFFFF' : categoryVisual.color} />
                   </View>
                   <Text
-                    style={[styles.catCardName, active && styles.catCardNameActive, active && { color: categoryVisual.color }]}
+                    style={[
+                      styles.catCardName,
+                      { color: colors.onSurface },
+                      active && styles.catCardNameActive,
+                      active && { color: isDark ? '#F8FAFC' : categoryVisual.color },
+                    ]}
                     numberOfLines={2}
                   >
                     {cat.name}
                   </Text>
                   <Text
-                    style={[styles.catStatText, active && styles.catStatTextActive, active && { color: categoryVisual.color }]}
+                    style={[
+                      styles.catStatText,
+                      { color: colors.onSurfaceVariant },
+                      active && styles.catStatTextActive,
+                      active && { color: isDark ? '#E2E8F0' : categoryVisual.color },
+                    ]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.72}
+                    minimumFontScale={0.78}
                   >
                     {cat.supporterCount} người hỗ trợ
                   </Text>
@@ -350,8 +658,8 @@ export default function ExploreScreen() {
         {trendingSkills.length > 0 && (
           <View style={styles.sectionContainer}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="trending-up-outline" size={18} color={Colors.textPrimary} />
-              <Text style={styles.sectionTitle}>Kỹ năng nổi bật</Text>
+              <Ionicons name="trending-up-outline" size={18} color={colors.onSurface} style={{ marginBottom: 8 }} />
+              <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Kỹ năng nổi bật</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
               {trendingSkills.map((skName) => {
@@ -359,10 +667,26 @@ export default function ExploreScreen() {
                 return (
                   <TouchableOpacity
                     key={skName}
-                    style={[styles.trendingPill, active && styles.trendingPillActive]}
-                    onPress={() => setKeyword(active ? '' : skName)}
+                    style={[
+                      styles.trendingPill,
+                      isDark && { backgroundColor: 'rgba(234,88,12,0.16)', borderColor: 'rgba(251,146,60,0.35)' },
+                      active && styles.trendingPillActive,
+                    ]}
+                    onPress={() => {
+                      const nextKeyword = active ? '' : skName;
+                      setKeyword(nextKeyword);
+                      void fetchSkills(false, { keyword: nextKeyword });
+                    }}
                   >
-                    <Text style={[styles.trendingPillText, active && styles.trendingPillTextActive]}>{skName}</Text>
+                    <Text
+                      style={[
+                        styles.trendingPillText,
+                        isDark && { color: '#FDBA74' },
+                        active && styles.trendingPillTextActive,
+                      ]}
+                    >
+                      {skName}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -370,165 +694,203 @@ export default function ExploreScreen() {
           </View>
         )}
 
-        {/* ── Bộ lọc Hình thức (Format) & Khu vực (Region) ─────────────── */}
-        <View style={styles.sectionContainer}>
-          <Text style={styles.sectionTitle}>Hình thức hỗ trợ</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-            {[
-              { label: 'Tất cả', value: null, icon: 'apps-outline' as IoniconName },
-              { label: 'Trực tuyến', value: 'ONLINE', icon: 'videocam-outline' as IoniconName },
-              { label: 'Trực tiếp', value: 'OFFLINE', icon: 'people-outline' as IoniconName },
-              { label: 'Cả hai', value: 'BOTH', icon: 'git-compare-outline' as IoniconName },
-            ].map((item) => {
-              const active = selectedFormat === item.value;
-              return (
-                <TouchableOpacity
-                  key={item.label}
-                  style={[styles.formatPill, active && styles.formatPillActive]}
-                  onPress={() => setSelectedFormat(active ? null : item.value)}
-                >
-                  <Ionicons name={item.icon} size={14} color={active ? '#0284C7' : Colors.textSecondary} />
-                  <Text style={[styles.formatPillText, active && styles.formatPillTextActive]}>{item.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        <View style={styles.sectionContainer}>
-          <Text style={styles.sectionTitle}>Khu vực / Tỉnh thành</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-            {[
-              { label: 'Toàn quốc', value: '' },
-              { label: 'Hà Nội', value: 'Hà Nội' },
-              { label: 'TP. HCM', value: 'HCM' },
-              { label: 'Đà Nẵng', value: 'Đà Nẵng' },
-              { label: 'Huế', value: 'Huế' },
-            ].map((reg) => {
-              const active = selectedRegion === reg.value;
-              return (
-                <TouchableOpacity
-                  key={reg.label}
-                  style={[styles.regionPill, active && styles.regionPillActive]}
-                  onPress={() => setSelectedRegion(active ? '' : reg.value)}
-                >
-                  <Ionicons
-                    name="location-outline"
-                    size={14}
-                    color={active ? '#fff' : Colors.textMuted}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={[styles.regionPillText, active && styles.regionPillTextActive]}>{reg.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
         {/* ── Danh sách kết quả (Người hỗ trợ) ──────────────────────────── */}
-        <View style={styles.resultHeader}>
-          <Text style={styles.resultTitle}>
-            Danh sách người hỗ trợ ({visibleSupportCount})
-          </Text>
-          {(selectedCategoryId || selectedFormat || selectedRegion || keyword) ? (
+        {isFromCache && (
+          <OfflineCacheNotice
+            updatedAt={cacheUpdatedAt}
+            subtitle="Tìm kiếm & lọc đang chạy cục bộ trên danh sách đã lưu."
+            onRetry={() => void fetchSkills(true)}
+            retrying={refreshing}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        <View
+          style={styles.resultHeader}
+          onLayout={(event) => {
+            resultsSectionY.current = event.nativeEvent.layout.y;
+          }}
+        >
+          <View style={styles.resultTitleGroup}>
+            <Text style={[styles.resultTitle, { color: colors.onSurface }]}>
+              Người hỗ trợ ({visibleSupportCount})
+            </Text>
+            {(selectedCategoryId || activeFilterCount > 0 || keyword.trim()) ? (
+              <TouchableOpacity onPress={clearAllFilters}>
+                <Text style={[styles.clearFilterText, isDark && { color: '#F87171' }]}>Xóa bộ lọc</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={[styles.viewToggle, { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderColor: colors.outline }]}>
             <TouchableOpacity
-              onPress={() => {
-                setSelectedCategoryId(null);
-                setSelectedFormat(null);
-                setSelectedRegion('');
-                setKeyword('');
-              }}
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'list' && { backgroundColor: colors.primary },
+              ]}
+              onPress={() => setViewMode('list')}
+              accessibilityRole="button"
+              accessibilityLabel="Xem dạng danh sách"
             >
-              <Text style={styles.clearFilterText}>Xóa bộ lọc</Text>
+              <Ionicons
+                name="list-outline"
+                size={15}
+                color={viewMode === 'list' ? colors.onPrimary : colors.onSurfaceVariant}
+              />
+              <Text style={[styles.viewToggleText, { color: viewMode === 'list' ? colors.onPrimary : colors.onSurfaceVariant }]}>
+                Danh sách
+              </Text>
             </TouchableOpacity>
-          ) : null}
+            <TouchableOpacity
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'map' && { backgroundColor: colors.primary },
+              ]}
+              onPress={() => setViewMode('map')}
+              accessibilityRole="button"
+              accessibilityLabel="Xem trên bản đồ khu vực"
+            >
+              <Ionicons
+                name="map-outline"
+                size={15}
+                color={viewMode === 'map' ? colors.onPrimary : colors.onSurfaceVariant}
+              />
+              <Text style={[styles.viewToggleText, { color: viewMode === 'map' ? colors.onPrimary : colors.onSurfaceVariant }]}>
+                Bản đồ
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {loading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={{ marginTop: 8, color: Colors.textMuted }}>Đang tìm kiếm người hỗ trợ...</Text>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={{ marginTop: 8, color: colors.onSurfaceVariant }}>Đang tìm kiếm người hỗ trợ...</Text>
           </View>
-        ) : skills.length === 0 ? (
+        ) : displayedSkills.length === 0 ? (
           /* Không được tạo dữ liệu giả lập theo yêu cầu user */
-          <View style={styles.emptyBox}>
-            <View style={styles.emptyIconWrap}>
-              <Ionicons name="people-outline" size={40} color={Colors.textMuted} />
+          <View style={[styles.emptyBox, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
+            <View style={[styles.emptyIconWrap, { backgroundColor: colors.surfaceVariant }]}>
+              <Ionicons name="people-outline" size={40} color={colors.textMuted} />
             </View>
-            <Text style={styles.emptyTitle}>Chưa có dữ liệu người hỗ trợ phù hợp</Text>
-            <Text style={styles.emptyDesc}>
+            <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>Chưa có dữ liệu người hỗ trợ phù hợp</Text>
+            <Text style={[styles.emptyDesc, { color: colors.onSurfaceVariant }]}>
               Hiện tại chưa có kỹ năng hoặc người hỗ trợ nào khớp với bộ lọc của bạn. Hãy thử đổi từ khóa hoặc chọn danh mục khác nhé!
             </Text>
           </View>
+        ) : viewMode === 'map' ? (
+          <ExploreRegionMap
+            skills={displayedSkills}
+            selectedRegion={selectedRegion}
+            onSelectRegion={setSelectedRegion}
+            onSelectSkill={openTutorProfile}
+            onInviteSkill={(sk) => {
+              router.push({
+                pathname: '/profile/send-invitation' as any,
+                params: {
+                  receiverId: sk.userId,
+                  receiverName: sk.userFullName ?? 'Thành viên',
+                  skillId: sk.id,
+                  skillName: sk.name,
+                },
+              });
+            }}
+          />
         ) : (
-          skills.map((item, index) => (
-            <View key={item.id} style={styles.card}>
+          displayedSkills.map((item, index) => {
+            const availLabel = formatAvailableDays(item.availableDays);
+            return (
+            <View key={item.id} style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
               {/* Top row: Avatar & Tutor Info */}
               <View style={styles.cardHeader}>
-                {renderAvatar(item)}
+                <TouchableOpacity
+                  onPress={() => openTutorProfile(item)}
+                  activeOpacity={0.75}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xem trang cá nhân của ${item.userFullName || 'người hỗ trợ'}`}
+                >
+                  {renderAvatar(item)}
+                </TouchableOpacity>
                 <View style={styles.tutorInfo}>
                   <View style={styles.tutorNameRow}>
-                    <Text style={styles.tutorName}>{item.userFullName || 'Thành viên HourLink'}</Text>
-                    <Ionicons name="checkmark-circle" size={16} color={Colors.primary} style={{ marginLeft: 4 }} />
+                    <Text style={[styles.tutorName, { color: colors.onSurface }]}>{item.userFullName || 'Thành viên HourLink'}</Text>
+                    <Ionicons name="checkmark-circle" size={16} color={colors.primary} style={{ marginLeft: 4 }} />
                   </View>
-                  <Text style={styles.tutorSub}>{item.userOccupation || 'Người hỗ trợ'}</Text>
+                  <Text style={[styles.tutorSub, { color: colors.onSurfaceVariant }]}>{item.userOccupation || 'Người hỗ trợ'}</Text>
                   <View style={styles.tutorLocationRow}>
-                    <Ionicons name="location-outline" size={12} color={Colors.textMuted} />
-                    <Text style={styles.tutorLocationText}>{item.userRegion || item.region || 'Toàn quốc'}</Text>
+                    <Ionicons name="location-outline" size={12} color={colors.onSurfaceVariant} />
+                    <Text style={[styles.tutorLocationText, { color: colors.onSurfaceVariant }]}>{item.userRegion || item.region || 'Toàn quốc'}</Text>
                   </View>
                 </View>
-                <View style={styles.badgeIndex}>
-                  <Text style={styles.badgeIndexText}>#{index + 1}</Text>
+                <View
+                  style={[
+                    styles.badgeIndex,
+                    isDark && { backgroundColor: 'rgba(245,158,11,0.16)', borderColor: 'rgba(251,191,36,0.35)' },
+                  ]}
+                >
+                  <Text style={[styles.badgeIndexText, isDark && { color: '#FBBF24' }]}>#{index + 1}</Text>
                 </View>
               </View>
 
               {/* Middle row: Skill Info */}
-              <View style={styles.skillBox}>
+              <View style={[styles.skillBox, { backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC', borderColor: colors.outline }]}>
                 <View style={styles.skillTitleRow}>
-                  <Text style={styles.skillName}>{item.name}</Text>
-                  <View style={styles.levelTag}>
-                    <Text style={styles.levelTagText}>{levelLabel(item.level)}</Text>
+                  <Text style={[styles.skillName, { color: colors.onSurface }]}>{item.name}</Text>
+                  <View style={[styles.levelTag, isDark && { backgroundColor: 'rgba(56,189,248,0.18)' }]}>
+                    <Text style={[styles.levelTagText, isDark && { color: '#7DD3FC' }]}>{levelLabel(item.level)}</Text>
                   </View>
                 </View>
 
                 {item.description ? (
-                  <Text style={styles.skillDesc} numberOfLines={2}>{item.description}</Text>
+                  <Text style={[styles.skillDesc, { color: colors.onSurfaceVariant }]} numberOfLines={2}>{item.description}</Text>
                 ) : null}
 
                 <View style={styles.tagRow}>
-                  <View style={styles.formatBadge}>
-                    <Text style={styles.formatBadgeText}>{formatLabel(item.format)}</Text>
+                  <View style={[styles.formatBadge, isDark && { backgroundColor: 'rgba(148,163,184,0.16)' }]}>
+                    <Text style={[styles.formatBadgeText, isDark && { color: '#E2E8F0' }]}>{formatLabel(item.format)}</Text>
                   </View>
-                  <View style={styles.catBadge}>
-                    <Text style={styles.catBadgeText}>{item.categoryName || 'Khác'}</Text>
+                  <View style={[styles.catBadge, isDark && { backgroundColor: 'rgba(168,85,247,0.2)' }]}>
+                    <Text style={[styles.catBadgeText, isDark && { color: '#D8B4FE' }]}>{item.categoryName || 'Khác'}</Text>
                   </View>
+                  {availLabel ? (
+                    <View
+                      style={[
+                        styles.availBadge,
+                        {
+                          backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ECFDF5',
+                          borderColor: isDark ? 'rgba(52,211,153,0.35)' : '#A7F3D0',
+                        },
+                      ]}
+                    >
+                      <Ionicons name="calendar-outline" size={11} color={isDark ? '#6EE7B7' : '#047857'} />
+                      <Text style={[styles.availBadgeText, { color: isDark ? '#A7F3D0' : '#065F46' }]}>
+                        Lịch rảnh: {availLabel}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
 
               {/* Bottom footer: Stats & Action */}
-              <View style={styles.cardFooter}>
+              <View style={[styles.cardFooter, { borderTopColor: colors.outline }]}>
                 <View style={styles.statsRow}>
                   <View style={styles.statItem}>
                     <Ionicons name="star" size={16} color="#F59E0B" />
-                    <Text style={styles.statScore}>{item.userReputationScore ? item.userReputationScore.toFixed(1) : '0.0'}</Text>
+                    <Text style={[styles.statScore, { color: colors.onSurface }]}>{item.userReputationScore ? item.userReputationScore.toFixed(1) : '0.0'}</Text>
                   </View>
-                  <Text style={styles.statDot}>•</Text>
-                  <Text style={styles.statSessions}>{item.userCompletedSessions || 0} buổi hỗ trợ</Text>
+                  <Text style={[styles.statDot, { color: colors.textMuted }]}>•</Text>
+                  <Text style={[styles.statSessions, { color: colors.onSurfaceVariant }]}>{item.userCompletedSessions || 0} buổi hỗ trợ</Text>
                 </View>
                 <TouchableOpacity
-                  style={styles.connectBtn}
-                  onPress={() => {
-                    setSelectedSkill(item);
-                    setModalTab('intro');
-                    setModalVisible(true);
-                  }}
+                  style={[styles.connectBtn, { backgroundColor: colors.primary }]}
+                  onPress={() => openTutorProfile(item)}
                 >
-                  <Text style={styles.connectBtnText}>Kết nối</Text>
-                  <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 4 }} />
+                  <Text style={[styles.connectBtnText, { color: colors.onPrimary }]}>Kết nối</Text>
+                  <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} style={{ marginLeft: 4 }} />
                 </TouchableOpacity>
               </View>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
 
@@ -540,15 +902,15 @@ export default function ExploreScreen() {
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
+          <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
             {selectedSkill && (
               <>
                 {/* Top Bar */}
                 <View style={styles.modalTopBar}>
                   <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalTopBtn}>
-                    <Ionicons name="chevron-back" size={26} color="#0F172A" />
+                    <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
                   </TouchableOpacity>
-                  <View style={styles.modalHandle} />
+                  <View style={[styles.modalHandle, { backgroundColor: colors.outlineVariant }]} />
                   <TouchableOpacity
                     onPress={() => {
                       if (!selectedSkill) return;
@@ -571,13 +933,13 @@ export default function ExploreScreen() {
                     }}
                     style={styles.modalTopBtn}
                   >
-                    <Ionicons name="chatbubble-ellipses-outline" size={24} color="#0F172A" />
+                    <Ionicons name="chatbubble-ellipses-outline" size={24} color={colors.onSurface} />
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
                   {/* Header Profile Info */}
-                  <View style={styles.modalProfileHeader}>
+                  <View style={[styles.modalProfileHeader, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                     <View style={styles.modalAvatarWrap}>
                       {selectedSkill.userAvatarUrl ? (
                         <Image source={{ uri: selectedSkill.userAvatarUrl }} style={styles.modalAvatarImg} />
@@ -588,15 +950,15 @@ export default function ExploreScreen() {
                           </Text>
                         </View>
                       )}
-                      <View style={styles.onlineDot} />
+                      <View style={[styles.onlineDot, { borderColor: colors.surfaceCard }]} />
                     </View>
                     <View style={{ flex: 1, marginLeft: 14 }}>
                       <View style={styles.modalNameRow}>
-                        <Text style={styles.modalTutorName} numberOfLines={1}>
+                        <Text style={[styles.modalTutorName, { color: colors.onSurface }]} numberOfLines={1}>
                           {selectedSkill.userFullName || 'Thành viên'}
                         </Text>
                       </View>
-                      <Text style={styles.modalOccupation}>
+                      <Text style={[styles.modalOccupation, { color: colors.onSurfaceVariant }]}>
                         {selectedSkill.userOccupation || selectedSkill.categoryName || 'Chuyên môn hỗ trợ'}
                       </Text>
                       <View style={styles.modalRatingRow}>
@@ -606,20 +968,20 @@ export default function ExploreScreen() {
                               key={star}
                               name="star"
                               size={14}
-                              color={selectedSkill.userReputationScore && star <= selectedSkill.userReputationScore ? "#F59E0B" : "#CBD5E1"}
+                              color={selectedSkill.userReputationScore && star <= selectedSkill.userReputationScore ? "#F59E0B" : colors.outlineVariant}
                             />
                           ))}
                         </View>
-                        <Text style={styles.modalScoreText}>
+                        <Text style={[styles.modalScoreText, { color: colors.onSurface }]}>
                           {selectedSkill.userReputationScore ? selectedSkill.userReputationScore.toFixed(1) : '0.0'}
                         </Text>
-                        <Text style={styles.modalSessionsText}>
+                        <Text style={[styles.modalSessionsText, { color: colors.onSurfaceVariant }]}>
                           ({selectedSkill.userCompletedSessions || 0} buổi)
                         </Text>
                       </View>
                       <View style={styles.modalLocRow}>
-                        <Ionicons name="location-outline" size={13} color="#64748B" style={{ marginRight: 3 }} />
-                        <Text style={styles.modalLocText}>
+                        <Ionicons name="location-outline" size={13} color={colors.onSurfaceVariant} style={{ marginRight: 3 }} />
+                        <Text style={[styles.modalLocText, { color: colors.onSurfaceVariant }]}>
                           {selectedSkill.userRegion || selectedSkill.region || 'Chưa cập nhật'}
                         </Text>
                       </View>
@@ -627,28 +989,28 @@ export default function ExploreScreen() {
                   </View>
 
                   {/* 3-Column Summary Box */}
-                  <View style={styles.summaryCard}>
+                  <View style={[styles.summaryCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                     <View style={styles.summaryCol}>
-                      <Text style={styles.summaryVal}>{selectedSkill.userCompletedSessions || 0} buổi</Text>
-                      <Text style={styles.summaryLbl}>Hoàn thành</Text>
+                      <Text style={[styles.summaryVal, { color: colors.onSurface }]}>{selectedSkill.userCompletedSessions || 0} buổi</Text>
+                      <Text style={[styles.summaryLbl, { color: colors.onSurfaceVariant }]}>Hoàn thành</Text>
                     </View>
-                    <View style={styles.summaryDivider} />
+                    <View style={[styles.summaryDivider, { backgroundColor: colors.outline }]} />
                     <View style={styles.summaryCol}>
                       <View style={styles.summaryValueRow}>
-                        <Text style={styles.summaryVal}>{selectedSkill.userReputationScore ? `${selectedSkill.userReputationScore.toFixed(1)}/5` : '—'}</Text>
+                        <Text style={[styles.summaryVal, { color: colors.onSurface }]}>{selectedSkill.userReputationScore ? `${selectedSkill.userReputationScore.toFixed(1)}/5` : '—'}</Text>
                         {selectedSkill.userReputationScore ? <Ionicons name="star" size={14} color="#F59E0B" /> : null}
                       </View>
-                      <Text style={styles.summaryLbl}>Đánh giá</Text>
+                      <Text style={[styles.summaryLbl, { color: colors.onSurfaceVariant }]}>Đánh giá</Text>
                     </View>
-                    <View style={styles.summaryDivider} />
+                    <View style={[styles.summaryDivider, { backgroundColor: colors.outline }]} />
                     <View style={styles.summaryCol}>
-                      <Text style={styles.summaryVal}>—</Text>
-                      <Text style={styles.summaryLbl}>Phản hồi</Text>
+                      <Text style={[styles.summaryVal, { color: colors.onSurface }]}>—</Text>
+                      <Text style={[styles.summaryLbl, { color: colors.onSurfaceVariant }]}>Phản hồi</Text>
                     </View>
                   </View>
 
                   {/* Tabs Row */}
-                  <View style={styles.modalTabsRow}>
+                  <View style={[styles.modalTabsRow, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                     {[
                       { key: 'intro', label: 'Giới thiệu' },
                       { key: 'skills', label: 'Kỹ năng' },
@@ -658,10 +1020,10 @@ export default function ExploreScreen() {
                       return (
                         <TouchableOpacity
                           key={tab.key}
-                          style={[styles.modalTabItem, active && styles.modalTabItemActive]}
+                          style={[styles.modalTabItem, active && { borderBottomColor: colors.primary }]}
                           onPress={() => setModalTab(tab.key as any)}
                         >
-                          <Text style={[styles.modalTabText, active && styles.modalTabTextActive]}>
+                          <Text style={[styles.modalTabText, { color: colors.onSurfaceVariant }, active && { color: colors.primary, fontWeight: 'bold' }]}>
                             {tab.label}
                           </Text>
                         </TouchableOpacity>
@@ -672,17 +1034,17 @@ export default function ExploreScreen() {
                   {/* Tab Content Area */}
                   {modalTab === 'intro' && (
                     <View style={styles.tabContent}>
-                      <View style={styles.bioCard}>
-                        <Text style={styles.bioText}>
+                      <View style={[styles.bioCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
+                        <Text style={[styles.bioText, { color: colors.onSurface }]}>
                           {selectedSkill.description || 'Chưa có lời giới thiệu chi tiết.'}
                         </Text>
                       </View>
 
-                      <View style={styles.tutorBadgeSection}>
+                      <View style={[styles.tutorBadgeSection, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                         <View style={styles.tutorBadgeHeader}>
-                          <Text style={styles.tutorBadgeTitle}>Huy hiệu đã đạt</Text>
-                          <View style={styles.tutorBadgeCount}>
-                            <Text style={styles.tutorBadgeCountText}>{tutorBadges.length}</Text>
+                          <Text style={[styles.tutorBadgeTitle, { color: colors.onSurface }]}>Huy hiệu đã đạt</Text>
+                          <View style={[styles.tutorBadgeCount, isDark && { backgroundColor: 'rgba(139,92,246,0.22)' }]}>
+                            <Text style={[styles.tutorBadgeCountText, isDark && { color: '#C4B5FD' }]}>{tutorBadges.length}</Text>
                           </View>
                         </View>
                         {tutorBadges.length > 0 ? (
@@ -690,36 +1052,38 @@ export default function ExploreScreen() {
                             {tutorBadges.map((badge) => {
                               const visual = getBadgeVisual(badge.code);
                               return (
-                                <View key={badge.id} style={styles.tutorBadgeCard}>
-                                  <View style={[styles.tutorBadgeIcon, { backgroundColor: visual.background }]}>
+                                <View key={badge.id} style={[styles.tutorBadgeCard, { backgroundColor: colors.surfaceVariant }]}>
+                                  <View style={[styles.tutorBadgeIcon, { backgroundColor: isDark ? `${visual.color}26` : visual.background }]}>
                                     <Ionicons name={visual.icon} size={20} color={visual.color} />
                                   </View>
-                                  <Text style={styles.tutorBadgeName} numberOfLines={2}>{badge.name}</Text>
+                                  <Text style={[styles.tutorBadgeName, { color: colors.onSurface }]} numberOfLines={2}>{badge.name}</Text>
                                 </View>
                               );
                             })}
                           </View>
                         ) : (
-                          <Text style={styles.tutorBadgeEmpty}>Người này chưa đạt huy hiệu nào.</Text>
+                          <Text style={[styles.tutorBadgeEmpty, { color: colors.textMuted }]}>Người này chưa đạt huy hiệu nào.</Text>
                         )}
                       </View>
 
-                      <View style={styles.infoCard}>
-                        <View style={styles.infoRowItem}>
-                          <Text style={styles.infoRowLabel}>Khu vực</Text>
-                          <Text style={styles.infoRowValue}>{selectedSkill.userRegion || selectedSkill.region || '—'}</Text>
+                      <View style={[styles.infoCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
+                        <View style={[styles.infoRowItem, { borderBottomColor: colors.outline }]}>
+                          <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Khu vực</Text>
+                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>{selectedSkill.userRegion || selectedSkill.region || '—'}</Text>
                         </View>
-                        <View style={styles.infoRowItem}>
-                          <Text style={styles.infoRowLabel}>Thời gian rảnh</Text>
-                          <Text style={styles.infoRowValue}>{selectedSkill.freeTime || '—'}</Text>
+                        <View style={[styles.infoRowItem, { borderBottomColor: colors.outline }]}>
+                          <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Thời gian rảnh</Text>
+                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>
+                            {selectedSkill.availabilitySummary || selectedSkill.freeTime || '—'}
+                          </Text>
                         </View>
-                        <View style={styles.infoRowItem}>
-                          <Text style={styles.infoRowLabel}>Hình thức</Text>
-                          <Text style={styles.infoRowValue}>{formatLabel(selectedSkill.format) || '—'}</Text>
+                        <View style={[styles.infoRowItem, { borderBottomColor: colors.outline }]}>
+                          <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Hình thức</Text>
+                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>{formatLabel(selectedSkill.format) || '—'}</Text>
                         </View>
                         <View style={[styles.infoRowItem, { borderBottomWidth: 0, paddingBottom: 0 }]}>
-                          <Text style={styles.infoRowLabel}>Thời lượng</Text>
-                          <Text style={styles.infoRowValue}>{selectedSkill.duration ? `${selectedSkill.duration} phút / buổi` : '—'}</Text>
+                          <Text style={[styles.infoRowLabel, { color: colors.onSurfaceVariant }]}>Thời lượng</Text>
+                          <Text style={[styles.infoRowValue, { color: colors.onSurface }]}>{selectedSkill.duration ? `${selectedSkill.duration} phút / buổi` : '—'}</Text>
                         </View>
                       </View>
                     </View>
@@ -727,55 +1091,81 @@ export default function ExploreScreen() {
 
                   {modalTab === 'skills' && (
                     <View style={styles.tabContent}>
-                      <View style={styles.skillDetailCard}>
+                      <View style={[styles.skillDetailCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                         <View style={styles.skillTitleHeader}>
-                          <Text style={styles.skillDetailTitle}>{selectedSkill.name}</Text>
-                          <View style={styles.levelTag}><Text style={styles.levelTagText}>{levelLabel(selectedSkill.level)}</Text></View>
+                          <Text style={[styles.skillDetailTitle, { color: colors.onSurface }]}>{selectedSkill.name}</Text>
+                          <View style={[styles.levelTag, isDark && { backgroundColor: 'rgba(56,189,248,0.18)' }]}>
+                            <Text style={[styles.levelTagText, isDark && { color: '#7DD3FC' }]}>{levelLabel(selectedSkill.level)}</Text>
+                          </View>
                         </View>
                         <View style={[styles.tagRow, { marginVertical: 8 }]}>
-                          <View style={styles.catBadge}><Text style={styles.catBadgeText}>{selectedSkill.categoryName || 'Chuyên môn'}</Text></View>
-                          <View style={styles.formatBadge}><Text style={styles.formatBadgeText}>{formatLabel(selectedSkill.format)}</Text></View>
+                          <View style={[styles.catBadge, isDark && { backgroundColor: 'rgba(168,85,247,0.2)' }]}>
+                            <Text style={[styles.catBadgeText, isDark && { color: '#D8B4FE' }]}>{selectedSkill.categoryName || 'Chuyên môn'}</Text>
+                          </View>
+                          <View style={[styles.formatBadge, isDark && { backgroundColor: 'rgba(148,163,184,0.16)' }]}>
+                            <Text style={[styles.formatBadgeText, isDark && { color: '#E2E8F0' }]}>{formatLabel(selectedSkill.format)}</Text>
+                          </View>
                         </View>
-                        <Text style={styles.skillDetailDesc}>
+                        <Text style={[styles.skillDetailDesc, { color: colors.onSurfaceVariant }]}>
                           {selectedSkill.description || 'Chưa có mô tả chi tiết cho kỹ năng này.'}
                         </Text>
                         {selectedSkill.freeTime ? (
-                          <View style={styles.skillFreeTimeBox}>
-                            <Ionicons name="time-outline" size={16} color="#0284C7" style={{ marginRight: 6 }} />
-                            <Text style={styles.skillFreeTimeText}>Lịch rảnh: {selectedSkill.freeTime}</Text>
+                          <View style={[styles.skillFreeTimeBox, isDark && { backgroundColor: 'rgba(56,189,248,0.16)' }]}>
+                            <Ionicons name="time-outline" size={16} color={isDark ? '#7DD3FC' : '#0284C7'} style={{ marginRight: 6 }} />
+                            <Text style={[styles.skillFreeTimeText, isDark && { color: '#BAE6FD' }]}>Lịch rảnh: {selectedSkill.freeTime}</Text>
                           </View>
                         ) : null}
                       </View>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.evidenceButton,
+                          isDark && { backgroundColor: 'rgba(16,185,129,0.14)', borderColor: 'rgba(52,211,153,0.35)' },
+                        ]}
+                        activeOpacity={0.82}
+                        onPress={() => openSkillEvidence(selectedSkill)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Xem minh chứng kỹ năng ${selectedSkill.name}`}
+                      >
+                        <View style={[styles.evidenceButtonIcon, isDark && { backgroundColor: 'rgba(52,211,153,0.2)' }]}>
+                          <Ionicons name="shield-checkmark-outline" size={21} color={isDark ? '#34D399' : '#047857'} />
+                        </View>
+                        <View style={styles.evidenceButtonTextWrap}>
+                          <Text style={[styles.evidenceButtonTitle, isDark && { color: '#A7F3D0' }]}>Xem minh chứng kỹ năng</Text>
+                          <Text style={[styles.evidenceButtonSubtitle, isDark && { color: '#6EE7B7' }]}>Ảnh, chứng chỉ và tài liệu người hỗ trợ đã đăng</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+                      </TouchableOpacity>
                     </View>
                   )}
 
                   {modalTab === 'reviews' && (
                     <View style={styles.tabContent}>
-                      <View style={styles.reviewSummaryBox}>
-                        <Text style={styles.reviewSummaryScore}>{selectedSkill.userReputationScore ? selectedSkill.userReputationScore.toFixed(1) : '0.0'} / 5.0</Text>
+                      <View style={[styles.reviewSummaryBox, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
+                        <Text style={[styles.reviewSummaryScore, { color: colors.onSurface }]}>{selectedSkill.userReputationScore ? selectedSkill.userReputationScore.toFixed(1) : '0.0'} / 5.0</Text>
                         <View style={{ flexDirection: 'row', marginVertical: 4 }}>
                           {[1, 2, 3, 4, 5].map((s) => (
                             <Ionicons
                               key={s}
                               name="star"
                               size={16}
-                              color={selectedSkill.userReputationScore && s <= selectedSkill.userReputationScore ? "#F59E0B" : "#CBD5E1"}
+                              color={selectedSkill.userReputationScore && s <= selectedSkill.userReputationScore ? "#F59E0B" : colors.outlineVariant}
                             />
                           ))}
                         </View>
-                        <Text style={styles.reviewSummaryCount}>Dựa trên {selectedSkill.userCompletedSessions || 0} buổi hỗ trợ</Text>
+                        <Text style={[styles.reviewSummaryCount, { color: colors.onSurfaceVariant }]}>Dựa trên {selectedSkill.userCompletedSessions || 0} buổi hỗ trợ</Text>
                       </View>
 
                       {loadingRatings ? (
-                        <ActivityIndicator style={{ marginTop: 24 }} color={Colors.primary} />
+                        <ActivityIndicator style={{ marginTop: 24 }} color={colors.primary} />
                       ) : tutorRatings.length > 0 ? (
                         tutorRatings.map(rating => (
-                          <View key={rating.id} style={styles.reviewCard}>
+                          <View key={rating.id} style={[styles.reviewCard, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}>
                             <View style={styles.reviewHeader}>
                               <Avatar uri={rating.reviewerAvatarUrl} name={rating.reviewerName} size={36} />
                               <View style={styles.reviewInfo}>
-                                <Text style={styles.reviewerName}>{rating.reviewerName}</Text>
-                                <Text style={styles.reviewDate}>{new Date(rating.createdAt).toLocaleDateString('vi-VN')}</Text>
+                                <Text style={[styles.reviewerName, { color: colors.onSurface }]}>{rating.reviewerName}</Text>
+                                <Text style={[styles.reviewDate, { color: colors.onSurfaceVariant }]}>{new Date(rating.createdAt).toLocaleDateString('vi-VN')}</Text>
                               </View>
                               <View style={{ flexDirection: 'row' }}>
                                 {[1, 2, 3, 4, 5].map(s => (
@@ -784,14 +1174,14 @@ export default function ExploreScreen() {
                               </View>
                             </View>
                             {rating.comment ? (
-                              <Text style={styles.reviewComment}>{rating.comment}</Text>
+                              <Text style={[styles.reviewComment, { color: colors.onSurfaceVariant }]}>{rating.comment}</Text>
                             ) : null}
                           </View>
                         ))
                       ) : (
-                        <View style={{ paddingVertical: 24, alignItems: 'center', backgroundColor: '#fff', borderRadius: Radius.lg, borderWidth: 1, borderColor: '#F1F5F9' }}>
-                          <Ionicons name="chatbubbles-outline" size={32} color="#CBD5E1" style={{ marginBottom: 8 }} />
-                          <Text style={{ color: '#64748B', fontStyle: 'italic', fontSize: 13 }}>
+                        <View style={{ paddingVertical: 24, alignItems: 'center', backgroundColor: colors.surfaceCard, borderRadius: Radius.lg, borderWidth: 1, borderColor: colors.outline }}>
+                          <Ionicons name="chatbubbles-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
+                          <Text style={{ color: colors.onSurfaceVariant, fontStyle: 'italic', fontSize: 13 }}>
                             Chưa có bài đánh giá chi tiết nào.
                           </Text>
                         </View>
@@ -801,9 +1191,9 @@ export default function ExploreScreen() {
                 </ScrollView>
 
                 {/* Fixed Footer Buttons */}
-                <View style={styles.modalBottomBar}>
+                <View style={[styles.modalBottomBar, { backgroundColor: colors.surface, borderTopColor: colors.outline }]}>
                   <TouchableOpacity
-                    style={styles.btnChat}
+                    style={[styles.btnChat, { backgroundColor: colors.surfaceCard, borderColor: colors.secondary }]}
                     onPress={() => {
                       if (!selectedSkill) return;
                       setModalVisible(false);
@@ -824,8 +1214,8 @@ export default function ExploreScreen() {
                       );
                     }}
                   >
-                    <Ionicons name="chatbubble-outline" size={18} color="#0D9488" style={{ marginRight: 6 }} />
-                    <Text style={styles.btnChatText}>Nhắn tin</Text>
+                    <Ionicons name="chatbubble-outline" size={18} color={colors.secondary} style={{ marginRight: 6 }} />
+                    <Text style={[styles.btnChatText, { color: colors.secondary }]}>Nhắn tin</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -854,6 +1244,234 @@ export default function ExploreScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ── Modal Bộ lọc nâng cao ───────────────────────────────────────── */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={filterModalVisible}
+        onRequestClose={() => setFilterModalVisible(false)}
+      >
+        <View style={styles.filterModalOverlay}>
+          <Pressable
+            style={styles.filterModalBackdrop}
+            onPress={() => setFilterModalVisible(false)}
+          />
+          <View style={[styles.filterModalSheet, { backgroundColor: colors.surface, borderColor: colors.outline }]}>
+            <View style={[styles.filterModalHandle, { backgroundColor: colors.outlineVariant }]} />
+            <View style={[styles.filterModalHeader, { borderBottomColor: colors.outline }]}>
+              <Text style={[styles.filterModalTitle, { color: colors.onSurface }]}>Bộ lọc nâng cao</Text>
+              <TouchableOpacity
+                onPress={() => setFilterModalVisible(false)}
+                style={[styles.filterCloseBtn, { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9' }]}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng bộ lọc"
+              >
+                <Ionicons name="close" size={20} color={colors.onSurface} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.filterModalBody}>
+              {/* Hình thức hỗ trợ */}
+              <View style={styles.filterGroup}>
+                <Text style={[styles.filterGroupTitle, { color: colors.onSurface }]}>Hình thức hỗ trợ</Text>
+                <View style={styles.filterChipWrap}>
+                  {[
+                    { label: 'Tất cả', value: null, icon: 'apps-outline' as IoniconName },
+                    { label: 'Trực tuyến', value: 'ONLINE', icon: 'videocam-outline' as IoniconName },
+                    { label: 'Trực tiếp', value: 'OFFLINE', icon: 'people-outline' as IoniconName },
+                    { label: 'Cả hai', value: 'BOTH', icon: 'git-compare-outline' as IoniconName },
+                  ].map((item) => {
+                    const active = draftFormat === item.value;
+                    return (
+                      <TouchableOpacity
+                        key={item.label}
+                        style={[
+                          styles.formatPill,
+                          { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderWidth: 1, borderColor: colors.outline },
+                          active && {
+                            backgroundColor: isDark ? 'rgba(56,189,248,0.18)' : '#E0F2FE',
+                            borderColor: isDark ? '#38BDF8' : '#0284C7',
+                          },
+                        ]}
+                        onPress={() => setDraftFormat(active && item.value !== null ? null : item.value)}
+                      >
+                        <Ionicons name={item.icon} size={14} color={active ? (isDark ? '#7DD3FC' : '#0284C7') : colors.onSurfaceVariant} />
+                        <Text
+                          style={[
+                            styles.formatPillText,
+                            { color: colors.onSurfaceVariant },
+                            active && { color: isDark ? '#7DD3FC' : '#0284C7', fontWeight: '700' },
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Rảnh theo Thứ */}
+              <View style={styles.filterGroup}>
+                <Text style={[styles.filterGroupTitle, { color: colors.onSurface }]}>Rảnh theo Thứ</Text>
+                <View style={styles.filterChipWrap}>
+                  {DAY_OF_WEEK_OPTIONS.map((day) => {
+                    const active = draftDayOfWeek === day.value;
+                    return (
+                      <TouchableOpacity
+                        key={day.label}
+                        style={[
+                          styles.formatPill,
+                          { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderWidth: 1, borderColor: colors.outline },
+                          active && {
+                            backgroundColor: isDark ? 'rgba(16,185,129,0.2)' : '#ECFDF5',
+                            borderColor: isDark ? '#34D399' : '#059669',
+                          },
+                        ]}
+                        onPress={() => setDraftDayOfWeek(active && day.value !== null ? null : day.value)}
+                      >
+                        <Ionicons
+                          name="calendar-outline"
+                          size={13}
+                          color={active ? (isDark ? '#6EE7B7' : '#047857') : colors.onSurfaceVariant}
+                        />
+                        <Text
+                          style={[
+                            styles.formatPillText,
+                            { color: colors.onSurfaceVariant },
+                            active && { color: isDark ? '#6EE7B7' : '#047857', fontWeight: '700' },
+                          ]}
+                        >
+                          {day.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Khu vực / Tỉnh thành */}
+              <View style={styles.filterGroup}>
+                <Text style={[styles.filterGroupTitle, { color: colors.onSurface }]}>Khu vực / Tỉnh thành</Text>
+                <View style={styles.filterChipWrap}>
+                  {[
+                    { label: 'Toàn quốc', value: '' },
+                    { label: 'TP. HCM', value: 'HCM' },
+                    { label: 'Hà Nội', value: 'Hà Nội' },
+                    { label: 'Đà Nẵng', value: 'Đà Nẵng' },
+                    { label: 'Cần Thơ', value: 'Cần Thơ' },
+                    { label: 'Hải Phòng', value: 'Hải Phòng' },
+                    { label: 'Huế', value: 'Huế' },
+                  ].map((reg) => {
+                    const active = draftRegion.trim().toLowerCase() === reg.value.toLowerCase();
+                    return (
+                      <TouchableOpacity
+                        key={reg.label}
+                        style={[
+                          styles.regionPill,
+                          { backgroundColor: colors.surfaceCard, borderColor: colors.outline },
+                          active && {
+                            backgroundColor: isDark ? colors.primary : '#0F172A',
+                            borderColor: isDark ? colors.primary : '#0F172A',
+                          },
+                        ]}
+                        onPress={() => setDraftRegion(active && reg.value !== '' ? '' : reg.value)}
+                      >
+                        <Ionicons
+                          name="location-outline"
+                          size={14}
+                          color={active ? (isDark ? colors.onPrimary : '#fff') : colors.onSurfaceVariant}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.regionPillText,
+                            { color: colors.onSurfaceVariant },
+                            active && { color: isDark ? colors.onPrimary : '#fff', fontWeight: '700' },
+                          ]}
+                        >
+                          {reg.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <View style={[styles.regionInputWrap, { backgroundColor: isDark ? colors.surfaceCard : '#F8FAFC', borderColor: colors.outline }]}>
+                  <Ionicons name="search-outline" size={16} color={colors.onSurfaceVariant} />
+                  <TextInput
+                    style={[styles.regionInput, { color: colors.onSurface }]}
+                    placeholder="Hoặc nhập tên tỉnh/thành khác..."
+                    placeholderTextColor={colors.textMuted}
+                    value={draftRegion}
+                    onChangeText={setDraftRegion}
+                  />
+                  {draftRegion.length > 0 && (
+                    <TouchableOpacity onPress={() => setDraftRegion('')}>
+                      <Ionicons name="close-circle" size={16} color={colors.onSurfaceVariant} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+
+              {/* Sắp xếp kết quả */}
+              <View style={styles.filterGroup}>
+                <Text style={[styles.filterGroupTitle, { color: colors.onSurface }]}>Sắp xếp kết quả</Text>
+                <View style={styles.filterChipWrap}>
+                  {EXPLORE_SORT_OPTIONS.map((opt) => {
+                    const active = draftSortBy === opt.value;
+                    return (
+                      <TouchableOpacity
+                        key={opt.value}
+                        style={[
+                          styles.formatPill,
+                          { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderWidth: 1, borderColor: colors.outline },
+                          active && {
+                            backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FEF3C7',
+                            borderColor: isDark ? '#FBBF24' : '#D97706',
+                          },
+                        ]}
+                        onPress={() => setDraftSortBy(opt.value)}
+                      >
+                        <Ionicons
+                          name={opt.value === 'reputation_desc' ? 'star-outline' : opt.value === 'sessions_desc' ? 'checkmark-done-outline' : 'swap-vertical-outline'}
+                          size={14}
+                          color={active ? (isDark ? '#FDE68A' : '#B45309') : colors.onSurfaceVariant}
+                        />
+                        <Text
+                          style={[
+                            styles.formatPillText,
+                            { color: colors.onSurfaceVariant },
+                            active && { color: isDark ? '#FDE68A' : '#B45309', fontWeight: '700' },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={[styles.filterModalFooter, { borderTopColor: colors.outline, backgroundColor: colors.surface }]}>
+              <TouchableOpacity
+                style={[styles.filterResetBtn, { backgroundColor: isDark ? colors.surfaceCard : '#F1F5F9', borderColor: colors.outline }]}
+                onPress={resetDraftFilters}
+              >
+                <Text style={[styles.filterResetText, { color: colors.onSurface }]}>Đặt lại</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterApplyBtn, { backgroundColor: colors.primary }]}
+                onPress={applyFilters}
+              >
+                <Ionicons name="checkmark" size={18} color={colors.onPrimary} />
+                <Text style={[styles.filterApplyText, { color: colors.onPrimary }]}>Áp dụng</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -868,7 +1486,63 @@ const styles = StyleSheet.create({
   searchContainer: { flexDirection: 'row', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border, gap: 8 },
   searchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#F1F5F9', borderRadius: Radius.lg, paddingHorizontal: 12, height: 42 },
   searchInput: { flex: 1, fontSize: 14, color: Colors.textPrimary },
-  searchButton: { width: 42, height: 42, backgroundColor: Colors.primary, borderRadius: Radius.lg, justifyContent: 'center', alignItems: 'center' },
+  searchButton: { width: 42, height: 42, backgroundColor: Colors.primary, borderRadius: Radius.lg, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+  filterBadge: {
+    position: 'absolute', top: -5, right: -5,
+    minWidth: 18, height: 18, borderRadius: 9,
+    paddingHorizontal: 4, backgroundColor: '#EF4444',
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  filterBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  activeFilterBar: { borderBottomWidth: 1, paddingVertical: 8 },
+  activeFilterRow: { paddingHorizontal: Spacing.md, gap: 8, alignItems: 'center' },
+  activeChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: Radius.full, borderWidth: 1,
+  },
+  activeChipText: { fontSize: 12, fontWeight: '600' },
+  clearAllInlineBtn: { paddingHorizontal: 6, paddingVertical: 4 },
+  filterModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  filterModalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  filterModalSheet: {
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: '84%', borderTopWidth: 1,
+    paddingTop: 10,
+  },
+  filterModalHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 8 },
+  filterModalHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md, paddingBottom: 12, borderBottomWidth: 1,
+  },
+  filterModalTitle: { fontSize: 17, fontWeight: '800' },
+  filterCloseBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  filterModalBody: { padding: Spacing.md, gap: 18, paddingBottom: 20 },
+  filterGroup: { gap: 10 },
+  filterGroupTitle: { fontSize: 14, fontWeight: '700' },
+  filterChipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  regionInputWrap: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderRadius: Radius.lg,
+    paddingHorizontal: 12, height: 40, marginTop: 4,
+  },
+  regionInput: { flex: 1, fontSize: 13.5 },
+  filterModalFooter: {
+    flexDirection: 'row', gap: 10,
+    paddingHorizontal: Spacing.md, paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  filterResetBtn: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 12, borderRadius: Radius.lg, borderWidth: 1,
+  },
+  filterResetText: { fontSize: 14, fontWeight: '700' },
+  filterApplyBtn: {
+    flex: 1.6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, borderRadius: Radius.lg,
+  },
+  filterApplyText: { fontSize: 14, fontWeight: '800' },
 
   scrollContent: { paddingBottom: 40 },
 
@@ -877,15 +1551,14 @@ const styles = StyleSheet.create({
   sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pillRow: { gap: 8, paddingBottom: 4 },
 
-  // Category Grid (4 columns x 2 rows matching photo)
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  // Category Grid (responsive percentage width immune to scrollbar / subpixel rounding)
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: 4 },
   categoryCard: {
-    width: (SCREEN_WIDTH - Spacing.md * 2 - 30) / 4,
-    minHeight: 116,
+    minHeight: 108,
     backgroundColor: '#fff',
     borderRadius: Radius.lg,
     paddingVertical: 12,
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
@@ -919,9 +1592,15 @@ const styles = StyleSheet.create({
   regionPillTextActive: { color: '#fff', fontWeight: '600' },
 
   // Result header
-  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.md, marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingHorizontal: Spacing.md, marginTop: Spacing.lg, marginBottom: Spacing.sm, flexWrap: 'wrap' },
+  resultTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   resultTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.textPrimary },
   clearFilterText: { fontSize: 13, color: '#DC2626', fontWeight: '600' },
+  viewToggle: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.full, padding: 3, borderWidth: 1, gap: 2 },
+  viewToggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radius.full },
+  viewToggleText: { fontSize: 12, fontWeight: '700' },
+  availBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
+  availBadgeText: { fontSize: 11, fontWeight: '600' },
 
   // Loading & Empty
   loadingBox: { padding: 40, alignItems: 'center' },
@@ -1028,6 +1707,18 @@ const styles = StyleSheet.create({
   skillDetailDesc: { fontSize: 14, color: '#475569', lineHeight: 22, marginTop: 4 },
   skillFreeTimeBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E0F2FE', padding: 10, borderRadius: Radius.md, marginTop: 12 },
   skillFreeTimeText: { fontSize: 13, color: '#0369A1', fontWeight: '500' },
+  evidenceButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 12,
+    backgroundColor: '#ECFDF5', borderRadius: Radius.lg, padding: 13,
+    borderWidth: 1, borderColor: '#A7F3D0',
+  },
+  evidenceButtonIcon: {
+    width: 42, height: 42, borderRadius: 14, backgroundColor: '#D1FAE5',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  evidenceButtonTextWrap: { flex: 1 },
+  evidenceButtonTitle: { fontSize: 13, fontWeight: '800', color: '#065F46' },
+  evidenceButtonSubtitle: { fontSize: 11, lineHeight: 16, color: '#047857', marginTop: 2 },
 
   reviewSummaryBox: { backgroundColor: '#fff', borderRadius: Radius.lg, padding: 16, alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#F1F5F9' },
   reviewSummaryScore: { fontSize: 24, fontWeight: 'bold', color: '#0F172A' },

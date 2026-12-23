@@ -1,5 +1,5 @@
 import api from './axiosInstance';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '@utils/secureStorage';
 import { Platform } from 'react-native';
 import {
   createUploadTask,
@@ -126,14 +126,14 @@ const attachmentUploadError = (status: number, data: any) => {
 };
 
 const sendAttachment = async (convId: string, upload: ChatAttachmentUpload) => {
-  let token = await SecureStore.getItemAsync(TOKEN_KEY);
+  let token = await secureStorage.getItemAsync(TOKEN_KEY);
   let response = await uploadAttachmentOnce(convId, upload, token);
 
   // Upload native không đi qua interceptor Axios. Nếu access token vừa hết hạn,
   // gọi một request Axios nhẹ để refresh rồi thử lại đúng một lần.
   if (response.status === 401) {
     await api.get('/chat/unread-count');
-    token = await SecureStore.getItemAsync(TOKEN_KEY);
+    token = await secureStorage.getItemAsync(TOKEN_KEY);
     response = await uploadAttachmentOnce(convId, upload, token);
   }
 

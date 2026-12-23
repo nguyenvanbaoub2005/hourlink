@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, Switch, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '@constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import SkillApi from '@api/skill';
+import { useTheme, type ColorScheme } from '@theme';
+import { safeGoBack } from '@utils/navigation';
 
 export default function SkillsScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [skills, setSkills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,7 +21,7 @@ export default function SkillsScreen() {
         setSkills(res.data.data);
       }
     } catch (error) {
-      console.error('Lỗi khi tải kỹ năng:', error);
+      console.warn('Lỗi khi tải kỹ năng:', error);
     } finally {
       setLoading(false);
     }
@@ -34,7 +37,7 @@ export default function SkillsScreen() {
       setSkills(prev => prev.map(s => s.id === id ? { ...s, status: currentStatus === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' } : s));
       await SkillApi.toggleVisibility(id);
     } catch (error) {
-      console.error('Lỗi khi cập nhật trạng thái:', error);
+      console.warn('Lỗi khi cập nhật trạng thái:', error);
       // Revert if failed
       fetchSkills();
     }
@@ -86,7 +89,7 @@ export default function SkillsScreen() {
           <Switch
             value={isVisible}
             onValueChange={() => toggleVisibility(item.id, item.status)}
-            trackColor={{ false: '#cbd5e1', true: '#38bdf8' }}
+            trackColor={{ false: isDark ? colors.border : '#cbd5e1', true: '#38bdf8' }}
             thumbColor={'#fff'}
           />
         </View>
@@ -102,25 +105,25 @@ export default function SkillsScreen() {
 
         <View style={styles.actions}>
           <TouchableOpacity style={styles.actionButton} onPress={() => handleEdit(item)}>
-            <Ionicons name="pencil-outline" size={16} color={Colors.textMuted} />
+            <Ionicons name="pencil-outline" size={16} color={colors.textMuted} />
             <Text style={styles.actionText}>Chỉnh sửa</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: '#EFF6FF' }]}
+            style={[styles.actionButton, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : '#EFF6FF' }]}
             onPress={() => router.push({
               pathname: '/profile/skill-attachments' as any,
               params: { skillId: item.id, skillName: item.name },
             })}
           >
-            <Ionicons name="attach-outline" size={16} color="#3B82F6" />
-            <Text style={[styles.actionText, { color: '#3B82F6' }]}>Minh chứng</Text>
+            <Ionicons name="attach-outline" size={16} color={isDark ? '#60A5FA' : '#3B82F6'} />
+            <Text style={[styles.actionText, { color: isDark ? '#60A5FA' : '#3B82F6' }]}>Minh chứng</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: '#fef2f2' }]}
+            style={[styles.actionButton, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#fef2f2' }]}
             onPress={() => handleDelete(item.id)}
           >
-            <Ionicons name="trash-outline" size={16} color="#ef4444" />
-            <Text style={[styles.actionText, { color: '#ef4444' }]}>Xóa</Text>
+            <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            <Text style={[styles.actionText, { color: colors.danger }]}>Xóa</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -130,8 +133,8 @@ export default function SkillsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color={Colors.text} />
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backButton}>
+          <Ionicons name="chevron-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Kỹ năng chia sẻ</Text>
         <View style={{ width: 24 }} />
@@ -139,7 +142,7 @@ export default function SkillsScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -149,7 +152,7 @@ export default function SkillsScreen() {
           contentContainerStyle={styles.list}
           ListFooterComponent={
             <TouchableOpacity style={styles.addButton} onPress={() => router.push('/(tabs)/post')}>
-              <Ionicons name="add" size={20} color={Colors.primary} />
+              <Ionicons name="add" size={20} color={colors.primary} />
               <Text style={styles.addButtonText}>Thêm kỹ năng mới</Text>
             </TouchableOpacity>
           }
@@ -159,28 +162,28 @@ export default function SkillsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.text },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.text },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   list: { padding: 16 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#E2E8F0' },
+  card: { backgroundColor: colors.surfaceCard, borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  skillTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.text, marginBottom: 4 },
-  skillSubtitle: { fontSize: 14, color: Colors.textMuted },
+  skillTitle: { fontSize: 16, fontWeight: 'bold', color: colors.text, marginBottom: 4 },
+  skillSubtitle: { fontSize: 14, color: colors.textMuted },
   infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  infoText: { fontSize: 14, color: Colors.textMuted, marginRight: 12 },
+  infoText: { fontSize: 14, color: colors.textMuted, marginRight: 12 },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
-  badgeVisible: { backgroundColor: '#ccfbf1' },
-  badgeHidden: { backgroundColor: '#f1f5f9' },
+  badgeVisible: { backgroundColor: isDark ? 'rgba(45, 212, 191, 0.18)' : '#ccfbf1' },
+  badgeHidden: { backgroundColor: isDark ? colors.surfaceContainer : '#f1f5f9' },
   badgeText: { fontSize: 12, fontWeight: '600' },
-  badgeTextVisible: { color: Colors.primary },
-  badgeTextHidden: { color: Colors.textMuted },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 12, gap: 6 },
-  actionButton: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: '#f8fafc' },
-  actionText: { fontSize: 12, fontWeight: '600', color: Colors.textMuted, marginLeft: 3 },
-  addButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 16, borderRadius: 12, borderStyle: 'dashed', borderWidth: 1, borderColor: Colors.primary, marginTop: 8 },
-  addButtonText: { fontSize: 16, fontWeight: '600', color: Colors.primary, marginLeft: 8 },
+  badgeTextVisible: { color: colors.primary },
+  badgeTextHidden: { color: colors.textMuted },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, gap: 6 },
+  actionButton: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: colors.surfaceContainer },
+  actionText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginLeft: 3 },
+  addButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 16, borderRadius: 12, borderStyle: 'dashed', borderWidth: 1, borderColor: colors.primary, marginTop: 8 },
+  addButtonText: { fontSize: 16, fontWeight: '600', color: colors.primary, marginLeft: 8 },
 });

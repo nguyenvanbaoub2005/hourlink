@@ -7,7 +7,9 @@ import com.hourlink.admin.dto.response.AdminWalletOverviewResponse;
 import com.hourlink.admin.dto.response.AdminWalletResponse;
 import com.hourlink.admin.dto.response.AdminWalletTransactionResponse;
 import com.hourlink.admin.entity.UserAdminAction;
+import com.hourlink.admin.enums.AdminAuditTargetType;
 import com.hourlink.admin.enums.AdminWalletAnomalySeverity;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.hourlink.admin.enums.AdminWalletAnomalyType;
 import com.hourlink.admin.enums.AdminWalletTransactionDirection;
 import com.hourlink.admin.repository.UserAdminActionRepository;
@@ -74,6 +76,9 @@ public class AdminWalletService {
     private final UserAdminActionRepository userAdminActionRepository;
     private final WalletService walletService;
     private final NotificationService notificationService;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     public AdminWalletOverviewResponse getOverview() {
         WalletRepository.WalletOverviewProjection wallets = walletRepository.getOverview();
@@ -190,6 +195,12 @@ public class AdminWalletService {
                 .actionType("WALLET_INITIALIZED")
                 .reason("Khởi tạo ví Time Credit còn thiếu với 5 TC ban đầu")
                 .build());
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "WALLET_INITIALIZED", AdminAuditTargetType.WALLET,
+                    target.getId(), target.getFullName() + " (" + target.getEmail() + ")",
+                    "Khởi tạo ví Time Credit cho " + target.getFullName(),
+                    "Số dư ban đầu: 5 TC");
+        }
         return toWalletResponse(wallet);
     }
 
@@ -401,6 +412,13 @@ public class AdminWalletService {
                 .actionType("WALLET_ADJUSTMENT")
                 .reason((amount > 0 ? "+" : "") + amount + " TC — " + reason)
                 .build());
+
+        if (adminAuditService != null) {
+            adminAuditService.record(adminEmail, "WALLET_ADJUSTMENT", AdminAuditTargetType.WALLET,
+                    target.getId(), target.getFullName() + " (" + target.getEmail() + ")",
+                    "Điều chỉnh ví " + target.getFullName() + " (" + (amount > 0 ? "+" : "") + amount + " TC)",
+                    reason);
+        }
 
         notificationService.createNotification(
                 target,

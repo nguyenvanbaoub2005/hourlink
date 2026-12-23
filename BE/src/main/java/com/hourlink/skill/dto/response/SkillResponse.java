@@ -7,6 +7,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Getter @Setter @Builder @AllArgsConstructor @NoArgsConstructor
@@ -30,6 +31,8 @@ public class SkillResponse {
     Integer userCompletedSessions;
     String userRegion;
     String userOccupation;
+    List<Integer> availableDays;
+    String availabilitySummary;
     Instant createdAt;
     Instant updatedAt;
 }

@@ -1,18 +1,91 @@
-import { Alert, StyleSheet, Text } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Colors, Spacing } from '@constants/Colors';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Spacing } from '@constants/Colors';
+import { useTheme } from '@theme';
 import { ProfilePage, SettingsGroup, SettingsRow } from '@components/ProfilePage';
+import { showAppAlert } from '@components/AppAlertModal';
 import { useAuthStore } from '@store/authStore';
+import {
+  initializeNotifications,
+  sendTestSystemNotification,
+  syncLocalReminders,
+} from '../../services/pushNotifications';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const logout = useAuthStore(state => state.logout);
+  const [pushStatusLabel, setPushStatusLabel] = useState('Nhấn để bật & gửi thử thông báo hệ thống');
+  const [testingPush, setTestingPush] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+      initializeNotifications(false)
+        .then((res) => {
+          if (!mounted) return;
+          if (!res.permissionGranted) {
+            setPushStatusLabel('Chưa cấp quyền · Nhấn để bật nhắc hạn bài tập');
+          } else if (res.mode === 'REMOTE_AND_LOCAL') {
+            setPushStatusLabel('Đã bật Push + Nhắc hạn tự động · Nhấn để gửi thử');
+          } else if (res.mode === 'WEB') {
+            setPushStatusLabel('Đã bật thông báo trình duyệt · Nhấn để gửi thử');
+          } else {
+            setPushStatusLabel('Đã bật nhắc hạn trên thiết bị · Nhấn để gửi thử');
+          }
+        })
+        .catch(() => {});
+      return () => {
+        mounted = false;
+      };
+    }, [])
+  );
+
+  const handleTestPush = async () => {
+    if (testingPush) return;
+    setTestingPush(true);
+    try {
+      const result = await sendTestSystemNotification();
+      if (result.ok) {
+        const synced = await syncLocalReminders();
+        setPushStatusLabel(
+          synced > 0
+            ? `Đã bật · Đang hẹn ${synced} mốc nhắc bài tập/lịch hẹn`
+            : 'Đã bật thông báo hệ thống · Nhấn để gửi thử'
+        );
+        showAppAlert({
+          type: 'success',
+          title: 'Thông báo hệ thống đã sẵn sàng',
+          message:
+            synced > 0
+              ? `${result.message}\n\nĐã tự động đồng bộ ${synced} mốc nhắc hạn sắp tới.`
+              : result.message,
+        });
+      } else {
+        showAppAlert({
+          type: 'warning',
+          title: 'Chưa thể gửi thông báo',
+          message: result.message,
+        });
+      }
+    } finally {
+      setTestingPush(false);
+    }
+  };
 
   const confirmLogout = () => {
-    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi HourLink?', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Đăng xuất', style: 'destructive', onPress: () => void logout() },
-    ]);
+    showAppAlert({
+      type: 'logout',
+      title: 'Đăng xuất khỏi HourLink?',
+      message: 'Bạn sẽ cần đăng nhập lại để tiếp tục kết nối và nhận thông báo lịch hẹn.',
+      cancelText: 'Ở lại',
+      confirmText: 'Đăng xuất',
+      onConfirm: async () => {
+        await logout();
+        router.replace('/(auth)/login');
+      },
+    });
   };
 
   return (
@@ -23,6 +96,14 @@ export default function SettingsScreen() {
           title="Chỉnh sửa hồ sơ"
           subtitle="Tên, ảnh đại diện và thông tin giới thiệu"
           onPress={() => router.push('/profile/edit' as any)}
+        />
+        <SettingsRow
+          icon="calendar-outline"
+          iconColor="#059669"
+          iconBackground="#ECFDF5"
+          title="Lịch rảnh theo tuần"
+          subtitle="Thiết lập khung giờ trống để tránh trùng lịch hẹn"
+          onPress={() => router.push('/profile/availability' as any)}
         />
         <SettingsRow
           icon="lock-closed-outline"
@@ -50,6 +131,14 @@ export default function SettingsScreen() {
           title="Thông báo"
           subtitle="Xem thông báo và đánh dấu đã đọc"
           onPress={() => router.push('/notifications' as any)}
+        />
+        <SettingsRow
+          icon="alarm-outline"
+          iconColor="#059669"
+          iconBackground="#ECFDF5"
+          title="Thông báo đẩy & Nhắc hạn"
+          subtitle={testingPush ? 'Đang gửi thông báo thử...' : pushStatusLabel}
+          onPress={handleTestPush}
         />
         <SettingsRow
           icon="eye-off-outline"
@@ -94,14 +183,13 @@ export default function SettingsScreen() {
         />
       </SettingsGroup>
 
-      <Text style={styles.version}>HourLink · Phiên bản 1.0.0</Text>
+      <Text style={[styles.version, { color: colors.textMuted }]}>HourLink · Phiên bản 1.0.0</Text>
     </ProfilePage>
   );
 }
 
 const styles = StyleSheet.create({
   version: {
-    color: Colors.textMuted,
     textAlign: 'center',
     fontSize: 12,
     marginTop: -Spacing.sm,

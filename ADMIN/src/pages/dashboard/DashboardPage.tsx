@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  ArrowRight,
   CalendarCheck2,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Flag,
   RefreshCw,
   ShieldCheck,
@@ -25,6 +28,8 @@ import {
   YAxis,
 } from 'recharts';
 import DashboardApi from '@/api/dashboard';
+import { assignmentsApi } from '@/api/assignments';
+import { useThemeStore } from '@/store/themeStore';
 
 type Period = 'week' | 'month';
 
@@ -34,15 +39,22 @@ const creditFormat = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 2,
 });
 
-const tooltipStyle = {
-  border: '1px solid #e2e8f0',
-  borderRadius: 10,
-  boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)',
-  fontSize: 12,
-};
-
 export default function DashboardPage() {
   const [period, setPeriod] = useState<Period>('week');
+  const isDark = useThemeStore((s) => s.theme === 'dark');
+  const gridStroke = isDark ? '#263245' : '#e2e8f0';
+  const tickColor = isDark ? '#94a3b8' : '#64748b';
+  const labelTickColor = isDark ? '#cbd5e1' : '#475569';
+  const cursorFill = isDark ? 'rgba(255,255,255,0.05)' : '#f1f5f9';
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
+    border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+    borderRadius: 10,
+    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)',
+    fontSize: 12,
+    color: isDark ? '#f1f5f9' : '#1e293b',
+  };
+  const tooltipLabelStyle = { color: isDark ? '#f1f5f9' : '#1e293b', fontWeight: 600 };
   const statsQuery = useQuery({
     queryKey: ['admin-dashboard-stats'],
     queryFn: DashboardApi.getStats,
@@ -59,11 +71,16 @@ export default function DashboardPage() {
     queryKey: ['admin-dashboard-top-skills'],
     queryFn: DashboardApi.getTopSkills,
   });
+  const assignmentOverviewQuery = useQuery({
+    queryKey: ['admin-dashboard-assignment-overview'],
+    queryFn: assignmentsApi.getOverview,
+  });
 
   const isFetching = statsQuery.isFetching
     || userGrowthQuery.isFetching
     || appointmentQuery.isFetching
-    || topSkillsQuery.isFetching;
+    || topSkillsQuery.isFetching
+    || assignmentOverviewQuery.isFetching;
 
   const refresh = async () => {
     const results = await Promise.all([
@@ -71,6 +88,7 @@ export default function DashboardPage() {
       userGrowthQuery.refetch(),
       appointmentQuery.refetch(),
       topSkillsQuery.refetch(),
+      assignmentOverviewQuery.refetch(),
     ]);
     if (results.some((result) => result.isError)) {
       toast.error('Một số dữ liệu chưa thể cập nhật');
@@ -140,6 +158,76 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {/* Bài tập & Chất lượng học tập summary */}
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <ClipboardCheck size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-text">Bài tập & Chất lượng học tập</h2>
+              <p className="text-xs text-text-muted">Số liệu trực tiếp từ hệ thống giao bài & chấm điểm.</p>
+            </div>
+          </div>
+          <Link
+            to="/assignments"
+            className="inline-flex items-center gap-1.5 self-start rounded-lg px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 sm:self-auto"
+          >
+            Xem trang Bài tập <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Tổng bài tập</p>
+            <p className="mt-1 text-xl font-bold text-text">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.isError
+                  ? '—'
+                  : numberFormat.format(assignmentOverviewQuery.data?.totalAssignments ?? 0)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Tỷ lệ đạt</p>
+            <p className="mt-1 text-xl font-bold text-emerald-600">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.data?.passRatePercent !== null && assignmentOverviewQuery.data?.passRatePercent !== undefined
+                  ? `${assignmentOverviewQuery.data.passRatePercent}%`
+                  : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Điểm trung bình</p>
+            <p className="mt-1 text-xl font-bold text-blue-600">
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.data?.averageScore !== null && assignmentOverviewQuery.data?.averageScore !== undefined
+                  ? `${assignmentOverviewQuery.data.averageScore}/10`
+                  : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-xs font-medium text-text-muted">Chờ chấm &gt; 7 ngày</p>
+            <p
+              className={`mt-1 text-xl font-bold ${
+                (assignmentOverviewQuery.data?.pendingGradeOver7DaysCount ?? 0) > 0
+                  ? 'text-orange-600'
+                  : 'text-text'
+              }`}
+            >
+              {assignmentOverviewQuery.isLoading
+                ? '…'
+                : assignmentOverviewQuery.isError
+                  ? '—'
+                  : numberFormat.format(assignmentOverviewQuery.data?.pendingGradeOver7DaysCount ?? 0)}
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Activity size={20} /></div>
@@ -167,10 +255,10 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={userGrowthQuery.data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                 <defs><linearGradient id="userGrowth" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.3} /><stop offset="95%" stopColor="#10b981" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} />
                 <Area type="monotone" dataKey="value" name="Người dùng mới" stroke="#10b981" strokeWidth={2.5} fill="url(#userGrowth)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -183,10 +271,10 @@ export default function DashboardPage() {
           {appointmentQuery.data && (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={appointmentQuery.data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} cursor={{ fill: '#f1f5f9' }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} interval={period === 'month' ? 4 : 0} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: cursorFill }} />
                 <Bar dataKey="value" name="Lịch hẹn" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
@@ -202,10 +290,10 @@ export default function DashboardPage() {
           {topSkillsQuery.data && topSkillsQuery.data.length > 0 && (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={topSkillsQuery.data} layout="vertical" margin={{ top: 8, right: 16, left: 18, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <YAxis type="category" dataKey="label" width={105} tick={{ fontSize: 11, fill: '#475569' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#1e293b', fontWeight: 600 }} cursor={{ fill: '#f1f5f9' }} />
+                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} tickLine={false} axisLine={false} />
+                <YAxis type="category" dataKey="label" width={105} tick={{ fontSize: 11, fill: labelTickColor }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: cursorFill }} />
                 <Bar dataKey="value" name="Lịch hẹn" fill="#8b5cf6" radius={[0, 6, 6, 0]} maxBarSize={26} />
               </BarChart>
             </ResponsiveContainer>

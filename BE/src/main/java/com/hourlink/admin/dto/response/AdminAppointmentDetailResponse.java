@@ -37,6 +37,7 @@ public record AdminAppointmentDetailResponse(
         UUID invitationId,
         Instant createdAt,
         Instant updatedAt,
-        List<AdminAppointmentConfirmationResponse> confirmations
+        List<AdminAppointmentConfirmationResponse> confirmations,
+        AdminAppointmentDisputeResponse dispute
 ) {
 }

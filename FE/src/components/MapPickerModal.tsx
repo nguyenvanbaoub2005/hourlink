@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import MapView, { Region } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 
 interface MapPickerModalProps {
   visible: boolean;
@@ -11,6 +13,8 @@ interface MapPickerModalProps {
 }
 
 export default function MapPickerModal({ visible, onClose, onSelect }: MapPickerModalProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [region, setRegion] = useState<Region>({
     latitude: 10.762622, // Default to Ho Chi Minh City
     longitude: 106.660172,
@@ -129,7 +133,7 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
   if (!visible) return null;
 
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 99999, backgroundColor: '#fff' }]}>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 99999, backgroundColor: colors.bgScreen }]}>
       <View style={styles.container}>
         <MapView
           style={styles.map}
@@ -145,18 +149,18 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
 
         {/* Back Button */}
         <TouchableOpacity style={styles.backButton} onPress={onClose}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
 
         {/* Address Card */}
         <View style={styles.addressCard}>
           <View style={styles.addressContainer}>
             <View style={styles.addressIconContainer}>
-              <Ionicons name="location-outline" size={24} color="#0D9488" />
+              <Ionicons name="location-outline" size={24} color={colors.secondary} />
             </View>
             <View style={styles.addressTextContainer}>
               {loading ? (
-                <ActivityIndicator size="small" color="#0D9488" style={{ alignSelf: 'flex-start' }} />
+                <ActivityIndicator size="small" color={colors.secondary} style={{ alignSelf: 'flex-start' }} />
               ) : (
                 <>
                   <Text style={styles.mainAddressText}>{address.main}</Text>
@@ -182,10 +186,10 @@ export default function MapPickerModal({ visible, onClose, onSelect }: MapPicker
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, _isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.bgScreen,
   },
   map: {
     flex: 1,
@@ -203,7 +207,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 50,
     left: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     padding: 10,
     borderRadius: 20,
     shadowColor: '#000',
@@ -217,7 +221,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     padding: 20,
     paddingBottom: 40,
     borderTopLeftRadius: 24,
@@ -231,13 +235,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: colors.textPrimary,
     marginBottom: 12,
   },
   addressContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     padding: 0,
     marginBottom: 20,
     minHeight: 56,
@@ -253,13 +257,13 @@ const styles = StyleSheet.create({
   },
   mainAddressText: {
     fontSize: 16,
-    color: '#0F172A',
+    color: colors.textPrimary,
     fontWeight: '600',
     marginBottom: 4,
   },
   subAddressText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textMuted,
     lineHeight: 20,
   },
   confirmButton: {

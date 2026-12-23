@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,4 +56,42 @@ public interface ActivityParticipantRepository extends JpaRepository<ActivityPar
             """)
     List<ActivityStatusCount> countStatusesByActivityIds(@Param("activityIds") List<UUID> activityIds);
 
+    interface VolunteerLeaderboardRow {
+        UUID getUserId();
+        String getFullName();
+        String getAvatarUrl();
+        String getRegion();
+        Double getReputationScore();
+        Long getActivityCount();
+        Double getTotalHours();
+    }
+
+    @Query("""
+            SELECT COALESCE(p.confirmedAt, p.updatedAt, p.createdAt) FROM ActivityParticipant p
+            WHERE p.user.id = :userId
+              AND p.status = com.hourlink.community.enums.ActivityParticipantStatus.CONFIRMED
+            """)
+    List<Instant> findConfirmedTimestampsByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT u.id AS userId,
+                   u.fullName AS fullName,
+                   u.avatarUrl AS avatarUrl,
+                   u.region AS region,
+                   u.reputationScore AS reputationScore,
+                   COUNT(p.id) AS activityCount,
+                   COALESCE(SUM(COALESCE(p.actualHours, 0.0)), 0.0) AS totalHours
+            FROM ActivityParticipant p
+            JOIN p.user u
+            WHERE p.status = com.hourlink.community.enums.ActivityParticipantStatus.CONFIRMED
+              AND u.isDeleted = false
+              AND u.isLocked = false
+              AND u.userType <> com.hourlink.user.enums.UserType.admin
+              AND (:since IS NULL OR COALESCE(p.confirmedAt, p.createdAt) >= :since)
+            GROUP BY u.id, u.fullName, u.avatarUrl, u.region, u.reputationScore
+            ORDER BY COALESCE(SUM(COALESCE(p.actualHours, 0.0)), 0.0) DESC, COUNT(p.id) DESC, u.reputationScore DESC
+            """)
+    List<VolunteerLeaderboardRow> findVolunteerLeaderboard(
+            @Param("since") Instant since,
+            Pageable pageable);
 }

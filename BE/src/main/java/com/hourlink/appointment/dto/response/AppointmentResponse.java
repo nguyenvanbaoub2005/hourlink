@@ -3,6 +3,7 @@ package com.hourlink.appointment.dto.response;
 import com.hourlink.appointment.entity.Appointment;
 import com.hourlink.appointment.enums.AppointmentStatus;
 import com.hourlink.appointment.enums.ExtraCreditStatus;
+import com.hourlink.report.entity.Dispute;
 import com.hourlink.skill.enums.SessionFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -47,6 +48,13 @@ public class AppointmentResponse {
     String rescheduleProposedTime;
     ExtraCreditStatus extraCreditStatus;
 
+    UUID previousAppointmentId;
+    String previousAppointmentTitle;
+    Integer sessionNumber;
+    UUID followUpAppointmentId;
+    AppointmentStatus followUpAppointmentStatus;
+    AppointmentDisputeResponse dispute;
+
     Instant createdAt;
     Instant updatedAt;
 
@@ -77,8 +85,28 @@ public class AppointmentResponse {
                 .cancelReason(a.getCancelReason())
                 .rescheduleProposedTime(a.getRescheduleProposedTime())
                 .extraCreditStatus(a.getExtraCreditStatus())
+                .previousAppointmentId(a.getPreviousAppointment() != null ? a.getPreviousAppointment().getId() : null)
+                .previousAppointmentTitle(a.getPreviousAppointment() != null ? a.getPreviousAppointment().getTitle() : null)
+                .sessionNumber(a.getSessionNumber())
                 .createdAt(a.getCreatedAt())
                 .updatedAt(a.getUpdatedAt())
                 .build();
+    }
+
+    public static AppointmentResponse fromEntity(Appointment a, Appointment followUp) {
+        AppointmentResponse response = fromEntity(a);
+        if (followUp != null) {
+            response.setFollowUpAppointmentId(followUp.getId());
+            response.setFollowUpAppointmentStatus(followUp.getStatus());
+        }
+        return response;
+    }
+
+    public static AppointmentResponse fromEntity(Appointment a, Appointment followUp, Dispute dispute) {
+        AppointmentResponse response = fromEntity(a, followUp);
+        if (dispute != null) {
+            response.setDispute(AppointmentDisputeResponse.fromEntity(dispute));
+        }
+        return response;
     }
 }

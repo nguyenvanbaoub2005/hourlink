@@ -22,4 +22,7 @@ public class AiRecommendationResponse {
     SkillResponse skill;
     Integer matchPercentage;
     List<String> reasons;
+    Double scheduleOverlapRatio;
+    List<String> matchedTimeSlots;
+    Integer matchedSlotCount;
 }

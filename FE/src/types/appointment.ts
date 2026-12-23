@@ -5,6 +5,25 @@ export type AppointmentStatusType =
 
 export type VerificationMethodType = 'QR' | 'OTP' | 'qr' | 'otp';
 
+export type AppointmentDisputeStatus = 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED';
+
+export type DisputeResolutionType = 'REFUND_RECEIVER' | 'PAY_PROVIDER' | 'SPLIT_ESCROW';
+
+export interface AppointmentDispute {
+  id: string;
+  status: AppointmentDisputeStatus;
+  reason: string;
+  openedById?: string;
+  openedByName?: string;
+  resolutionType?: DisputeResolutionType | null;
+  refundAmount?: number | null;
+  providerPayoutAmount?: number | null;
+  resolvedByName?: string | null;
+  resolutionNote?: string | null;
+  resolvedAt?: string | null;
+  createdAt?: string;
+}
+
 export interface AppointmentItem {
   id: string;
   providerId: string;
@@ -24,15 +43,33 @@ export interface AppointmentItem {
   startTime: string;
   endTime: string;
   meetingType: string;
-  locationOrLink: string;
+  locationOrLink?: string;
   timeCreditAmount: number;
   notes?: string;
   status: AppointmentStatusType;
   cancelReason?: string;
   rescheduleProposedTime?: string;
   extraCreditStatus?: string;
+  previousAppointmentId?: string;
+  previousAppointmentTitle?: string;
+  sessionNumber?: number;
+  followUpAppointmentId?: string;
+  followUpAppointmentStatus?: AppointmentStatusType;
+  dispute?: AppointmentDispute | null;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface CreateFollowUpAppointmentPayload {
+  title?: string;
+  description?: string;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  meetingType: 'ONLINE' | 'OFFLINE';
+  locationOrLink?: string;
+  timeCreditAmount: number;
+  notes?: string;
 }
 
 export interface CreateAppointmentPayload {
@@ -46,7 +83,7 @@ export interface CreateAppointmentPayload {
   startTime: string;
   endTime: string;
   meetingType: string;
-  locationOrLink: string;
+  locationOrLink?: string;
   timeCreditAmount: number;
   notes?: string;
 }

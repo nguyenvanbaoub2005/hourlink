@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3,
-  Eye, RefreshCw, Search, ShieldAlert, Users, X, XCircle,
+  CalendarDays, CheckCircle2, Clock3,
+  Download, Eye, RefreshCw, Scale, Search, ShieldAlert, ShieldCheck, Users, X, XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Pagination from '@/components/ui/Pagination';
 import {
   appointmentsApi,
   type AdminAppointment,
   type AppointmentStatus,
+  type DisputeResolutionType,
 } from '@/api/appointments';
+import { downloadCsv, fetchAllPagesForExport, formatLocalDateTimeCsv } from '@/utils/csvExport';
+import ResolveDisputeModal from './ResolveDisputeModal';
 
 const STATUS: Record<AppointmentStatus, { label: string; className: string }> = {
   PENDING: { label: 'Chờ xác nhận', className: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -20,6 +24,12 @@ const STATUS: Record<AppointmentStatus, { label: string; className: string }> = 
   CANCELLED: { label: 'Đã hủy', className: 'bg-red-50 text-red-700 border-red-200' },
   DISPUTED: { label: 'Tranh chấp', className: 'bg-orange-50 text-orange-700 border-orange-200' },
   RESCHEDULED: { label: 'Đổi lịch', className: 'bg-slate-100 text-slate-700 border-slate-200' },
+};
+
+const RESOLUTION_LABELS: Record<DisputeResolutionType, string> = {
+  REFUND_RECEIVER: 'Hoàn 100% cho Học viên',
+  PAY_PROVIDER: 'Trả 100% cho Mentor',
+  SPLIT_ESCROW: 'Chia Time Credit Escrow',
 };
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`));
@@ -46,6 +56,8 @@ export default function AppointmentsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showResolveModal, setShowResolveModal] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const size = 10;
 
   const listQuery = useQuery({
@@ -70,34 +82,127 @@ export default function AppointmentsPage() {
   const clearFilters = () => {
     setSearch(''); setStatus(''); setDateFrom(''); setDateTo(''); setPage(0);
   };
+  const toggleDisputedFilter = () => {
+    setStatus((current) => (current === 'DISPUTED' ? '' : 'DISPUTED'));
+    setPage(0);
+  };
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const { rows, truncated } = await fetchAllPagesForExport((p, s) =>
+        appointmentsApi.getAppointments({ page: p, size: s, search, status, dateFrom, dateTo }),
+      );
+      if (rows.length === 0) {
+        toast('Không có lịch hẹn để xuất');
+        return;
+      }
+      downloadCsv('hourlink_lich_hen', rows, [
+        { header: 'Mã lịch hẹn', value: (a) => a.id },
+        { header: 'Tiêu đề', value: (a) => a.title },
+        { header: 'Trạng thái', value: (a) => STATUS[a.status]?.label ?? a.status },
+        { header: 'Ngày hẹn', value: (a) => a.appointmentDate },
+        { header: 'Giờ bắt đầu', value: (a) => shortTime(a.startTime) },
+        { header: 'Giờ kết thúc', value: (a) => shortTime(a.endTime) },
+        { header: 'Hình thức', value: (a) => a.meetingType },
+        { header: 'Time Credit', value: (a) => a.timeCreditAmount },
+        { header: 'Người hỗ trợ', value: (a) => a.providerName },
+        { header: 'Email người hỗ trợ', value: (a) => a.providerEmail },
+        { header: 'Người nhận', value: (a) => a.receiverName },
+        { header: 'Email người nhận', value: (a) => a.receiverEmail },
+        { header: 'Kỹ năng', value: (a) => a.skillName ?? '' },
+        { header: 'Ngày tạo', value: (a) => formatLocalDateTimeCsv(a.createdAt) },
+      ]);
+      toast.success(
+        truncated
+          ? `Đã xuất ${rows.length} dòng đầu tiên (giới hạn 1.000 dòng)`
+          : `Đã xuất ${rows.length} lịch hẹn ra CSV`,
+      );
+    } catch {
+      toast.error('Không thể xuất file CSV lịch hẹn');
+    } finally {
+      setExporting(false);
+    }
+  };
   const items = listQuery.data?.content ?? [];
   const stats = statsQuery.data;
+  const disputedCount = stats?.disputed ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text">Quản lý Lịch hẹn</h1>
-          <p className="mt-1 text-sm text-text-muted">Theo dõi lịch, xác nhận hoàn thành và các trường hợp hủy hoặc tranh chấp.</p>
+          <p className="mt-1 text-sm text-text-muted">Theo dõi lịch, xác nhận hoàn thành và phân xử tranh chấp Time Credit.</p>
         </div>
-        <button onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2">
-          <RefreshCw size={16} className={listQuery.isFetching ? 'animate-spin' : ''} /> Làm mới
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60"
+          >
+            <Download size={16} /> {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+          </button>
+          <button onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-text hover:bg-surface-2">
+            <RefreshCw size={16} className={listQuery.isFetching ? 'animate-spin' : ''} /> Làm mới
+          </button>
+        </div>
       </div>
+
+      {disputedCount > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3 text-sm text-orange-900">
+            <ShieldAlert size={20} className="shrink-0 text-orange-600" />
+            <span>
+              Hiện có <span className="font-bold">{disputedCount}</span> buổi học đang ở trạng thái tranh chấp chờ phân xử Escrow.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleDisputedFilter}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-700"
+          >
+            <Scale size={14} />
+            {status === 'DISPUTED' ? 'Hiển thị tất cả' : 'Xem các lịch đang tranh chấp'}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {[
-          { label: 'Tổng lịch hẹn', value: stats?.total ?? 0, icon: CalendarDays, color: 'text-primary bg-primary/10' },
-          { label: 'Đang hoạt động', value: stats?.active ?? 0, icon: Clock3, color: 'text-blue-600 bg-blue-50' },
-          { label: 'Hoàn thành', value: stats?.completed ?? 0, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
-          { label: 'Đã hủy', value: stats?.cancelled ?? 0, icon: XCircle, color: 'text-red-600 bg-red-50' },
-          { label: 'Tranh chấp', value: stats?.disputed ?? 0, icon: ShieldAlert, color: 'text-orange-600 bg-orange-50' },
-        ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="rounded-2xl border border-border bg-white p-4 shadow-sm">
-            <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${color}`}><Icon size={18} /></div>
-            <p className="text-2xl font-bold text-text">{value}</p><p className="mt-1 text-xs text-text-muted">{label}</p>
-          </div>
-        ))}
+          { label: 'Tổng lịch hẹn', value: stats?.total ?? 0, icon: CalendarDays, color: 'text-primary bg-primary/10', isDispute: false },
+          { label: 'Đang hoạt động', value: stats?.active ?? 0, icon: Clock3, color: 'text-blue-600 bg-blue-50', isDispute: false },
+          { label: 'Hoàn thành', value: stats?.completed ?? 0, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50', isDispute: false },
+          { label: 'Đã hủy', value: stats?.cancelled ?? 0, icon: XCircle, color: 'text-red-600 bg-red-50', isDispute: false },
+          { label: 'Tranh chấp', value: disputedCount, icon: ShieldAlert, color: 'text-orange-600 bg-orange-50', isDispute: true },
+        ].map(({ label, value, icon: Icon, color, isDispute }) => {
+          if (isDispute) {
+            const activeDispute = status === 'DISPUTED';
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={toggleDisputedFilter}
+                className={`rounded-2xl border p-4 text-left shadow-sm transition ${
+                  activeDispute
+                    ? 'border-orange-400 bg-orange-50 ring-1 ring-orange-400'
+                    : 'border-border bg-white hover:border-orange-300'
+                }`}
+              >
+                <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${color}`}><Icon size={18} /></div>
+                <p className="text-2xl font-bold text-text">{value}</p>
+                <p className="mt-1 text-xs text-text-muted">{label} · Lọc nhanh</p>
+              </button>
+            );
+          }
+          return (
+            <div key={label} className="rounded-2xl border border-border bg-white p-4 shadow-sm">
+              <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${color}`}><Icon size={18} /></div>
+              <p className="text-2xl font-bold text-text">{value}</p>
+              <p className="mt-1 text-xs text-text-muted">{label}</p>
+            </div>
+          );
+        })}
       </div>
 
       <div className="rounded-2xl border border-border bg-white shadow-sm">
@@ -141,29 +246,106 @@ export default function AppointmentsPage() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-border px-5 py-4 text-sm">
-          <span className="text-text-muted">{listQuery.data?.totalElements ?? 0} lịch hẹn</span>
-          <div className="flex items-center gap-2">
-            <button disabled={page === 0} onClick={() => setPage((value) => value - 1)} className="rounded-lg border border-border p-2 disabled:opacity-40"><ChevronLeft size={16} /></button>
-            <span className="min-w-24 text-center text-text-muted">Trang {page + 1}/{Math.max(listQuery.data?.totalPages ?? 1, 1)}</span>
-            <button disabled={page + 1 >= (listQuery.data?.totalPages ?? 1)} onClick={() => setPage((value) => value + 1)} className="rounded-lg border border-border p-2 disabled:opacity-40"><ChevronRight size={16} /></button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={listQuery.data?.totalPages ?? 0}
+          totalElements={listQuery.data?.totalElements ?? 0}
+          itemLabel="lịch hẹn"
+          onPageChange={setPage}
+        />
       </div>
 
       {selectedId && (
-        <div className="fixed inset-0 z-[80] flex justify-end bg-slate-900/40 backdrop-blur-sm" onMouseDown={() => setSelectedId(null)}>
+        <div
+          className="fixed inset-0 z-[80] flex justify-end bg-slate-900/40 backdrop-blur-sm"
+          onMouseDown={() => {
+            setShowResolveModal(false);
+            setSelectedId(null);
+          }}
+        >
           <aside className="h-full w-full max-w-2xl overflow-y-auto bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-white px-6 py-5">
               <div><h2 className="text-xl font-bold text-text">Chi tiết lịch hẹn</h2><p className="text-xs text-text-muted">Mã: {selectedId}</p></div>
-              <button onClick={() => setSelectedId(null)} className="rounded-lg p-2 hover:bg-surface-2"><X size={20} /></button>
+              <button
+                onClick={() => {
+                  setShowResolveModal(false);
+                  setSelectedId(null);
+                }}
+                className="rounded-lg p-2 hover:bg-surface-2"
+              >
+                <X size={20} />
+              </button>
             </div>
             {detailQuery.isLoading && <p className="p-8 text-center text-text-muted">Đang tải chi tiết...</p>}
             {detailQuery.isError && <p className="p-8 text-center text-danger">Không thể tải chi tiết lịch hẹn.</p>}
             {detailQuery.data && (() => {
               const detail = detailQuery.data;
+              const dispute = detail.dispute;
+              const issueConfirmation = detail.confirmations.find((c) => c.hasIssue);
+              const disputeReason = dispute?.reason || issueConfirmation?.issueDescription || 'Chưa có mô tả chi tiết.';
+              const disputeOpener = dispute?.openedByName || issueConfirmation?.userName || 'Thành viên buổi hẹn';
+
               return <div className="space-y-6 p-6">
                 <section><div className="mb-3 flex flex-wrap items-center gap-3"><h3 className="text-xl font-bold text-text">{detail.title}</h3><StatusBadge status={detail.status} /></div><p className="whitespace-pre-wrap text-sm leading-6 text-text-muted">{detail.description || 'Không có mô tả.'}</p></section>
+
+                {detail.status === 'DISPUTED' && (
+                  <section className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2 text-orange-800">
+                        <ShieldAlert size={18} />
+                        <h4 className="font-bold">Tranh chấp đang chờ phân xử</h4>
+                      </div>
+                      <span className="rounded-full border border-orange-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-orange-700">
+                        Escrow: {detail.timeCreditAmount} TC
+                      </span>
+                    </div>
+                    <div className="text-sm text-orange-900">
+                      <p><span className="font-semibold">Người báo cáo:</span> {disputeOpener}</p>
+                      <p className="mt-1 whitespace-pre-wrap"><span className="font-semibold">Lý do:</span> {disputeReason}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowResolveModal(true)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
+                    >
+                      <Scale size={16} /> Phân xử tranh chấp
+                    </button>
+                  </section>
+                )}
+
+                {dispute?.status === 'RESOLVED' && (
+                  <section className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-emerald-800">
+                        <ShieldCheck size={18} />
+                        <h4 className="font-bold">Kết quả phân xử tranh chấp</h4>
+                      </div>
+                      {dispute.resolutionType && (
+                        <span className="rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                          {RESOLUTION_LABELS[dispute.resolutionType]}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 rounded-xl bg-white/80 p-3 text-sm">
+                      <div>
+                        <p className="text-xs text-text-muted">Hoàn Học viên</p>
+                        <p className="font-bold text-cyan-700">+{dispute.refundAmount ?? 0} TC</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-text-muted">Trả Mentor</p>
+                        <p className="font-bold text-emerald-700">+{dispute.providerPayoutAmount ?? 0} TC</p>
+                      </div>
+                    </div>
+                    <div className="text-sm text-emerald-950">
+                      <p className="whitespace-pre-wrap"><span className="font-semibold">Ghi chú Admin:</span> {dispute.resolutionNote || 'Không có'}</p>
+                      <p className="mt-1 text-xs text-emerald-800">
+                        Xử lý bởi {dispute.resolvedByName || 'Quản trị viên'}
+                        {dispute.resolvedAt ? ` · ${formatDateTime(dispute.resolvedAt)}` : ''}
+                      </p>
+                    </div>
+                  </section>
+                )}
+
                 <section className="grid gap-3 rounded-2xl bg-surface-2 p-4 sm:grid-cols-2">
                   <Info label="Thời gian" value={`${formatDate(detail.appointmentDate)}, ${shortTime(detail.startTime)}–${shortTime(detail.endTime)}`} />
                   <Info label="Time Credit" value={`${detail.timeCreditAmount} TC`} />
@@ -184,6 +366,13 @@ export default function AppointmentsPage() {
             })()}
           </aside>
         </div>
+      )}
+
+      {showResolveModal && detailQuery.data && (
+        <ResolveDisputeModal
+          detail={detailQuery.data}
+          onClose={() => setShowResolveModal(false)}
+        />
       )}
     </div>
   );

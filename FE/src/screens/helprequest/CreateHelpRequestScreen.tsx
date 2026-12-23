@@ -5,6 +5,7 @@ import { Colors } from '@constants/Colors';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AiMatchingApi from '@api/aimatching';
+import { safeGoBack } from '@utils/navigation';
 
 export default function CreateHelpRequestScreen() {
   const router = useRouter();
@@ -40,7 +41,7 @@ export default function CreateHelpRequestScreen() {
   const handleSubmit = () => {
     // Gọi API lưu HelpRequest
     Alert.alert('Thành công', 'Đã tạo yêu cầu hỗ trợ thành công (UI giả lập).');
-    router.back();
+    safeGoBack(router, '/profile/help-requests');
   };
 
   return (

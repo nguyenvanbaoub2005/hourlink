@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import {
   ScrollView,
   StyleProp,
@@ -11,7 +11,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
+import { safeGoBack } from '@utils/navigation';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -29,6 +31,8 @@ export function ProfilePage({
   scroll = true,
 }: ProfilePageProps) {
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const content = scroll ? (
     <ScrollView
@@ -48,11 +52,11 @@ export function ProfilePage({
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerButton}
-          onPress={() => router.back()}
+          onPress={() => safeGoBack(router, '/(tabs)/profile')}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
         <View style={styles.headerButton} />
@@ -68,6 +72,8 @@ type SettingsGroupProps = {
 };
 
 export function SettingsGroup({ title, children }: SettingsGroupProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.groupWrap}>
       {title ? <Text style={styles.groupTitle}>{title}</Text> : null}
@@ -90,7 +96,7 @@ type SettingsRowProps = {
 
 export function SettingsRow({
   icon,
-  iconColor = Colors.secondary,
+  iconColor,
   iconBackground = '#ECFDF5',
   title,
   subtitle,
@@ -99,10 +105,23 @@ export function SettingsRow({
   showChevron = true,
   trailing,
 }: SettingsRowProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const resolvedIconColor = danger
+    ? colors.danger
+    : iconColor
+      ? isDark && iconColor === '#475569'
+        ? '#94A3B8'
+        : iconColor
+      : colors.secondary;
+  const resolvedIconBg = isDark
+    ? `${resolvedIconColor.startsWith('#') && resolvedIconColor.length === 7 ? resolvedIconColor : '#10B981'}26`
+    : iconBackground;
+
   const body = (
     <>
-      <View style={[styles.rowIcon, { backgroundColor: iconBackground }]}>
-        <Ionicons name={icon} size={21} color={danger ? Colors.danger : iconColor} />
+      <View style={[styles.rowIcon, { backgroundColor: resolvedIconBg }]}>
+        <Ionicons name={icon} size={21} color={resolvedIconColor} />
       </View>
       <View style={styles.rowBody}>
         <Text style={[styles.rowTitle, danger && styles.dangerText]}>{title}</Text>
@@ -110,7 +129,7 @@ export function SettingsRow({
       </View>
       {trailing}
       {showChevron && onPress ? (
-        <Ionicons name="chevron-forward" size={19} color={Colors.textMuted} />
+        <Ionicons name="chevron-forward" size={19} color={colors.textMuted} />
       ) : null}
     </>
   );
@@ -138,17 +157,28 @@ type InfoCardProps = {
 };
 
 const INFO_TONES = {
-  green: { background: '#ECFDF5', border: '#A7F3D0', icon: '#059669' },
-  blue: { background: '#EFF6FF', border: '#BFDBFE', icon: '#2563EB' },
-  amber: { background: '#FFFBEB', border: '#FDE68A', icon: '#D97706' },
+  green: {
+    light: { background: '#ECFDF5', border: '#A7F3D0', icon: '#059669' },
+    dark: { background: 'rgba(16, 185, 129, 0.14)', border: 'rgba(52, 211, 153, 0.35)', icon: '#34D399' },
+  },
+  blue: {
+    light: { background: '#EFF6FF', border: '#BFDBFE', icon: '#2563EB' },
+    dark: { background: 'rgba(59, 130, 246, 0.14)', border: 'rgba(96, 165, 250, 0.35)', icon: '#60A5FA' },
+  },
+  amber: {
+    light: { background: '#FFFBEB', border: '#FDE68A', icon: '#D97706' },
+    dark: { background: 'rgba(245, 158, 11, 0.14)', border: 'rgba(251, 191, 36, 0.35)', icon: '#FBBF24' },
+  },
 };
 
 export function InfoCard({ icon, title, children, tone = 'green' }: InfoCardProps) {
-  const colors = INFO_TONES[tone];
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const toneColors = isDark ? INFO_TONES[tone].dark : INFO_TONES[tone].light;
   return (
-    <View style={[styles.infoCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
+    <View style={[styles.infoCard, { backgroundColor: toneColors.background, borderColor: toneColors.border }]}>
       <View style={styles.infoHeading}>
-        <Ionicons name={icon} size={22} color={colors.icon} />
+        <Ionicons name={icon} size={22} color={toneColors.icon} />
         <Text style={styles.infoTitle}>{title}</Text>
       </View>
       <Text style={styles.infoText}>{children}</Text>
@@ -156,15 +186,15 @@ export function InfoCard({ icon, title, children, tone = 'green' }: InfoCardProp
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.bgScreen },
+const createStyles = (colors: ColorScheme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     height: 58,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
     paddingHorizontal: Spacing.sm,
   },
   headerButton: {
@@ -176,7 +206,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     flex: 1,
     textAlign: 'center',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 20,
     fontWeight: '700',
   },
@@ -185,7 +215,7 @@ const styles = StyleSheet.create({
   flexContent: { flex: 1 },
   groupWrap: { marginBottom: Spacing.lg },
   groupTitle: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '700',
     marginBottom: Spacing.sm,
@@ -194,10 +224,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   group: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
   row: {
@@ -207,7 +237,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   rowIcon: {
     width: 40,
@@ -218,9 +248,9 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   rowBody: { flex: 1, paddingRight: Spacing.sm },
-  rowTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  rowSubtitle: { color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 3 },
-  dangerText: { color: Colors.danger },
+  rowTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  rowSubtitle: { color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  dangerText: { color: colors.danger },
   infoCard: {
     borderRadius: Radius.lg,
     borderWidth: 1,
@@ -228,6 +258,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   infoHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm, gap: 8 },
-  infoTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 },
-  infoText: { color: Colors.textSecondary, fontSize: 14, lineHeight: 21 },
+  infoTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 },
+  infoText: { color: colors.textSecondary, fontSize: 14, lineHeight: 21 },
 });

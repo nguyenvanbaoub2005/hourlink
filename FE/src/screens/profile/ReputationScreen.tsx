@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   ActivityIndicator, RefreshControl, Image
@@ -6,16 +6,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme, type ColorScheme } from '@theme';
 import RatingApi from '@api/rating';
 import UserApi from '@api/user';
 import { useAuthStore } from '@store/authStore';
 import type { RatingResponse, BadgeResponse, UserResponse } from '@types';
 import Avatar from '@components/Avatar';
 import { getBadgeVisual } from '@utils/badgeVisual';
+import { safeGoBack } from '@utils/navigation';
 
 export default function ReputationScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { tab } = useLocalSearchParams<{ tab?: string | string[] }>();
   const requestedTab = Array.isArray(tab) ? tab[0] : tab;
   const { user } = useAuthStore();
@@ -36,7 +40,10 @@ export default function ReputationScreen() {
   }, [requestedTab]);
 
   const fetchData = async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     try {
       const [profRes, ratRes, badgRes, sysBadgRes] = await Promise.all([
         UserApi.getMyProfile(),
@@ -54,7 +61,7 @@ export default function ReputationScreen() {
       });
       setSystemBadges(sortedSys);
     } catch (e) {
-      console.error('Error fetching reputation data', e);
+      console.warn('Error fetching reputation data', e);
     } finally {
       setLoading(false);
     }
@@ -62,7 +69,7 @@ export default function ReputationScreen() {
 
   React.useEffect(() => {
     fetchData();
-  }, []);
+  }, [user?.id]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -73,7 +80,7 @@ export default function ReputationScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </SafeAreaView>
     );
   }
@@ -89,7 +96,7 @@ export default function ReputationScreen() {
         <View style={styles.ratingInfo}>
           <Text style={styles.reviewerName}>{item.reviewerName}</Text>
           {item.appointmentTitle && (
-            <Text style={{ fontSize: 13, color: Colors.primary, marginTop: 2, fontWeight: '500' }}>
+            <Text style={{ fontSize: 13, color: colors.primary, marginTop: 2, fontWeight: '500' }}>
               {item.appointmentTitle}
             </Text>
           )}
@@ -111,30 +118,30 @@ export default function ReputationScreen() {
       {item.comment ? (
         <Text style={styles.ratingComment}>"{item.comment}"</Text>
       ) : (
-        <Text style={[styles.ratingComment, { color: Colors.textMuted, fontStyle: 'italic' }]}>
+        <Text style={[styles.ratingComment, { color: colors.textMuted, fontStyle: 'italic' }]}>
           Không có nhận xét
         </Text>
       )}
 
       {/* Các tiêu chí đánh giá phụ */}
       {(item.punctualityScore !== undefined || item.attitudeScore !== undefined || item.communicationScore !== undefined || item.qualityScore !== undefined) && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
           {item.punctualityScore !== undefined && item.punctualityScore !== null && (
-            <View style={styles.metricItem}><Ionicons name="time-outline" size={13} color={Colors.textSecondary} /><Text style={styles.metricText}>Đúng giờ: <Text style={{ fontWeight: '600' }}>{item.punctualityScore}</Text></Text></View>
+            <View style={styles.metricItem}><Ionicons name="time-outline" size={13} color={colors.textSecondary} /><Text style={styles.metricText}>Đúng giờ: <Text style={{ fontWeight: '600' }}>{item.punctualityScore}</Text></Text></View>
           )}
           {item.attitudeScore !== undefined && item.attitudeScore !== null && (
-            <View style={styles.metricItem}><Ionicons name="happy-outline" size={13} color={Colors.textSecondary} /><Text style={styles.metricText}>Thái độ: <Text style={{ fontWeight: '600' }}>{item.attitudeScore}</Text></Text></View>
+            <View style={styles.metricItem}><Ionicons name="happy-outline" size={13} color={colors.textSecondary} /><Text style={styles.metricText}>Thái độ: <Text style={{ fontWeight: '600' }}>{item.attitudeScore}</Text></Text></View>
           )}
           {item.communicationScore !== undefined && item.communicationScore !== null && (
-            <View style={styles.metricItem}><Ionicons name="chatbubbles-outline" size={13} color={Colors.textSecondary} /><Text style={styles.metricText}>Giao tiếp: <Text style={{ fontWeight: '600' }}>{item.communicationScore}</Text></Text></View>
+            <View style={styles.metricItem}><Ionicons name="chatbubbles-outline" size={13} color={colors.textSecondary} /><Text style={styles.metricText}>Giao tiếp: <Text style={{ fontWeight: '600' }}>{item.communicationScore}</Text></Text></View>
           )}
           {item.qualityScore !== undefined && item.qualityScore !== null && (
-            <View style={styles.metricItem}><Ionicons name="school-outline" size={13} color={Colors.textSecondary} /><Text style={styles.metricText}>Chất lượng: <Text style={{ fontWeight: '600' }}>{item.qualityScore}</Text></Text></View>
+            <View style={styles.metricItem}><Ionicons name="school-outline" size={13} color={colors.textSecondary} /><Text style={styles.metricText}>Chất lượng: <Text style={{ fontWeight: '600' }}>{item.qualityScore}</Text></Text></View>
           )}
         </View>
       )}
 
-      <Text style={{ fontSize: 12, color: Colors.primary, marginTop: 12, textAlign: 'right', fontWeight: '600' }}>
+      <Text style={{ fontSize: 12, color: colors.primary, marginTop: 12, textAlign: 'right', fontWeight: '600' }}>
         Xem chi tiết lịch hẹn →
       </Text>
     </TouchableOpacity>
@@ -158,17 +165,25 @@ export default function ReputationScreen() {
     }
 
     const opacity = status === 'LOCKED' ? 0.5 : 1;
-    const bgColor = status === 'LOCKED' ? '#F1F5F9' : (status === 'PASSED' ? '#F8FAFC' : '#FEF3C7');
-    const borderColor = status === 'LOCKED' ? 'transparent' : (status === 'PASSED' ? Colors.border : '#FCD34D');
+    const bgColor = status === 'LOCKED'
+      ? (isDark ? colors.surfaceContainer : '#F1F5F9')
+      : status === 'PASSED'
+        ? (isDark ? colors.surfaceContainerHigh : '#F8FAFC')
+        : (isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7');
+    const borderColor = status === 'LOCKED'
+      ? colors.border
+      : status === 'PASSED'
+        ? colors.border
+        : (isDark ? 'rgba(251, 191, 36, 0.55)' : '#FCD34D');
     const visual = getBadgeVisual(item.code);
 
     return (
-      <View style={[styles.badgeCard, { opacity, borderColor, backgroundColor: status === 'EARNED' ? '#fff' : '#FAFAFA' }]}>
+      <View style={[styles.badgeCard, { opacity, borderColor, backgroundColor: status === 'EARNED' ? colors.surfaceCard : (isDark ? colors.surface : '#FAFAFA') }]}>
         <View style={[styles.badgeIconWrap, { backgroundColor: bgColor }]}>
-          <Ionicons name={visual.icon} size={27} color={status === 'LOCKED' ? '#64748B' : visual.color} />
+          <Ionicons name={visual.icon} size={27} color={status === 'LOCKED' ? colors.textMuted : visual.color} />
         </View>
         <View style={styles.badgeInfo}>
-          <Text style={[styles.badgeName, status === 'LOCKED' && { color: Colors.textMuted }]}>
+          <Text style={[styles.badgeName, status === 'LOCKED' && { color: colors.textMuted }]}>
             {item.name}
           </Text>
           <Text style={styles.badgeDesc}>{item.description}</Text>
@@ -190,8 +205,8 @@ export default function ReputationScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/profile')} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Đánh giá & Uy tín</Text>
         <View style={{ width: 40 }} />
@@ -203,7 +218,7 @@ export default function ReputationScreen() {
         renderItem={({ item }) => activeTab === 'RATINGS'
           ? renderRating({ item: item as RatingResponse })
           : renderBadge({ item: item as BadgeResponse })}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
@@ -258,7 +273,7 @@ export default function ReputationScreen() {
             <Ionicons
               name={activeTab === 'RATINGS' ? 'chatbubble-ellipses-outline' : 'medal-outline'}
               size={64}
-              color={Colors.border}
+              color={colors.border}
             />
             <Text style={styles.emptyText}>
               Chưa có {activeTab === 'RATINGS' ? 'đánh giá' : 'huy hiệu'} nào
@@ -270,22 +285,24 @@ export default function ReputationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.bgScreen },
-  container: { flex: 1, backgroundColor: Colors.bgScreen },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bgScreen },
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm,
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border,
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   listContent: { padding: Spacing.md, gap: Spacing.md },
 
   // Overview
   overviewCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.xl,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.border,
     padding: Spacing.xl,
     alignItems: 'center',
     shadowColor: '#000',
@@ -295,17 +312,17 @@ const styles = StyleSheet.create({
     elevation: 3,
     marginBottom: Spacing.md,
   },
-  overviewLabel: { fontSize: 12, fontWeight: '700', color: Colors.textMuted, letterSpacing: 1, marginBottom: 8 },
+  overviewLabel: { fontSize: 12, fontWeight: '700', color: colors.textMuted, letterSpacing: 1, marginBottom: 8 },
   scoreRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 4 },
-  scoreText: { fontSize: 48, fontWeight: '800', color: Colors.textPrimary },
-  scoreMax: { fontSize: 20, fontWeight: '600', color: Colors.textMuted, marginLeft: 4 },
+  scoreText: { fontSize: 48, fontWeight: '800', color: colors.textPrimary },
+  scoreMax: { fontSize: 20, fontWeight: '600', color: colors.textMuted, marginLeft: 4 },
   starsRowOverview: { flexDirection: 'row', gap: 4, marginBottom: 12 },
-  overviewSub: { fontSize: 14, color: Colors.textSecondary },
+  overviewSub: { fontSize: 14, color: colors.textSecondary },
 
   // Tabs
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: isDark ? colors.surfaceContainer : '#F1F5F9',
     borderRadius: Radius.lg,
     padding: 4,
     marginBottom: Spacing.sm,
@@ -316,49 +333,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: Radius.md,
   },
-  tabActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
-  tabText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
-  tabTextActive: { color: Colors.primary },
+  tabActive: {
+    backgroundColor: colors.surfaceCard,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  tabText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+  tabTextActive: { color: colors.primary },
 
   // Empty
   emptyContainer: { alignItems: 'center', paddingVertical: Spacing.xl * 2 },
-  emptyText: { fontSize: 15, color: Colors.textMuted, marginTop: 12 },
+  emptyText: { fontSize: 15, color: colors.textMuted, marginTop: 12 },
 
   // Rating item
   ratingCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     marginBottom: Spacing.sm,
   },
   ratingHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   ratingInfo: { flex: 1, marginLeft: 10 },
-  reviewerName: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
-  ratingDate: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  reviewerName: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  ratingDate: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   starsWrap: { flexDirection: 'row' },
-  ratingComment: { fontSize: 14, color: Colors.textSecondary, lineHeight: 20 },
+  ratingComment: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
   metricItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metricText: { fontSize: 12, color: Colors.textSecondary },
+  metricText: { fontSize: 12, color: colors.textSecondary },
 
   // Badge item
   badgeCard: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     marginBottom: Spacing.sm,
     alignItems: 'center',
   },
   badgeIconWrap: {
-    width: 50, height: 50, borderRadius: 25, backgroundColor: '#FEF3C7',
+    width: 50, height: 50, borderRadius: 25, backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
     justifyContent: 'center', alignItems: 'center', marginRight: 12,
   },
   badgeInfo: { flex: 1 },
-  badgeName: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary, marginBottom: 2 },
-  badgeDesc: { fontSize: 13, color: Colors.textSecondary, lineHeight: 18 },
-  badgeDate: { fontSize: 11, color: Colors.textMuted, marginTop: 4 },
+  badgeName: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
+  badgeDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
+  badgeDate: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
 });

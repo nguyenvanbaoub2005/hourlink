@@ -18,6 +18,9 @@ import com.hourlink.invitation.repository.InvitationRepository;
 import com.hourlink.notification.enums.NotificationType;
 import com.hourlink.notification.service.NotificationService;
 import com.hourlink.rating.service.RatingService;
+import com.hourlink.report.entity.Dispute;
+import com.hourlink.report.enums.DisputeStatus;
+import com.hourlink.report.repository.DisputeRepository;
 import com.hourlink.skill.entity.Skill;
 import com.hourlink.skill.enums.SessionFormat;
 import com.hourlink.skill.repository.SkillRepository;
@@ -25,6 +28,7 @@ import com.hourlink.user.entity.User;
 import com.hourlink.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -64,6 +68,12 @@ public class AppointmentService {
             AppointmentStatus.DISPUTED
     );
 
+    public static final List<AppointmentStatus> SCHEDULE_HOLDING_STATUSES = List.of(
+            AppointmentStatus.CONFIRMED,
+            AppointmentStatus.UPCOMING,
+            AppointmentStatus.IN_PROGRESS
+    );
+
     private static final List<AppointmentStatus> LIFECYCLE_STATUSES = List.of(
             AppointmentStatus.PENDING,
             AppointmentStatus.CONFIRMED,
@@ -82,6 +92,13 @@ public class AppointmentService {
     private final ChatService chatService;
     private final WalletService walletService;
     private final RatingService ratingService;
+
+    private DisputeRepository disputeRepository;
+
+    @Autowired(required = false)
+    void setDisputeRepository(DisputeRepository disputeRepository) {
+        this.disputeRepository = disputeRepository;
+    }
 
     // ─── 1. Tạo lịch hẹn (9.11) ──────────────────────────────────────────────
 
@@ -142,7 +159,8 @@ public class AppointmentService {
         }
 
         validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
-        validateMeetingDetails(req.getMeetingType(), req.getLocationOrLink());
+        validateNoTimeConflict(currentUser, provider, receiver, req.getAppointmentDate(), req.getStartTime(), req.getEndTime(), null);
+        String resolvedLocation = resolveAndValidateMeetingDetails(req.getMeetingType(), req.getLocationOrLink());
         if (req.getTimeCreditAmount() != null
                 && (req.getTimeCreditAmount() < 0.5 || req.getTimeCreditAmount() > 24.0)) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Time Credit phải nằm trong khoảng 0.5 đến 24 TC.");
@@ -160,7 +178,7 @@ public class AppointmentService {
                 .startTime(req.getStartTime())
                 .endTime(req.getEndTime())
                 .meetingType(req.getMeetingType())
-                .locationOrLink(req.getLocationOrLink())
+                .locationOrLink(resolvedLocation)
                 .timeCreditAmount(req.getTimeCreditAmount() != null ? req.getTimeCreditAmount() : 1.0)
                 .notes(req.getNotes())
                 .status(AppointmentStatus.PENDING)
@@ -257,7 +275,136 @@ public class AppointmentService {
     public AppointmentResponse getAppointmentDetail(UUID id) {
         Appointment appointment = getAppointmentById(id);
         checkUserAccess(appointment);
-        return AppointmentResponse.fromEntity(appointment);
+        Appointment followUp = appointmentRepository
+                .findFirstByPreviousAppointment_IdOrderByCreatedAtDesc(appointment.getId())
+                .orElse(null);
+        Dispute dispute = disputeRepository != null
+                ? disputeRepository.findByAppointmentId(appointment.getId()).orElse(null)
+                : null;
+        return AppointmentResponse.fromEntity(appointment, followUp, dispute);
+    }
+
+    @Transactional
+    public AppointmentResponse createFollowUpAppointment(UUID sourceAppointmentId, CreateFollowUpAppointmentRequest req) {
+        Appointment source = getAppointmentByIdForUpdate(sourceAppointmentId);
+        User currentUser = checkUserAccess(source);
+
+        if (source.getStatus() != AppointmentStatus.COMPLETED) {
+            throw new AppException(ErrorCode.APPOINTMENT_INVALID_STATUS,
+                    "Chỉ có thể đặt buổi học tiếp theo từ lịch hẹn đã hoàn thành.");
+        }
+
+        User provider = source.getProvider();
+        User receiver = source.getReceiver();
+        if (userBlockRepository.existsBlockBetween(provider.getId(), receiver.getId())) {
+            throw new AppException(ErrorCode.USER_BLOCKED,
+                    "Không thể tạo lịch hẹn mới vì một trong hai tài khoản đã chặn người kia.");
+        }
+
+        Invitation invitation = null;
+        if (source.getInvitation() != null) {
+            Invitation found = invitationRepository.findByIdForUpdate(source.getInvitation().getId()).orElse(null);
+            if (found != null && found.getStatus() == InvitationStatus.ACCEPTED) {
+                invitation = found;
+            }
+        }
+
+        boolean sameInvitationIsActive = invitation != null && appointmentRepository
+                .findFirstByInvitation_IdAndStatusInOrderByCreatedAtDesc(
+                        invitation.getId(), BLOCKING_NEXT_SESSION_STATUSES)
+                .isPresent();
+        boolean pairHasActiveAppointment = !sameInvitationIsActive
+                && !appointmentRepository.findActiveBetweenUsers(
+                        provider.getId(), receiver.getId(), BLOCKING_NEXT_SESSION_STATUSES,
+                        PageRequest.of(0, 1)).isEmpty();
+        if (sameInvitationIsActive || pairHasActiveAppointment) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Hai bạn đang có một lịch hẹn chưa kết thúc. Hãy hoàn thành hoặc hủy lịch đó trước khi đặt buổi tiếp theo.");
+        }
+
+        validateSchedule(req.getAppointmentDate(), req.getStartTime(), req.getEndTime());
+        validateNoTimeConflict(currentUser, provider, receiver, req.getAppointmentDate(), req.getStartTime(), req.getEndTime(), null);
+
+        SessionFormat resolvedMeetingType = req.getMeetingType() != null ? req.getMeetingType() : source.getMeetingType();
+        String resolvedLocation = resolveAndValidateMeetingDetails(resolvedMeetingType, req.getLocationOrLink());
+
+        double resolvedCredit = req.getTimeCreditAmount() != null
+                ? req.getTimeCreditAmount()
+                : (source.getTimeCreditAmount() != null ? source.getTimeCreditAmount() : 1.0);
+        if (resolvedCredit < 0.5 || resolvedCredit > 24.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Time Credit phải nằm trong khoảng 0.5 đến 24 TC.");
+        }
+
+        int prevSession = (source.getSessionNumber() != null && source.getSessionNumber() >= 1)
+                ? source.getSessionNumber() : 1;
+        int nextSession = prevSession + 1;
+        String resolvedTitle = isBlank(req.getTitle())
+                ? buildNextSessionTitle(source.getTitle(), nextSession)
+                : req.getTitle().trim();
+        String resolvedDesc = req.getDescription() != null ? req.getDescription().trim() : source.getDescription();
+
+        Appointment followUp = Appointment.builder()
+                .provider(provider)
+                .receiver(receiver)
+                .proposedBy(currentUser)
+                .invitation(invitation)
+                .skill(source.getSkill())
+                .previousAppointment(source)
+                .sessionNumber(nextSession)
+                .title(resolvedTitle)
+                .description(resolvedDesc)
+                .appointmentDate(req.getAppointmentDate())
+                .startTime(req.getStartTime())
+                .endTime(req.getEndTime())
+                .meetingType(resolvedMeetingType)
+                .locationOrLink(resolvedLocation)
+                .timeCreditAmount(resolvedCredit)
+                .notes(req.getNotes())
+                .status(AppointmentStatus.PENDING)
+                .build();
+
+        followUp = appointmentRepository.save(followUp);
+
+        User targetUser = currentUser.getId().equals(provider.getId()) ? receiver : provider;
+        notificationService.createNotification(
+                targetUser,
+                currentUser,
+                NotificationType.APPOINTMENT_CREATED,
+                "Buổi học tiếp theo: " + resolvedTitle,
+                currentUser.getFullName() + " đã đề xuất buổi " + nextSession + " tiếp nối từ \"" + source.getTitle() + "\".",
+                followUp.getId());
+
+        try {
+            UUID conversationId = invitation != null
+                    ? chatService.findConversationIdByInvitation(invitation.getId())
+                    : chatService.findConversationIdByUsers(provider.getId(), receiver.getId());
+            if (conversationId != null) {
+                String aptData = buildAppointmentCardData(followUp);
+                chatService.sendAppointmentCardInternal(conversationId, followUp.getId(), aptData, currentUser);
+            }
+        } catch (Exception e) {
+            log.warn("Không gửi được card buổi học tiếp theo vào chat: {}", e.getMessage());
+        }
+
+        log.info("Created follow-up appointment ID [{}] (session {}) from [{}] by [{}]",
+                followUp.getId(), nextSession, sourceAppointmentId, currentUser.getEmail());
+        return AppointmentResponse.fromEntity(followUp);
+    }
+
+    static String buildNextSessionTitle(String sourceTitle, int nextSession) {
+        String base = (sourceTitle == null || sourceTitle.trim().isEmpty())
+                ? "Buổi hỗ trợ kỹ năng"
+                : sourceTitle.trim();
+        base = base.replaceAll("(?i)\\s*(?:\\(Buổi\\s*\\d+\\)|[-–—·]\\s*Buổi\\s*\\d+)\\s*$", "").trim();
+        if (base.isEmpty()) {
+            base = "Buổi hỗ trợ kỹ năng";
+        }
+        String suffix = " (Buổi " + nextSession + ")";
+        int maxBaseLen = 255 - suffix.length();
+        if (base.length() > maxBaseLen) {
+            base = base.substring(0, maxBaseLen).trim();
+        }
+        return base + suffix;
     }
 
     /**
@@ -371,13 +518,15 @@ public class AppointmentService {
                     && appointment.getProposedBy().getId().equals(currentUser.getId())) {
                 throw new AppException(ErrorCode.ACCESS_DENIED, "Người tạo đề xuất không thể tự chấp nhận lịch hẹn.");
             }
+            validateNoTimeConflict(currentUser, appointment.getProvider(), appointment.getReceiver(),
+                    appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(), appointment.getId());
             String currentLocation = appointment.getLocationOrLink();
             boolean needsOnlineLink = appointment.getMeetingType() == SessionFormat.ONLINE
                     && (isBlank(currentLocation) || !currentLocation.trim().matches("(?i)^https?://.+"));
             String locationOrLink = isBlank(currentLocation) || needsOnlineLink
                     ? req.getLocationOrLink() : currentLocation;
-            validateMeetingDetails(appointment.getMeetingType(), locationOrLink);
-            appointment.setLocationOrLink(locationOrLink.trim());
+            String resolvedLocation = resolveAndValidateMeetingDetails(appointment.getMeetingType(), locationOrLink);
+            appointment.setLocationOrLink(resolvedLocation);
             appointment.setStatus(AppointmentStatus.CONFIRMED);
             appointment.setRescheduleProposedTime(null);
             // Wallet Hook: Tạm giữ Time Credit của receiver khi xác nhận lịch
@@ -423,6 +572,8 @@ public class AppointmentService {
                         "Vui lòng cung cấp đầy đủ ngày, giờ bắt đầu và giờ kết thúc mới.");
             }
             validateSchedule(req.getNewAppointmentDate(), req.getNewStartTime(), req.getNewEndTime());
+            validateNoTimeConflict(currentUser, appointment.getProvider(), appointment.getReceiver(),
+                    req.getNewAppointmentDate(), req.getNewStartTime(), req.getNewEndTime(), appointment.getId());
             AppointmentStatus previousStatus = appointment.getStatus();
             if (previousStatus == AppointmentStatus.CONFIRMED || previousStatus == AppointmentStatus.UPCOMING) {
                 walletService.releaseCredit(appointment);
@@ -576,8 +727,32 @@ public class AppointmentService {
                 .build();
         completionRepository.save(completion);
 
+        Dispute createdDispute = null;
         if (Boolean.TRUE.equals(completion.getHasIssue())) {
             appointment.setStatus(AppointmentStatus.DISPUTED);
+            if (disputeRepository != null) {
+                String reason = req.getIssueDescription() != null
+                        ? req.getIssueDescription().trim()
+                        : "Phát sinh vấn đề khi xác nhận hoàn thành buổi hẹn";
+                createdDispute = disputeRepository.findByAppointmentId(appointment.getId())
+                        .orElseGet(() -> disputeRepository.save(Dispute.builder()
+                                .appointment(appointment)
+                                .openedBy(currentUser)
+                                .reason(reason)
+                                .status(DisputeStatus.OPEN)
+                                .build()));
+            }
+            User targetUser = currentUser.getId().equals(appointment.getProvider().getId())
+                    ? appointment.getReceiver() : appointment.getProvider();
+            notificationService.createNotification(
+                    targetUser,
+                    currentUser,
+                    NotificationType.APPOINTMENT_DISPUTED,
+                    "Buổi hẹn phát sinh tranh chấp",
+                    currentUser.getFullName() + " đã báo cáo vấn đề cho buổi hẹn \""
+                            + appointment.getTitle()
+                            + "\". Time Credit đang được tạm giữ chờ Quản trị viên phân xử.",
+                    appointment.getId());
         } else {
             // Chỉ cần một trong hai người tham gia xác nhận hoàn thành không có vấn đề.
             appointment.setStatus(AppointmentStatus.COMPLETED);
@@ -606,7 +781,7 @@ public class AppointmentService {
         }
 
         Appointment saved = appointmentRepository.save(appointment);
-        AppointmentResponse response = AppointmentResponse.fromEntity(saved);
+        AppointmentResponse response = AppointmentResponse.fromEntity(saved, null, createdDispute);
         if (saved.getStatus() == AppointmentStatus.COMPLETED
                 || saved.getStatus() == AppointmentStatus.DISPUTED) {
             updateAppointmentCardFailSoft(saved);
@@ -646,21 +821,87 @@ public class AppointmentService {
         }
     }
 
-    private void validateMeetingDetails(SessionFormat meetingType, String locationOrLink) {
+    private void validateNoTimeConflict(
+            User currentUser,
+            User provider,
+            User receiver,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            UUID excludeAppointmentId) {
+        checkUserTimeConflict(currentUser, provider, date, startTime, endTime, excludeAppointmentId);
+        checkUserTimeConflict(currentUser, receiver, date, startTime, endTime, excludeAppointmentId);
+    }
+
+    private void checkUserTimeConflict(
+            User currentUser,
+            User participant,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            UUID excludeAppointmentId) {
+        List<Appointment> conflicts = appointmentRepository.findOverlappingAppointments(
+                participant.getId(), date, startTime, endTime, SCHEDULE_HOLDING_STATUSES, excludeAppointmentId);
+        if (conflicts.isEmpty()) {
+            return;
+        }
+        Appointment conflict = conflicts.get(0);
+        String range = formatTimeHHmm(conflict.getStartTime()) + "–" + formatTimeHHmm(conflict.getEndTime());
+        boolean isCurrentUser = currentUser.getId().equals(participant.getId());
+        String subject = isCurrentUser ? "Bạn" : participant.getFullName();
+        throw new AppException(ErrorCode.APPOINTMENT_TIME_CONFLICT,
+                subject + " đã có lịch hẹn khác trong khung giờ " + range + " ngày " + date + ".");
+    }
+
+    private String formatTimeHHmm(LocalTime time) {
+        String s = time.toString();
+        return s.length() >= 5 ? s.substring(0, 5) : s;
+    }
+
+    @Transactional
+    public AppointmentResponse generateMeetingRoom(UUID appointmentId) {
+        Appointment appointment = appointmentRepository.findByIdForUpdate(appointmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.APPOINTMENT_NOT_FOUND));
+        checkUserAccess(appointment);
+        if (appointment.getMeetingType() != SessionFormat.ONLINE) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Chỉ buổi hỗ trợ trực tuyến (Online) mới có thể tạo phòng HourLink Meet.");
+        }
+        if (appointment.getStatus() == AppointmentStatus.CANCELLED
+                || appointment.getStatus() == AppointmentStatus.COMPLETED) {
+            throw new AppException(ErrorCode.APPOINTMENT_INVALID_STATUS,
+                    "Không thể tạo phòng họp cho lịch hẹn đã hủy hoặc đã hoàn thành.");
+        }
+        appointment.setLocationOrLink(generateHourLinkMeetUrl());
+        appointment = appointmentRepository.save(appointment);
+        updateAppointmentCardFailSoft(appointment);
+        return AppointmentResponse.fromEntity(appointment);
+    }
+
+    static String generateHourLinkMeetUrl() {
+        String slug = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return "https://meet.jit.si/HourLink-" + slug;
+    }
+
+    private String resolveAndValidateMeetingDetails(SessionFormat meetingType, String locationOrLink) {
         if (meetingType == null || meetingType == SessionFormat.BOTH) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn hình thức ONLINE hoặc OFFLINE.");
         }
+        if (meetingType == SessionFormat.ONLINE) {
+            if (isBlank(locationOrLink)) {
+                return generateHourLinkMeetUrl();
+            }
+            String trimmed = locationOrLink.trim();
+            if (!trimmed.matches("(?i)^https?://.+")) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                        "Link họp Online phải bắt đầu bằng http:// hoặc https://.");
+            }
+            return trimmed;
+        }
         if (isBlank(locationOrLink)) {
-            String message = meetingType == SessionFormat.ONLINE
-                    ? "Hình thức Online yêu cầu cung cấp link họp."
-                    : "Hình thức Offline yêu cầu cung cấp địa điểm.";
-            throw new AppException(ErrorCode.INVALID_REQUEST, message);
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Hình thức Offline yêu cầu cung cấp địa điểm.");
         }
-        if (meetingType == SessionFormat.ONLINE
-                && !locationOrLink.trim().matches("(?i)^https?://.+")) {
-            throw new AppException(ErrorCode.INVALID_REQUEST,
-                    "Link họp Online phải bắt đầu bằng http:// hoặc https://.");
-        }
+        return locationOrLink.trim();
     }
 
     private boolean isBlank(String value) {

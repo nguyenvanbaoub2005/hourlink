@@ -1,15 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Modal, FlatList, Alert, ActivityIndicator
+  TextInput, Modal, FlatList, ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@constants/Colors';
+import { useTheme } from '@theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import SkillApi from '@api/skill';
 import HelpRequestApi from '@api/helprequest';
 import AiMatchingApi from '@api/aimatching';
+import RegionPickerModal from '@components/RegionPickerModal';
+import { showAppAlert } from '@components/AppAlertModal';
+import {
+  executeOfflineMutation,
+  getLocalCategories,
+  saveCategoriesToLocal,
+  useNetwork,
+} from '@offline';
+import { classifySkillOnDevice, normalizeVi } from '@/ai/onDeviceAi';
+import { safeGoBack } from '@utils/navigation';
 
 // ─── Types ─────────────────────────────────────────────────
 type Category = { id: string; name: string };
@@ -37,7 +48,9 @@ const FORMAT_MAP = {
 
 // ─── Component ─────────────────────────────────────────────
 export default function PostScreen() {
+  const { colors, isDark } = useTheme();
   const router = useRouter();
+  const { isOffline } = useNetwork();
   const params = useLocalSearchParams<{ editId?: string; editType?: 'needHelp' | 'shareSkill'; initialData?: string }>();
   const { editId, editType, initialData } = params;
 
@@ -53,6 +66,7 @@ export default function PostScreen() {
   const [selectedDur, setSelectedDur] = useState<DurOption>(DURATION_OPTIONS[1]);
   const [category, setCategory] = useState<Category | null>(null);
   const [isPredictingCat, setIsPredictingCat] = useState(false);
+  const [offlineAiHint, setOfflineAiHint] = useState<string | null>(null);
   const [region, setRegion] = useState('');
 
   // ── Skill-only ─────────────────────────────────────────
@@ -68,25 +82,49 @@ export default function PostScreen() {
   const [showDurModal, setShowDurModal] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
 
-  // ── Fetch categories ───────────────────────────────────
+  // ── Fetch categories (có cache ngoại tuyến) ────────────
   useEffect(() => {
+    const order = ['Lập trình', 'Ngôn ngữ', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Sức khỏe', 'Nghệ thuật', 'Khác'];
+    const sortCats = (list: Category[]) =>
+      [...list].sort((a, b) => {
+        const idxA = order.indexOf(a.name);
+        const idxB = order.indexOf(b.name);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (a.name === 'Khác') return 1;
+        if (b.name === 'Khác') return -1;
+        return 0;
+      });
+
+    let active = true;
+    const loadFromCache = async () => {
+      const cached = await getLocalCategories();
+      if (active && cached.items.length > 0) {
+        setCategories(sortCats(cached.items as Category[]));
+      }
+    };
+
+    if (isOffline) {
+      void loadFromCache().finally(() => {
+        if (active) setLoadingCats(false);
+      });
+      return () => { active = false; };
+    }
+
     SkillApi.getCategories()
       .then(res => {
-        const list = res.data.data ?? [];
-        const order = ['Lập trình', 'Ngôn ngữ', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Sức khỏe', 'Nghệ thuật', 'Khác'];
-        const sorted = [...list].sort((a, b) => {
-          const idxA = order.indexOf(a.name);
-          const idxB = order.indexOf(b.name);
-          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-          if (a.name === 'Khác') return 1;
-          if (b.name === 'Khác') return -1;
-          return 0;
-        });
-        setCategories(sorted);
+        const sorted = sortCats(res.data.data ?? []);
+        if (active) setCategories(sorted);
+        if (sorted.length > 0) void saveCategoriesToLocal(sorted);
       })
-      .catch(() => setCategories([]))
-      .finally(() => setLoadingCats(false));
-  }, []);
+      .catch(() => {
+        void loadFromCache();
+      })
+      .finally(() => {
+        if (active) setLoadingCats(false);
+      });
+
+    return () => { active = false; };
+  }, [isOffline]);
 
   useEffect(() => {
     if (editId && initialData) {
@@ -105,7 +143,7 @@ export default function PostScreen() {
         const durOpt = DURATION_OPTIONS.find(d => d.minutes === durVal) || DURATION_OPTIONS[1];
         setSelectedDur(durOpt);
       } catch (e) {
-        console.error('Error parsing initialData:', e);
+        console.warn('Error parsing initialData:', e);
       }
     }
   }, [editId, initialData]);
@@ -120,13 +158,44 @@ export default function PostScreen() {
     }
   }, [categories, editId, initialData]);
 
-  // ── AI Auto-Predict Category ───────────────────────────
+  // ── AI Auto-Predict Category (Online AI + On-Device Offline fallback) ──
+  const applyOnDeviceClassification = () => {
+    const pred = classifySkillOnDevice(description.trim());
+    const predNorm = normalizeVi(pred.categoryName);
+    const matchedCat = categories.find((c) => {
+      const dbNorm = normalizeVi(c.name);
+      return (
+        dbNorm === predNorm ||
+        dbNorm.includes(predNorm) ||
+        predNorm.includes(dbNorm) ||
+        (predNorm.includes('lap trinh') && dbNorm.includes('lap trinh')) ||
+        (predNorm.includes('ngoai ngu') && dbNorm.includes('ngon ngu')) ||
+        (predNorm.includes('am nhac') && dbNorm.includes('nghe thuat'))
+      );
+    });
+    if (matchedCat && !category) {
+      setCategory(matchedCat);
+    }
+    if (pred.suggestedFormat === 'ONLINE') {
+      setFormat('Online');
+    } else if (pred.suggestedFormat === 'OFFLINE') {
+      setFormat('Trực tiếp');
+    }
+    const pct = Math.round(pred.confidence * 100);
+    setOfflineAiHint(`AI cục bộ (Offline) gợi ý: ${matchedCat?.name || pred.categoryName} (${pct}%)`);
+  };
+
   const handleDescriptionBlur = async () => {
     if (editId) return; // Không tự đổi nếu đang edit
     if (!description || description.trim().length < 10) return; // Mô tả quá ngắn
 
     setIsPredictingCat(true);
+    setOfflineAiHint(null);
     try {
+      if (isOffline) {
+        applyOnDeviceClassification();
+        return;
+      }
       const res = await AiMatchingApi.predictCategory({ description: description.trim() });
       if (res.data.data?.category_name) {
         // Tìm category khớp với tên hoặc ánh xạ
@@ -170,11 +239,17 @@ export default function PostScreen() {
         }
         
         if (filledFields.length > 0) {
-          Alert.alert('AI Trợ lý', `Dựa vào mô tả của bạn, AI đã tự động điền:\n\n- ${filledFields.join('\n- ')}`);
+          showAppAlert({
+            type: 'info',
+            title: 'AI Trợ lý',
+            message: `Dựa vào mô tả của bạn, AI đã tự động điền:\n\n- ${filledFields.join('\n- ')}`,
+          });
         }
+      } else {
+        applyOnDeviceClassification();
       }
-    } catch (e) {
-      console.log('AI predict error:', e);
+    } catch {
+      applyOnDeviceClassification();
     } finally {
       setIsPredictingCat(false);
     }
@@ -182,8 +257,14 @@ export default function PostScreen() {
 
   // ── Submit ─────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (!title.trim()) return Alert.alert('Thiếu thông tin', 'Vui lòng nhập tiêu đề / tên kỹ năng.');
-    if (!category)     return Alert.alert('Thiếu thông tin', 'Vui lòng chọn danh mục.');
+    if (!title.trim()) {
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng nhập tiêu đề / tên kỹ năng.' });
+      return;
+    }
+    if (!category) {
+      showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng chọn danh mục.' });
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -199,7 +280,7 @@ export default function PostScreen() {
             region,
             categoryId:  category.id,
           });
-          Alert.alert('Thành công', 'Kỹ năng của bạn đã được cập nhật!');
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Kỹ năng của bạn đã được cập nhật!' });
         } else {
           await HelpRequestApi.updateRequest(editId, {
             title,
@@ -211,10 +292,13 @@ export default function PostScreen() {
             region,
             categoryId:  category.id,
           });
-          Alert.alert('Thành công', 'Yêu cầu hỗ trợ đã được cập nhật!');
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Yêu cầu hỗ trợ đã được cập nhật!' });
         }
       } else if (activeTab === 'shareSkill') {
-        if (!level) return Alert.alert('Thiếu thông tin', 'Vui lòng chọn trình độ.');
+        if (!level) {
+          showAppAlert({ type: 'warning', title: 'Thiếu thông tin', message: 'Vui lòng chọn trình độ.' });
+          return;
+        }
         await SkillApi.createSkill({
           name:        title,
           description,
@@ -225,9 +309,9 @@ export default function PostScreen() {
           region,
           categoryId:  category.id,
         });
-        Alert.alert('Thành công', 'Kỹ năng của bạn đã được đăng!');
+        showAppAlert({ type: 'success', title: 'Thành công', message: 'Kỹ năng của bạn đã được đăng!' });
       } else {
-        await HelpRequestApi.createRequest({
+        const payload = {
           title,
           description,
           currentLevel,
@@ -236,32 +320,59 @@ export default function PostScreen() {
           duration:    selectedDur.minutes,
           region,
           categoryId:  category.id,
+        };
+        // Offline-first: mất mạng thì lưu SQLite, tự gửi khi có mạng lại
+        const result = await executeOfflineMutation({
+          actionType: 'CREATE_HELP_REQUEST',
+          endpoint:   '/help-request',
+          method:     'POST',
+          payload,
+          isOffline,
+          onlineAction: () => HelpRequestApi.createRequest(payload),
         });
-        Alert.alert('Thành công', 'Yêu cầu của bạn đã được đăng. AI sẽ tìm người phù hợp!');
+        if (result.isQueuedOffline) {
+          showAppAlert({
+            type: 'offline',
+            title: 'Đã lưu ngoại tuyến',
+            message: result.message || 'Yêu cầu đã được lưu trong máy và sẽ tự đồng bộ khi có mạng.',
+          });
+        } else {
+          showAppAlert({ type: 'success', title: 'Thành công', message: 'Yêu cầu của bạn đã được đăng. AI sẽ tìm người phù hợp!' });
+        }
       }
 
       // Reset
       setTitle(''); setDescription(''); setRegion('');
       setCategory(null); setFreeTime(''); setDesiredTime('');
-      setLevel(''); setCurrentLevel('');
-      router.back();
+      setLevel(''); setCurrentLevel(''); setOfflineAiHint(null);
+      safeGoBack(router, '/(tabs)/home');
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.';
-      Alert.alert('Lỗi', msg);
+      showAppAlert({ type: 'error', title: 'Lỗi', message: msg });
     } finally {
       setSubmitting(false);
     }
   };
 
   // ── Reusable dropdown row ──────────────────────────────
+  const inputThemeStyle = {
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.outline,
+    color: colors.onSurface,
+  };
+  const labelThemeStyle = { color: colors.onSurface };
+
   const PickerRow = ({ label, value, onPress }: { label: string; value: string; onPress: () => void }) => (
     <>
-      <Text style={styles.label}>{label}</Text>
-      <TouchableOpacity style={styles.picker} onPress={onPress}>
-        <Text style={[styles.pickerText, !value && { color: Colors.textMuted }]}>
+      <Text style={[styles.label, labelThemeStyle]}>{label}</Text>
+      <TouchableOpacity
+        style={[styles.picker, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+        onPress={onPress}
+      >
+        <Text style={[styles.pickerText, { color: value ? colors.onSurface : colors.textMuted }]}>
           {value || `Chọn ${label.toLowerCase()}`}
         </Text>
-        <Ionicons name="chevron-down" size={20} color={Colors.textMuted} />
+        <Ionicons name="chevron-down" size={20} color={colors.onSurfaceVariant} />
       </TouchableOpacity>
     </>
   );
@@ -277,9 +388,9 @@ export default function PostScreen() {
   }) => (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.sheetHandle} />
-        <Text style={styles.sheetTitle}>{modalTitle}</Text>
+      <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
+        <View style={[styles.sheetHandle, { backgroundColor: colors.outlineVariant }]} />
+        <Text style={[styles.sheetTitle, { color: colors.onSurface }]}>{modalTitle}</Text>
         <FlatList
           data={data}
           keyExtractor={keyExtractor}
@@ -287,10 +398,16 @@ export default function PostScreen() {
             const lbl = labelExtractor(item);
             const isSelected = selected === keyExtractor(item) || selected === lbl;
             return (
-              <TouchableOpacity style={[styles.sheetItem, isSelected && styles.sheetItemActive]}
-                onPress={() => { onSelect(item); onClose(); }}>
-                <Text style={[styles.sheetItemText, isSelected && { color: Colors.primary, fontWeight: 'bold' }]}>{lbl}</Text>
-                {isSelected && <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />}
+              <TouchableOpacity
+                style={[
+                  styles.sheetItem,
+                  { borderBottomColor: colors.outline },
+                  isSelected && { backgroundColor: isDark ? colors.primaryContainer : '#ECFDF5', borderRadius: 8, paddingHorizontal: 8 },
+                ]}
+                onPress={() => { onSelect(item); onClose(); }}
+              >
+                <Text style={[styles.sheetItemText, { color: colors.onSurface }, isSelected && { color: isDark ? colors.onPrimaryContainer : colors.primary, fontWeight: 'bold' }]}>{lbl}</Text>
+                {isSelected && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
               </TouchableOpacity>
             );
           }}
@@ -300,34 +417,42 @@ export default function PostScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { flexDirection: 'row', alignItems: 'center' }]}>
+      <View style={[styles.header, { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface }]}>
         {editId ? (
-          <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12 }}>
-            <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={{ marginRight: 12 }}>
+            <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
           </TouchableOpacity>
         ) : null}
-        <Text style={styles.headerTitle}>
+        <Text style={[styles.headerTitle, { color: colors.onBackground }]}>
           {editId ? (activeTab === 'needHelp' ? 'Chỉnh sửa yêu cầu' : 'Chỉnh sửa kỹ năng') : 'Đăng bài'}
         </Text>
       </View>
 
       {/* Tab Switch */}
       {!editId && (
-        <View style={styles.tabBar}>
+        <View style={[styles.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.outline }]}>
           {(['needHelp', 'shareSkill'] as const).map(tab => (
             <TouchableOpacity
               key={tab}
-              style={[styles.tab, activeTab === tab && styles.tabActive]}
+              style={[
+                styles.tab,
+                { backgroundColor: isDark ? colors.surfaceVariant : '#F1F5F9' },
+                activeTab === tab && { backgroundColor: colors.surfaceCard, borderColor: colors.primary },
+              ]}
               onPress={() => setActiveTab(tab)}
             >
               <Ionicons
                 name={tab === 'needHelp' ? 'help-buoy-outline' : 'school-outline'}
                 size={17}
-                color={activeTab === tab ? Colors.primary : Colors.textMuted}
+                color={activeTab === tab ? colors.primary : colors.onSurfaceVariant}
               />
-              <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+              <Text style={[
+                styles.tabText,
+                { color: colors.onSurfaceVariant },
+                activeTab === tab && { color: colors.primary, fontWeight: '700' },
+              ]}>
                 {tab === 'needHelp' ? 'Cần hỗ trợ' : 'Chia sẻ kỹ năng'}
               </Text>
             </TouchableOpacity>
@@ -338,51 +463,77 @@ export default function PostScreen() {
       <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
 
         {/* Description */}
-        <Text style={styles.label}>Mô tả chi tiết</Text>
+        <Text style={[styles.label, labelThemeStyle]}>Mô tả chi tiết</Text>
         <TextInput
-          style={[styles.input, styles.textarea]}
+          style={[styles.input, styles.textarea, inputThemeStyle]}
           placeholder={activeTab === 'needHelp'
             ? 'Mô tả vấn đề bạn đang gặp phải...\nVD: Tôi đã biết Java cơ bản nhưng chưa biết cách làm đăng nhập JWT.'
             : 'Mô tả nội dung, phương pháp dạy...\nVD: Biến & kiểu dữ liệu, OOP cơ bản, vòng lặp...'}
+          placeholderTextColor={colors.textMuted}
           value={description} onChangeText={setDescription}
           onBlur={handleDescriptionBlur}
           multiline numberOfLines={4}
         />
+        {!!offlineAiHint && (
+          <View
+            style={[
+              styles.offlineHintPill,
+              {
+                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FFFBEB',
+                borderColor: isDark ? 'rgba(251, 191, 36, 0.45)' : '#FCD34D',
+              },
+            ]}
+          >
+            <Ionicons
+              name="hardware-chip-outline"
+              size={14}
+              color={isDark ? '#FBBF24' : '#D97706'}
+            />
+            <Text
+              style={[
+                styles.offlineHintText,
+                { color: isDark ? '#FDE68A' : '#92400E' },
+              ]}
+            >
+              {offlineAiHint}
+            </Text>
+          </View>
+        )}
 
         {/* Category */}
         {loadingCats ? (
-          <ActivityIndicator color={Colors.primary} style={{ marginVertical: 12 }} />
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
         ) : (
           <View>
             <PickerRow label="Danh mục" value={category?.name ?? ''} onPress={() => setShowCatModal(true)} />
             {isPredictingCat && (
               <View style={styles.aiStatusRow}>
-                <ActivityIndicator size="small" color={Colors.primary} />
-                <Text style={styles.aiStatusText}>AI đang phân tích danh mục...</Text>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={[styles.aiStatusText, { color: colors.primary }]}>AI đang phân tích danh mục...</Text>
               </View>
             )}
           </View>
         )}
 
         {/* Title */}
-        <Text style={styles.label}>{activeTab === 'needHelp' ? 'Tiêu đề' : 'Tên kỹ năng'}</Text>
+        <Text style={[styles.label, labelThemeStyle]}>{activeTab === 'needHelp' ? 'Tiêu đề' : 'Tên kỹ năng'}</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, inputThemeStyle]}
           placeholder={activeTab === 'needHelp' ? 'VD: Hướng dẫn Spring Boot JWT' : 'VD: Dạy tiếng Nhật N3'}
+          placeholderTextColor={colors.textMuted}
           value={title} onChangeText={setTitle}
         />
-
-
 
         {/* Skill-only: Level + FreeTime */}
         {activeTab === 'shareSkill' && (
           <>
             <PickerRow label="Trình độ" value={LEVELS.find(l => l.value === level)?.label ?? ''} onPress={() => setShowLevelModal(true)} />
 
-            <Text style={styles.label}>Thời gian rảnh</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Thời gian rảnh</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Tối thứ Bảy, Chủ Nhật sau 18:00"
+              placeholderTextColor={colors.textMuted}
               value={freeTime} onChangeText={setFreeTime}
             />
           </>
@@ -391,17 +542,19 @@ export default function PostScreen() {
         {/* HelpRequest-only: CurrentLevel + DesiredTime */}
         {activeTab === 'needHelp' && (
           <>
-            <Text style={styles.label}>Mức độ hiện tại của bạn</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Mức độ hiện tại của bạn</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Đã biết Java cơ bản, chưa làm API"
+              placeholderTextColor={colors.textMuted}
               value={currentLevel} onChangeText={setCurrentLevel}
             />
 
-            <Text style={styles.label}>Thời gian mong muốn</Text>
+            <Text style={[styles.label, labelThemeStyle]}>Thời gian mong muốn</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, inputThemeStyle]}
               placeholder="VD: Cuối tuần buổi tối, linh động"
+              placeholderTextColor={colors.textMuted}
               value={desiredTime} onChangeText={setDesiredTime}
             />
           </>
@@ -410,68 +563,89 @@ export default function PostScreen() {
         {/* Duration + Credit */}
         <View style={styles.row}>
           <View style={{ flex: 1, marginRight: 8 }}>
-            <Text style={styles.label}>Thời lượng</Text>
-            <TouchableOpacity style={styles.picker} onPress={() => setShowDurModal(true)}>
-              <Text style={styles.pickerText}>{selectedDur.label}</Text>
-              <Ionicons name="chevron-down" size={20} color={Colors.textMuted} />
+            <Text style={[styles.label, labelThemeStyle]}>Thời lượng</Text>
+            <TouchableOpacity
+              style={[styles.picker, { backgroundColor: colors.surfaceCard, borderColor: colors.outline }]}
+              onPress={() => setShowDurModal(true)}
+            >
+              <Text style={[styles.pickerText, { color: colors.onSurface }]}>{selectedDur.label}</Text>
+              <Ionicons name="chevron-down" size={20} color={colors.onSurfaceVariant} />
             </TouchableOpacity>
           </View>
           <View style={{ flex: 1, marginLeft: 8 }}>
-            <Text style={styles.label}>Time Credit</Text>
-            <View style={[styles.picker, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+            <Text style={[styles.label, labelThemeStyle]}>Time Credit</Text>
+            <View
+              style={[
+                styles.picker,
+                {
+                  backgroundColor: isDark ? 'rgba(245,158,11,0.14)' : '#FFFBEB',
+                  borderColor: isDark ? 'rgba(251,191,36,0.4)' : '#FDE68A',
+                },
+              ]}
+            >
               <View style={styles.creditValueRow}>
-                <Ionicons name="time-outline" size={17} color={Colors.accent} />
-                <Text style={[styles.pickerText, { color: Colors.accent, fontWeight: 'bold' }]}>{selectedDur.credit} TC</Text>
+                <Ionicons name="time-outline" size={17} color={isDark ? '#FBBF24' : '#B45309'} />
+                <Text style={[styles.pickerText, { color: isDark ? '#FBBF24' : '#B45309', fontWeight: 'bold' }]}>{selectedDur.credit} TC</Text>
               </View>
-              <Text style={{ fontSize: 11, color: Colors.textMuted }}>tự động</Text>
+              <Text style={{ fontSize: 11, color: isDark ? '#FDE68A' : '#92400E' }}>tự động</Text>
             </View>
           </View>
         </View>
 
         {/* Format */}
-        <Text style={styles.label}>Hình thức</Text>
+        <Text style={[styles.label, labelThemeStyle]}>Hình thức</Text>
         <View style={styles.formatRow}>
-          {Object.keys(FORMAT_MAP).map(f => (
-            <TouchableOpacity
-              key={f}
-              style={[styles.formatBtn, format === f && (activeTab === 'needHelp' ? styles.formatBtnActiveHelp : styles.formatBtnActiveSkill)]}
-              onPress={() => setFormat(f)}
-            >
-              <Text style={[styles.formatBtnText, format === f && { color: '#fff', fontWeight: 'bold' }]}>{f}</Text>
-            </TouchableOpacity>
-          ))}
+          {Object.keys(FORMAT_MAP).map(f => {
+            const selectedFmt = format === f;
+            const activeBg = activeTab === 'needHelp' ? colors.primary : '#0284C7';
+            const activeFg = activeTab === 'needHelp' ? colors.onPrimary : '#FFFFFF';
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[
+                  styles.formatBtn,
+                  { backgroundColor: colors.surfaceCard, borderColor: colors.outline },
+                  selectedFmt && { backgroundColor: activeBg, borderColor: activeBg },
+                ]}
+                onPress={() => setFormat(f)}
+              >
+                <Text style={[styles.formatBtnText, { color: selectedFmt ? activeFg : colors.onSurfaceVariant, fontWeight: selectedFmt ? '700' : '500' }]}>
+                  {f}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Region */}
-        <Text style={styles.label}>Khu vực</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="VD: TP.HCM, Hà Nội, Huế, Online toàn quốc"
-          value={region} onChangeText={setRegion}
+        <Text style={[styles.label, labelThemeStyle]}>Khu vực</Text>
+        <RegionPickerModal
+          value={region}
+          onSelect={setRegion}
         />
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
       {/* Footer */}
-      <View style={styles.footer}>
+      <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.outline }]}>
         <TouchableOpacity
           style={[styles.submitBtn,
-            activeTab === 'needHelp' ? { backgroundColor: Colors.primary } : { backgroundColor: '#38bdf8' },
+            activeTab === 'needHelp' ? { backgroundColor: colors.primary } : { backgroundColor: '#0284C7' },
             submitting && { opacity: 0.6 }
           ]}
           onPress={handleSubmit}
           disabled={submitting}
         >
           {submitting
-            ? <ActivityIndicator color="#fff" />
+            ? <ActivityIndicator color={activeTab === 'needHelp' ? colors.onPrimary : '#fff'} />
             : <View style={styles.submitContent}>
                 <Ionicons
                   name={editId ? 'save-outline' : activeTab === 'needHelp' ? 'search-outline' : 'add-circle-outline'}
                   size={19}
-                  color="#fff"
+                  color={activeTab === 'needHelp' ? colors.onPrimary : '#fff'}
                 />
-                <Text style={styles.submitBtnText}>
+                <Text style={[styles.submitBtnText, { color: activeTab === 'needHelp' ? colors.onPrimary : '#fff' }]}>
                   {editId ? 'Lưu thay đổi' : activeTab === 'needHelp' ? 'Đăng yêu cầu · AI tìm người' : 'Đăng kỹ năng'}
                 </Text>
               </View>
@@ -524,6 +698,18 @@ const styles = StyleSheet.create({
   creditValueRow:{ flexDirection: 'row', alignItems: 'center', gap: 5 },
   aiStatusRow:   { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
   aiStatusText:  { fontSize: 12, color: Colors.primary, fontStyle: 'italic' },
+  offlineHintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  offlineHintText: { fontSize: 12, fontWeight: '600' },
 
   row:           { flexDirection: 'row', marginTop: 4 },
 

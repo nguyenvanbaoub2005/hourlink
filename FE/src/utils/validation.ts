@@ -11,6 +11,9 @@ export const PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
 /** BE yêu cầu @Size(min = 6) cho password */
 export const PASSWORD_MIN_LENGTH = 6;
 
+/** Mã OTP đặt lại mật khẩu gồm đúng 6 chữ số */
+export const OTP_LENGTH = 6;
+
 /** Bỏ khoảng trắng, dấu chấm, gạch ngang người dùng gõ trong số điện thoại */
 export const normalizePhone = (raw: string): string => raw.replace(/[\s.\-()]/g, '');
 
@@ -48,4 +51,20 @@ export const validateConfirmPassword = (password: string, confirm: string): stri
   if (!confirm) return 'Vui lòng nhập lại mật khẩu';
   if (password !== confirm) return 'Mật khẩu nhập lại không khớp';
   return null;
+};
+
+export const validateOtp = (value: string): string | null => {
+  const otp = value.trim();
+  if (!otp) return 'Vui lòng nhập mã OTP';
+  if (!new RegExp(`^\\d{${OTP_LENGTH}}$`).test(otp)) {
+    return `Mã OTP phải gồm đúng ${OTP_LENGTH} chữ số`;
+  }
+  return null;
+};
+
+export const formatCountdown = (seconds: number): string => {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 };

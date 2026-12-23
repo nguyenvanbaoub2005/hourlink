@@ -19,6 +19,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.UUID;
 
 /**
@@ -186,6 +188,126 @@ public class WalletService {
                 releaseAmount, receiver.getId(), appointment.getId());
     }
 
+    /**
+     * Giải phóng Time Credit escrow một cách nguyên tử khi Admin phân xử tranh chấp.
+     * Bảo toàn bất biến sổ cái: (balance + heldAmount) == (totalEarned - totalUsed) cho cả hai ví.
+     */
+    @Transactional
+    public void resolveDisputeEscrow(
+            Appointment appointment,
+            UUID disputeId,
+            double refundAmount,
+            double payoutAmount,
+            String resolutionSummary) {
+        if (appointment == null || disputeId == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Thông tin tranh chấp không hợp lệ.");
+        }
+        if (!Double.isFinite(refundAmount) || !Double.isFinite(payoutAmount)
+                || refundAmount < 0.0 || payoutAmount < 0.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Số lượng Time Credit hoàn trả/chi trả không hợp lệ.");
+        }
+        double rawTotal = appointment.getTimeCreditAmount() != null ? appointment.getTimeCreditAmount() : 0.0;
+        if (!Double.isFinite(rawTotal) || rawTotal <= 0.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Số Time Credit tạm giữ của buổi hẹn không hợp lệ.");
+        }
+
+        BigDecimal totalBd = BigDecimal.valueOf(rawTotal).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal refundBd = BigDecimal.valueOf(refundAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal payoutBd = BigDecimal.valueOf(payoutAmount).setScale(2, RoundingMode.HALF_UP);
+        if (refundBd.add(payoutBd).subtract(totalBd).abs().compareTo(new BigDecimal("0.009")) > 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Tổng số Time Credit hoàn trả và chi trả phải bằng đúng số tiền đang tạm giữ của buổi hẹn.");
+        }
+
+        double total = totalBd.doubleValue();
+        double refund = refundBd.doubleValue();
+        double payout = payoutBd.doubleValue();
+
+        String refundKey = "DISPUTE_REFUND:" + disputeId;
+        String spendKey = "DISPUTE_SPEND:" + disputeId;
+        String payoutKey = "DISPUTE_PAYOUT:" + disputeId;
+        if (txRepository.existsByIdempotencyKey(refundKey)
+                || txRepository.existsByIdempotencyKey(spendKey)
+                || txRepository.existsByIdempotencyKey(payoutKey)) {
+            throw new AppException(ErrorCode.DISPUTE_ALREADY_RESOLVED);
+        }
+
+        User receiver = appointment.getReceiver();
+        User provider = appointment.getProvider();
+
+        // Khóa ví theo thứ tự UUID cố định để tránh deadlock khi xử lý đồng thời.
+        Wallet receiverWallet;
+        Wallet providerWallet;
+        if (receiver.getId().equals(provider.getId())) {
+            receiverWallet = getLockedWalletByUser(receiver);
+            providerWallet = receiverWallet;
+        } else if (receiver.getId().compareTo(provider.getId()) <= 0) {
+            receiverWallet = getLockedWalletByUser(receiver);
+            providerWallet = getLockedWalletByUser(provider);
+        } else {
+            providerWallet = getLockedWalletByUser(provider);
+            receiverWallet = getLockedWalletByUser(receiver);
+        }
+
+        double heldAvailable = round2(receiverWallet.getHeldAmount());
+        double releasedHeld = Math.min(total, Math.max(0.0, heldAvailable));
+        double deltaBalance = round2(releasedHeld - payout);
+        if (receiverWallet.getBalance() + deltaBalance < -0.009) {
+            throw new AppException(ErrorCode.INSUFFICIENT_CREDIT,
+                    "Số dư của người nhận không đủ để giải phóng tranh chấp.");
+        }
+
+        receiverWallet.setHeldAmount(round2(Math.max(0.0, heldAvailable - releasedHeld)));
+        receiverWallet.setBalance(round2(Math.max(0.0, receiverWallet.getBalance() + deltaBalance)));
+        receiverWallet.setTotalUsed(round2(receiverWallet.getTotalUsed() + payout));
+        walletRepository.save(receiverWallet);
+
+        String noteSuffix = (resolutionSummary != null && !resolutionSummary.isBlank())
+                ? " (" + resolutionSummary.trim() + ")"
+                : "";
+        if (refund > 0.0) {
+            recordDisputeTransaction(
+                    receiverWallet,
+                    appointment,
+                    disputeId,
+                    WalletTxType.REFUND,
+                    refund,
+                    receiverWallet.getBalance(),
+                    "Hoàn " + formatTc(refund) + " TC từ phân xử tranh chấp: " + appointment.getTitle() + noteSuffix,
+                    refundKey);
+        }
+        if (payout > 0.0) {
+            recordDisputeTransaction(
+                    receiverWallet,
+                    appointment,
+                    disputeId,
+                    WalletTxType.SPEND,
+                    payout,
+                    receiverWallet.getBalance(),
+                    "Thanh toán " + formatTc(payout) + " TC theo kết quả phân xử tranh chấp: "
+                            + appointment.getTitle() + noteSuffix,
+                    spendKey);
+
+            providerWallet.setBalance(round2(providerWallet.getBalance() + payout));
+            providerWallet.setTotalEarned(round2(providerWallet.getTotalEarned() + payout));
+            walletRepository.save(providerWallet);
+
+            recordDisputeTransaction(
+                    providerWallet,
+                    appointment,
+                    disputeId,
+                    WalletTxType.EARN,
+                    payout,
+                    providerWallet.getBalance(),
+                    "Nhận " + formatTc(payout) + " TC theo kết quả phân xử tranh chấp: "
+                            + appointment.getTitle() + noteSuffix,
+                    payoutKey);
+        }
+
+        log.info("DISPUTE ESCROW RESOLVED [{}] apt [{}]: refund={} TC, payout={} TC",
+                disputeId, appointment.getId(), refund, payout);
+    }
+
     // ─── 4. Internal helpers ──────────────────────────────────────────────────
 
     /** Tìm ví theo user; tự động tạo nếu chưa có (dành cho acc cũ). */
@@ -215,6 +337,36 @@ public class WalletService {
                 .description(description)
                 .build();
         return txRepository.save(tx);
+    }
+
+    private WalletTransaction recordDisputeTransaction(Wallet wallet,
+                                                       Appointment appointment,
+                                                       UUID disputeId,
+                                                       WalletTxType type,
+                                                       Double amount,
+                                                       Double balanceAfter,
+                                                       String description,
+                                                       String idempotencyKey) {
+        WalletTransaction tx = WalletTransaction.builder()
+                .wallet(wallet)
+                .appointment(appointment)
+                .type(type)
+                .amount(amount)
+                .balanceAfter(balanceAfter)
+                .description(description)
+                .referenceType("DISPUTE")
+                .referenceId(disputeId)
+                .idempotencyKey(idempotencyKey)
+                .build();
+        return txRepository.save(tx);
+    }
+
+    private static double round2(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private static String formatTc(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     // ─── 5. Community Hook (US-38) ────────────────────────────────────────────
@@ -270,6 +422,51 @@ public class WalletService {
                 .build();
         txRepository.save(transaction);
         return true;
+    }
+
+    /**
+     * Cộng thưởng nhiệm vụ tuần đúng một lần cho mỗi (user, questCode, periodKey).
+     * Khóa ví và dùng idempotency_key để chống cộng trùng và bảo toàn bất biến sổ cái:
+     * (balance + heldAmount) == (totalEarned - totalUsed).
+     */
+    @Transactional
+    public Wallet addQuestBonusCredit(
+            User user,
+            Double amount,
+            String description,
+            UUID claimId,
+            String questCode,
+            String periodKey) {
+        if (user == null || amount == null || !Double.isFinite(amount) || amount <= 0.0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Thông tin thưởng nhiệm vụ tuần không hợp lệ.");
+        }
+        String idempotencyKey = "QUEST_BONUS:" + user.getId() + ":" + questCode + ":" + periodKey;
+        Wallet wallet = walletRepository.findByUserIdForUpdate(user.getId())
+                .orElseGet(() -> initWallet(user));
+
+        if (txRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return wallet;
+        }
+
+        double bonus = round2(amount);
+        wallet.setBalance(round2(wallet.getBalance() + bonus));
+        wallet.setTotalEarned(round2(wallet.getTotalEarned() + bonus));
+        wallet = walletRepository.save(wallet);
+
+        WalletTransaction transaction = WalletTransaction.builder()
+                .wallet(wallet)
+                .type(WalletTxType.BONUS)
+                .amount(bonus)
+                .balanceAfter(wallet.getBalance())
+                .description(description)
+                .referenceType("WEEKLY_QUEST")
+                .referenceId(claimId)
+                .idempotencyKey(idempotencyKey)
+                .build();
+        txRepository.save(transaction);
+
+        log.info("QUEST BONUS: +{} TC → user [{}] ({}:{})", bonus, user.getId(), questCode, periodKey);
+        return wallet;
     }
 
     private User getCurrentUser() {

@@ -9,8 +9,7 @@ import {
   createColumnHelper as createHrColumnHelper,
 } from '@tanstack/react-table';
 import {
-  Search, Filter, ChevronLeft, ChevronRight,
-  ChevronsLeft, ChevronsRight, RotateCcw, Edit, Eye,
+  Search, Filter, ChevronRight, RotateCcw, Edit, Eye,
   BookOpen, Layers, HeartHandshake, Plus, Trash2,
 } from 'lucide-react';
 
@@ -25,6 +24,7 @@ import SkillFormModal from './components/SkillFormModal';
 import HelpRequestFormModal from './components/HelpRequestFormModal';
 import SkillActionModal from './components/SkillActionModal';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 
 import toast from 'react-hot-toast';
 
@@ -492,53 +492,6 @@ export default function SkillsPage() {
 
   const hrTable = useReactTable({ data: hrData, columns: hrColumns, getCoreRowModel: getCoreRowModel() });
 
-  // ── Pagination Renderers ───────────────────────────────────
-  const renderPagination = (
-    currentPage: number, 
-    totPages: number, 
-    setPageFn: (p: number | ((prev: number) => number)) => void
-  ) => {
-    const maxVisible = 5;
-    let startPage = Math.max(0, currentPage - Math.floor(maxVisible / 2));
-    let endPage = startPage + maxVisible - 1;
-    if (endPage >= totPages) { endPage = totPages - 1; startPage = Math.max(0, endPage - maxVisible + 1); }
-
-    const pages = Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i).map(i => (
-      <button
-        key={i}
-        onClick={() => setPageFn(i)}
-        className={`inline-flex items-center justify-center w-8 h-8 rounded-md text-sm font-medium transition ${
-          currentPage === i ? 'bg-primary text-white' : 'text-text-muted hover:bg-surface-2 hover:text-text'
-        }`}
-      >
-        {i + 1}
-      </button>
-    ));
-
-    return (
-      <div className="flex items-center justify-between mt-5 flex-wrap gap-4">
-        <p className="text-sm text-text-muted">
-          Trang <strong className="text-text">{currentPage + 1}</strong> / <strong className="text-text">{totPages}</strong>
-        </p>
-        <div className="flex items-center gap-1">
-          <button onClick={() => setPageFn(0)} disabled={currentPage === 0} className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted hover:bg-surface-2 disabled:opacity-30 transition">
-            <ChevronsLeft size={16} />
-          </button>
-          <button onClick={() => setPageFn(p => Math.max(0, (typeof p === 'number' ? p : p) - 1))} disabled={currentPage === 0} className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted hover:bg-surface-2 disabled:opacity-30 transition">
-            <ChevronLeft size={16} />
-          </button>
-          {pages}
-          <button onClick={() => setPageFn(p => Math.min(totPages - 1, (typeof p === 'number' ? p : p) + 1))} disabled={currentPage >= totPages - 1} className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted hover:bg-surface-2 disabled:opacity-30 transition">
-            <ChevronRight size={16} />
-          </button>
-          <button onClick={() => setPageFn(totPages - 1)} disabled={currentPage >= totPages - 1} className="inline-flex items-center justify-center w-8 h-8 rounded-md text-text-muted hover:bg-surface-2 disabled:opacity-30 transition">
-            <ChevronsRight size={16} />
-          </button>
-        </div>
-      </div>
-    );
-  };
-
   // ─── Render ────────────────────────────────────────────────
 
   return (
@@ -760,7 +713,15 @@ export default function SkillsPage() {
           </div>
 
           {/* Pagination */}
-          {totalPages > 1 && renderPagination(page, totalPages, setPage)}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            itemLabel="kỹ năng"
+            onPageChange={setPage}
+            variant="inline"
+            hideIfEmpty
+          />
         </div>
       )}
 
@@ -924,7 +885,15 @@ export default function SkillsPage() {
           </div>
 
           {/* Pagination */}
-          {hrTotalPages > 1 && renderPagination(hrPage, hrTotalPages, setHrPage)}
+          <Pagination
+            page={hrPage}
+            totalPages={hrTotalPages}
+            totalElements={hrTotalElements}
+            itemLabel="yêu cầu"
+            onPageChange={setHrPage}
+            variant="inline"
+            hideIfEmpty
+          />
         </div>
       )}
 

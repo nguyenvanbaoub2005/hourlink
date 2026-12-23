@@ -1,15 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import CommunityApi from '@api/community';
 import type { ActivityResponse } from '@types';
 import { useAuthStore } from '@store/authStore';
 import { openCommunityChat } from '@utils/chatNav';
+import { safeGoBack } from '@utils/navigation';
 
 export default function ActivityDetailScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { user } = useAuthStore();
@@ -24,7 +29,7 @@ export default function ActivityDetailScreen() {
       setActivity(res.data?.data);
     } catch (e) {
       Alert.alert('Lỗi', 'Không thể tải chi tiết hoạt động.');
-      router.back();
+      safeGoBack(router, '/(tabs)/home');
     } finally {
       setLoading(false);
     }
@@ -89,7 +94,7 @@ export default function ActivityDetailScreen() {
   if (loading || !activity) {
     return (
       <SafeAreaView style={styles.center} edges={['top']}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </SafeAreaView>
     );
   }
@@ -97,8 +102,8 @@ export default function ActivityDetailScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi Tiết Hoạt Động</Text>
         <View style={{ width: 24 }} />
@@ -129,7 +134,7 @@ export default function ActivityDetailScreen() {
               )}
             </View>
             {!isOrganizer && activity.registered && (
-              <Ionicons name="chatbubble-ellipses-outline" size={21} color={Colors.primary} />
+              <Ionicons name="chatbubble-ellipses-outline" size={21} color={colors.primary} />
             )}
           </TouchableOpacity>
           {!isOrganizer && (
@@ -141,12 +146,12 @@ export default function ActivityDetailScreen() {
               accessibilityLabel={activity.organizerFollowed ? 'Bỏ theo dõi tổ chức' : 'Theo dõi tổ chức'}
             >
               {followLoading
-                ? <ActivityIndicator size="small" color={Colors.primary} />
+                ? <ActivityIndicator size="small" color={colors.primary} />
                 : <>
                     <Ionicons
                       name={activity.organizerFollowed ? 'checkmark' : 'person-add-outline'}
                       size={17}
-                      color={Colors.primary}
+                      color={colors.primary}
                     />
                     <Text style={styles.followText}>{activity.organizerFollowed ? 'Đang theo dõi' : 'Theo dõi'}</Text>
                   </>}
@@ -156,7 +161,7 @@ export default function ActivityDetailScreen() {
 
         <View style={styles.infoBox}>
           <View style={styles.infoRow}>
-            <Ionicons name="calendar-outline" size={20} color={Colors.primary} style={styles.infoIcon} />
+            <Ionicons name="calendar-outline" size={20} color={colors.primary} style={styles.infoIcon} />
             <View>
               <Text style={styles.infoLabel}>Thời gian</Text>
               <Text style={styles.infoVal}>{new Date(activity.startTime).toLocaleString('vi-VN')}</Text>
@@ -164,7 +169,7 @@ export default function ActivityDetailScreen() {
           </View>
           
           <View style={styles.infoRow}>
-            <Ionicons name="location-outline" size={20} color={Colors.primary} style={styles.infoIcon} />
+            <Ionicons name="location-outline" size={20} color={colors.primary} style={styles.infoIcon} />
             <View>
               <Text style={styles.infoLabel}>Địa điểm</Text>
               <Text style={styles.infoVal}>{activity.location || 'Chưa cập nhật'}</Text>
@@ -172,7 +177,7 @@ export default function ActivityDetailScreen() {
           </View>
           
           <View style={styles.infoRow}>
-            <Ionicons name="people-outline" size={20} color={Colors.primary} style={styles.infoIcon} />
+            <Ionicons name="people-outline" size={20} color={colors.primary} style={styles.infoIcon} />
             <View>
               <Text style={styles.infoLabel}>Số lượng đã đăng ký</Text>
               <Text style={styles.infoVal}>{activity.registeredCount} / {activity.maxParticipants || 'Không giới hạn'}</Text>
@@ -180,10 +185,10 @@ export default function ActivityDetailScreen() {
           </View>
 
           <View style={styles.infoRow}>
-            <Ionicons name="gift-outline" size={20} color="#D97706" style={styles.infoIcon} />
+            <Ionicons name="gift-outline" size={20} color={isDark ? '#FBBF24' : '#D97706'} style={styles.infoIcon} />
             <View>
               <Text style={styles.infoLabel}>Credit dự kiến</Text>
-              <Text style={[styles.infoVal, { color: '#D97706', fontWeight: 'bold' }]}>{activity.creditReward} TC dự kiến</Text>
+              <Text style={[styles.infoVal, { color: isDark ? '#FBBF24' : '#D97706', fontWeight: 'bold' }]}>{activity.creditReward} TC dự kiến</Text>
               <Text style={styles.creditHelper}>Thực nhận theo quy đổi 1 giờ xác nhận = 1 TC</Text>
             </View>
           </View>
@@ -217,7 +222,7 @@ export default function ActivityDetailScreen() {
               {actionLoading ? <ActivityIndicator color="#fff" /> : (
                 <View style={styles.buttonContent}>
                   {new Date(activity.endTime) <= new Date() && <Ionicons name="camera-outline" size={19} color="#FFFFFF" />}
-                  <Text style={styles.actionBtnText}>
+                  <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>
                     {new Date(activity.endTime) <= new Date() ? 'Gửi / cập nhật minh chứng' : 'Hủy đăng ký'}
                   </Text>
                 </View>
@@ -229,7 +234,7 @@ export default function ActivityDetailScreen() {
               onPress={handleRegister}
               disabled={actionLoading || activity.status !== 'OPEN'}
             >
-              {actionLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.actionBtnText}>Đăng ký tham gia</Text>}
+              {actionLoading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.actionBtnText}>Đăng ký tham gia</Text>}
             </TouchableOpacity>
           )
         )}
@@ -241,7 +246,7 @@ export default function ActivityDetailScreen() {
               params: { targetId: activity.id, targetType: 'CONTENT' },
             } as any)}
           >
-            <Ionicons name="flag-outline" size={18} color={Colors.danger} />
+            <Ionicons name="flag-outline" size={18} color={colors.danger} />
             <Text style={styles.reportBtnText}>Báo cáo nội dung</Text>
           </TouchableOpacity>
         )}
@@ -250,46 +255,46 @@ export default function ActivityDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bgScreen },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   
   content: { padding: Spacing.md },
-  title: { fontSize: 22, fontWeight: 'bold', color: Colors.textPrimary, marginBottom: 16 },
+  title: { fontSize: 22, fontWeight: 'bold', color: colors.textPrimary, marginBottom: 16 },
   
   orgRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
   orgChat: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
-  avatarLetter: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
+  avatarLetter: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' },
   orgText: { flex: 1 },
-  orgName: { fontSize: 16, fontWeight: '500', color: Colors.textPrimary },
-  chatLabel: { color: Colors.primary, fontSize: 12, marginTop: 3 },
-  followButton: { minHeight: 38, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, backgroundColor: '#FFFFFF' },
-  followButtonActive: { borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' },
-  followText: { color: Colors.primary, fontSize: 12, fontWeight: '700' },
+  orgName: { fontSize: 16, fontWeight: '500', color: colors.textPrimary },
+  chatLabel: { color: colors.primary, fontSize: 12, marginTop: 3 },
+  followButton: { minHeight: 38, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, backgroundColor: colors.surfaceCard },
+  followButtonActive: { borderColor: isDark ? 'rgba(52,211,153,0.4)' : '#A7F3D0', backgroundColor: isDark ? 'rgba(16,185,129,0.14)' : '#ECFDF5' },
+  followText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   
-  infoBox: { backgroundColor: '#fff', borderRadius: Radius.md, padding: Spacing.md, borderWidth: 1, borderColor: Colors.border, marginBottom: 24 },
+  infoBox: { backgroundColor: colors.surfaceCard, borderRadius: Radius.md, padding: Spacing.md, borderWidth: 1, borderColor: colors.border, marginBottom: 24 },
   infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   infoIcon: { marginRight: 12, width: 24, textAlign: 'center' },
-  infoLabel: { fontSize: 12, color: Colors.textMuted, marginBottom: 2 },
-  infoVal: { fontSize: 15, fontWeight: '500', color: Colors.textPrimary },
-  creditHelper: { color: Colors.textMuted, fontSize: 12, marginTop: 3 },
+  infoLabel: { fontSize: 12, color: colors.textMuted, marginBottom: 2 },
+  infoVal: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  creditHelper: { color: colors.textMuted, fontSize: 12, marginTop: 3 },
   
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary, marginBottom: 8 },
-  desc: { fontSize: 15, color: Colors.textSecondary, lineHeight: 24 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary, marginBottom: 8 },
+  desc: { fontSize: 15, color: colors.textSecondary, lineHeight: 24 },
 
-  bottomBar: { padding: Spacing.md, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: Colors.border },
-  actionBtn: { backgroundColor: Colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
-  actionBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  bottomBar: { padding: Spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  actionBtn: { backgroundColor: colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
+  actionBtnText: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' },
   evidenceBtn: { backgroundColor: '#0D9488' },
   buttonContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reportBtn: { marginTop: 10, padding: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  reportBtnText: { color: Colors.danger, fontSize: 14, fontWeight: '600' },
+  reportBtnText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
   organizerActions: { flexDirection: 'row', gap: 10 },
   flexBtn: { flex: 1 },
-  editBtn: { borderWidth: 1, borderColor: Colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
-  editBtnText: { color: Colors.primary, fontSize: 15, fontWeight: 'bold' }
+  editBtn: { borderWidth: 1, borderColor: colors.primary, padding: 14, borderRadius: Radius.md, alignItems: 'center' },
+  editBtnText: { color: colors.primary, fontSize: 15, fontWeight: 'bold' }
 });

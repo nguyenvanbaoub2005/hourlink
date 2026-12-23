@@ -4,6 +4,7 @@ import type {
   PagedResponse,
   AppointmentItem, 
   CreateAppointmentPayload, 
+  CreateFollowUpAppointmentPayload,
   RespondAppointmentPayload, 
   VerifyCodePayload, 
   ConfirmCompletionPayload,
@@ -18,6 +19,9 @@ const AppointmentApi = {
   create: (data: CreateAppointmentPayload) => 
     api.post<ApiResponse<AppointmentItem>>('/appointment', data),
 
+  createFollowUp: (id: string, data: CreateFollowUpAppointmentPayload) =>
+    api.post<ApiResponse<AppointmentItem>>(`/appointment/${id}/follow-up`, data),
+
   getMyAppointments: (tab: string = 'ALL', page: number = 0, size: number = 20) => 
     api.get<ApiResponse<PagedResponse<AppointmentItem>>>('/appointment', { params: { tab, page, size } }),
 
@@ -26,6 +30,9 @@ const AppointmentApi = {
 
   respond: (id: string, data: RespondAppointmentPayload) => 
     api.put<ApiResponse<AppointmentItem>>(`/appointment/${id}/respond`, data),
+
+  generateMeetingRoom: (id: string) =>
+    api.post<ApiResponse<AppointmentItem>>(`/appointment/${id}/generate-meeting-room`),
 
   generateVerification: (id: string) => 
     api.post<ApiResponse<AppointmentVerificationItem>>(`/appointment/${id}/generate-verification`),

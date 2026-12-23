@@ -2,7 +2,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import {
   LayoutDashboard, Users, Wrench, Flag,
-  Wallet, CalendarDays, Users2, LogOut, X
+  Wallet, CalendarDays, ClipboardCheck, Users2,
+  ScrollText, Megaphone, LogOut, X
 } from 'lucide-react';
 import LogoIcon from '@/components/ui/LogoIcon';
 import { useAuthStore } from '@/store/authStore';
@@ -16,8 +17,14 @@ const mainNavItems = [
   { label: 'Kỹ năng',        icon: Wrench,       to: '/skills' },
   { label: 'Báo cáo',        icon: Flag,         to: '/reports',      badge: true },
   { label: 'Ví Time Credit',  icon: Wallet,       to: '/wallet' },
-  { label: 'Lịch hẹn',       icon: CalendarDays, to: '/appointments' },
-  { label: 'Cộng đồng',      icon: Users2,       to: '/community' },
+  { label: 'Lịch hẹn',       icon: CalendarDays,   to: '/appointments' },
+  { label: 'Bài tập',        icon: ClipboardCheck, to: '/assignments' },
+  { label: 'Cộng đồng',      icon: Users2,         to: '/community' },
+];
+
+const opsNavItems = [
+  { label: 'Nhật ký kiểm toán',   icon: ScrollText, to: '/audit-logs' },
+  { label: 'Thông báo hệ thống', icon: Megaphone,  to: '/broadcasts' },
 ];
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -27,7 +34,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     'border-l-[3px]',
     isActive
       ? 'bg-primary/[0.12] text-primary border-primary'
-      : 'text-text-muted hover:bg-black/[0.03] hover:text-text border-transparent',
+      : 'text-text-muted hover:bg-surface-hover hover:text-text border-transparent',
   ].join(' ');
 
 const sectionLabel = 'text-[11px] font-bold uppercase tracking-[0.05em] text-text-muted px-5 py-2.5 pb-1.5';
@@ -91,6 +98,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         <p className={`${sectionLabel} mt-2`}>Quản lý</p>
         {mainNavItems.map((item) => (
+          <NavLink key={item.to} to={item.to} className={navLinkClass}>
+            <item.icon className="w-[18px] shrink-0" size={18} />
+            {item.label}
+          </NavLink>
+        ))}
+
+        <p className={`${sectionLabel} mt-2`}>Vận hành</p>
+        {opsNavItems.map((item) => (
           <NavLink key={item.to} to={item.to} className={navLinkClass}>
             <item.icon className="w-[18px] shrink-0" size={18} />
             {item.label}

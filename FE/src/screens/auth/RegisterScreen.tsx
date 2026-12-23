@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Fonts, Spacing, Radius } from '@constants/Colors';
+import { Fonts, Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AuthApi from '@api/auth';
@@ -16,6 +18,7 @@ import {
   validatePassword,
   validatePhone,
 } from '@utils/validation';
+import { safeGoBack } from '@utils/navigation';
 
 type FormField = 'fullName' | 'email' | 'phone' | 'password' | 'confirmPassword';
 type FormErrors = Partial<Record<FormField, string>>;
@@ -27,6 +30,8 @@ const ERROR_CODE_FIELD: Record<number, FormField> = {
 };
 
 export default function RegisterScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -138,7 +143,7 @@ export default function RegisterScreen() {
   };
 
   const goBack = () => {
-    router.back();
+    safeGoBack(router, '/(auth)/login');
   };
 
   // Nút vẫn bấm được khi chưa tick điều khoản để hiện thông báo giải thích lý do
@@ -157,7 +162,7 @@ export default function RegisterScreen() {
         >
 
           <TouchableOpacity onPress={goBack} style={styles.backButton}>
-            <Feather name="chevron-left" size={24} color={Colors.textPrimary} />
+            <Feather name="chevron-left" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
 
           <View style={styles.titleContainer}>
@@ -170,11 +175,11 @@ export default function RegisterScreen() {
             {/* Họ và tên */}
             <Text style={styles.label}>Họ và tên</Text>
             <View style={[styles.inputContainer, errors.fullName && styles.inputContainerError]}>
-              <Feather name="user" size={20} color={Colors.textMuted} style={styles.inputIcon} />
+              <Feather name="user" size={20} color={colors.textMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="Nguyễn Văn Việt"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={fullName}
                 onChangeText={(text) => { setFullName(text); clearError('fullName'); }}
                 autoCapitalize="words"
@@ -187,11 +192,11 @@ export default function RegisterScreen() {
             {/* Email */}
             <Text style={[styles.label, { marginTop: Spacing.md }]}>Email</Text>
             <View style={[styles.inputContainer, errors.email && styles.inputContainerError]}>
-              <Feather name="mail" size={20} color={Colors.textMuted} style={styles.inputIcon} />
+              <Feather name="mail" size={20} color={colors.textMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="example@email.com"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={email}
                 onChangeText={(text) => { setEmail(text); clearError('email'); }}
                 keyboardType="email-address"
@@ -209,11 +214,11 @@ export default function RegisterScreen() {
               Số điện thoại <Text style={styles.optionalText}>(không bắt buộc)</Text>
             </Text>
             <View style={[styles.inputContainer, errors.phone && styles.inputContainerError]}>
-              <Feather name="phone" size={20} color={Colors.textMuted} style={styles.inputIcon} />
+              <Feather name="phone" size={20} color={colors.textMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="0901234567"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={phone}
                 onChangeText={(text) => { setPhone(text); clearError('phone'); }}
                 keyboardType="phone-pad"
@@ -226,11 +231,11 @@ export default function RegisterScreen() {
             {/* Mật khẩu */}
             <Text style={[styles.label, { marginTop: Spacing.md }]}>Mật khẩu</Text>
             <View style={[styles.inputContainer, errors.password && styles.inputContainerError]}>
-              <Feather name="lock" size={20} color={Colors.textMuted} style={styles.inputIcon} />
+              <Feather name="lock" size={20} color={colors.textMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="Ít nhất 6 ký tự"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={password}
                 onChangeText={(text) => { setPassword(text); clearError('password'); clearError('confirmPassword'); }}
                 secureTextEntry={!showPassword}
@@ -239,7 +244,7 @@ export default function RegisterScreen() {
                 editable={!loading}
               />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
-                <Feather name={showPassword ? "eye" : "eye-off"} size={20} color={Colors.textMuted} />
+                <Feather name={showPassword ? "eye" : "eye-off"} size={20} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
             {!!errors.password && <Text style={styles.errorText}>{errors.password}</Text>}
@@ -247,11 +252,11 @@ export default function RegisterScreen() {
             {/* Nhập lại mật khẩu */}
             <Text style={[styles.label, { marginTop: Spacing.md }]}>Nhập lại mật khẩu</Text>
             <View style={[styles.inputContainer, errors.confirmPassword && styles.inputContainerError]}>
-              <Feather name="lock" size={20} color={Colors.textMuted} style={styles.inputIcon} />
+              <Feather name="lock" size={20} color={colors.textMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="Nhập lại mật khẩu"
-                placeholderTextColor={Colors.textMuted}
+                placeholderTextColor={colors.textMuted}
                 value={confirmPassword}
                 onChangeText={(text) => { setConfirmPassword(text); clearError('confirmPassword'); }}
                 secureTextEntry={!showConfirmPassword}
@@ -262,7 +267,7 @@ export default function RegisterScreen() {
                 editable={!loading}
               />
               <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
-                <Feather name={showConfirmPassword ? "eye" : "eye-off"} size={20} color={Colors.textMuted} />
+                <Feather name={showConfirmPassword ? "eye" : "eye-off"} size={20} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
             {!!errors.confirmPassword && <Text style={styles.errorText}>{errors.confirmPassword}</Text>}
@@ -279,7 +284,7 @@ export default function RegisterScreen() {
                 accessibilityLabel="Đồng ý với điều khoản và chính sách quyền riêng tư"
               >
                 <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
-                  {agreed && <Feather name="check" size={14} color="#FFF" />}
+                  {agreed && <Feather name="check" size={14} color={colors.onPrimary} />}
                 </View>
               </TouchableOpacity>
               <Text style={styles.checkboxText}>
@@ -307,7 +312,7 @@ export default function RegisterScreen() {
               activeOpacity={0.8}
             >
               {loading ? (
-                <ActivityIndicator color="#FFF" />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
                 <Text style={styles.registerButtonText}>Đăng ký</Text>
               )}
@@ -327,10 +332,10 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.bgLight,
+    backgroundColor: colors.bgScreen,
   },
   scrollContent: {
     flexGrow: 1,
@@ -350,13 +355,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontFamily: Fonts.bold,
     marginBottom: Spacing.xs,
   },
   subtitle: {
     fontSize: 15,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontFamily: Fonts.regular,
   },
   formContainer: {
@@ -364,13 +369,13 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontFamily: Fonts.medium,
     marginBottom: Spacing.sm,
     fontWeight: '600',
   },
   optionalText: {
-    color: Colors.textMuted,
+    color: colors.textMuted,
     fontWeight: '400',
     fontSize: 13,
   },
@@ -378,16 +383,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.md,
     height: 52,
-    backgroundColor: Colors.bgInput,
+    backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard,
   },
   inputContainerError: {
-    borderColor: Colors.danger,
+    borderColor: colors.danger,
   },
   errorText: {
-    color: Colors.danger,
+    color: colors.danger,
     fontSize: 13,
     marginTop: Spacing.xs,
     fontFamily: Fonts.regular,
@@ -398,7 +403,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: '100%',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontFamily: Fonts.regular,
     fontSize: 15,
   },
@@ -418,39 +423,39 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     marginRight: Spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 2,
-    backgroundColor: Colors.bgInput,
+    backgroundColor: isDark ? colors.surfaceContainer : colors.surfaceCard,
   },
   checkboxChecked: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   checkboxText: {
     flex: 1,
     fontSize: 14,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   linkText: {
-    color: Colors.secondary,
+    color: colors.secondary,
     fontWeight: '600',
   },
   registerButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     height: 52,
     borderRadius: Radius.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
   registerButtonDisabled: {
-    backgroundColor: '#86EFAC', // Lighter green for disabled state
+    opacity: 0.5,
   },
   registerButtonText: {
-    color: '#FFF',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: 'bold',
     fontFamily: Fonts.bold,
@@ -462,11 +467,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
   },
   loginText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 15,
   },
   loginLink: {
-    color: Colors.secondary,
+    color: colors.secondary,
     fontSize: 15,
     fontWeight: 'bold',
   }

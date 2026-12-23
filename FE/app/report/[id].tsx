@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '@constants/Colors';
+import { Radius, Spacing } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import ReportApi from '@api/report';
 import ChatApi from '@api/chat';
+import { safeGoBack } from '@utils/navigation';
 import type { MessageReport, Report, TrackedReport } from '@types';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -18,13 +21,18 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function ReportDetailScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const { id, source } = useLocalSearchParams<{ id: string; source?: 'REPORT' | 'MESSAGE' }>();
   const [report, setReport] = useState<TrackedReport | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     const load = async () => {
       try {
         if (source === 'MESSAGE') {
@@ -57,14 +65,14 @@ export default function ReportDetailScreen() {
   }, [id, source]);
 
   if (loading) {
-    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></SafeAreaView>;
+    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></SafeAreaView>;
   }
 
   if (!report) {
     return (
       <SafeAreaView style={styles.center}>
         <Text style={styles.muted}>Không tìm thấy báo cáo.</Text>
-        <TouchableOpacity onPress={() => router.back()}><Text style={styles.link}>Quay lại</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/report/my-reports')}><Text style={styles.link}>Quay lại</Text></TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -72,7 +80,7 @@ export default function ReportDetailScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/report/my-reports')}><Ionicons name="arrow-back" size={24} color={colors.textPrimary} /></TouchableOpacity>
         <Text style={styles.headerTitle}>Chi Tiết Báo Cáo</Text>
         <View style={{ width: 24 }} />
       </View>
@@ -82,12 +90,12 @@ export default function ReportDetailScreen() {
           <Text style={styles.statusValue}>{STATUS_LABELS[report.status] || report.status}</Text>
         </View>
         <View style={styles.card}>
-          <Row label="Loại đối tượng" value={report.targetType === 'USER' ? 'Người dùng' : report.targetType === 'MESSAGE' ? 'Tin nhắn' : 'Nội dung'} />
-          {report.targetLabel && <Row label="Người bị báo cáo" value={report.targetLabel} />}
-          <Row label="Lý do" value={report.reason} />
-          <Row label="Ngày gửi" value={new Date(report.createdAt).toLocaleString('vi-VN')} />
-          <Row label="Mô tả" value={report.description || 'Không có mô tả'} />
-          {report.evidence && <Row label="Bằng chứng" value={report.evidence} />}
+          <Row label="Loại đối tượng" value={report.targetType === 'USER' ? 'Người dùng' : report.targetType === 'MESSAGE' ? 'Tin nhắn' : 'Nội dung'} styles={styles} />
+          {report.targetLabel && <Row label="Người bị báo cáo" value={report.targetLabel} styles={styles} />}
+          <Row label="Lý do" value={report.reason} styles={styles} />
+          <Row label="Ngày gửi" value={new Date(report.createdAt).toLocaleString('vi-VN')} styles={styles} />
+          <Row label="Mô tả" value={report.description || 'Không có mô tả'} styles={styles} />
+          {report.evidence && <Row label="Bằng chứng" value={report.evidence} styles={styles} />}
         </View>
         {report.adminNote && (
           <View style={styles.noteCard}>
@@ -100,26 +108,26 @@ export default function ReportDetailScreen() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, styles }: { label: string; value: string; styles: ReturnType<typeof createStyles> }) {
   return <View style={styles.row}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC', gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgScreen, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   content: { padding: Spacing.md, gap: Spacing.md },
-  statusCard: { padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
-  statusCaption: { fontSize: 13, color: Colors.textSecondary },
-  statusValue: { marginTop: 4, fontSize: 19, fontWeight: 'bold', color: Colors.primary },
-  card: { backgroundColor: '#fff', borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.border },
-  row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  label: { fontSize: 12, color: Colors.textMuted, marginBottom: 4 },
-  value: { fontSize: 15, color: Colors.textPrimary, lineHeight: 22 },
-  noteCard: { padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0' },
-  noteTitle: { fontWeight: 'bold', color: '#166534', marginBottom: 6 },
-  noteText: { color: '#166534', lineHeight: 21 },
-  muted: { color: Colors.textMuted },
-  link: { color: Colors.primary, fontWeight: '600' },
+  statusCard: { padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#EFF6FF', borderWidth: 1, borderColor: isDark ? 'rgba(96,165,250,0.35)' : '#BFDBFE' },
+  statusCaption: { fontSize: 13, color: colors.textSecondary },
+  statusValue: { marginTop: 4, fontSize: 19, fontWeight: 'bold', color: colors.primary },
+  card: { backgroundColor: colors.surfaceCard, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: colors.border },
+  row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  label: { fontSize: 12, color: colors.textMuted, marginBottom: 4 },
+  value: { fontSize: 15, color: colors.textPrimary, lineHeight: 22 },
+  noteCard: { padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: isDark ? 'rgba(16,185,129,0.14)' : '#F0FDF4', borderWidth: 1, borderColor: isDark ? 'rgba(52,211,153,0.35)' : '#BBF7D0' },
+  noteTitle: { fontWeight: 'bold', color: isDark ? '#6EE7B7' : '#166534', marginBottom: 6 },
+  noteText: { color: isDark ? '#A7F3D0' : '#166534', lineHeight: 21 },
+  muted: { color: colors.textMuted },
+  link: { color: colors.primary, fontWeight: '600' },
 });

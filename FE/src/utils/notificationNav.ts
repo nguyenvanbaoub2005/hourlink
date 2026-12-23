@@ -45,6 +45,8 @@ export function notificationTarget(
     'APPOINTMENT_CANCELLED',
     'APPOINTMENT_RESCHEDULED',
     'APPOINTMENT_COMPLETED',
+    'APPOINTMENT_DISPUTED',
+    'APPOINTMENT_DISPUTE_RESOLVED',
     'APPOINTMENT_REMINDER',
   ].includes(type)) {
     return referenceId
@@ -59,7 +61,24 @@ export function notificationTarget(
   }
 
   if (type === 'WALLET_ADJUSTED') {
-    return { pathname: '/(tabs)/wallet' };
+    return { pathname: '/profile/wallet' };
+  }
+
+  if (type === 'NEW_RATING') {
+    return { pathname: '/profile/reputation' };
+  }
+
+  if ([
+    'ASSIGNMENT_ASSIGNED',
+    'ASSIGNMENT_SUBMITTED',
+    'ASSIGNMENT_GRADED',
+    'ASSIGNMENT_DEADLINE_EXTENDED',
+    'ASSIGNMENT_DUE_SOON',
+    'ASSIGNMENT_OVERDUE',
+  ].includes(type)) {
+    return referenceId
+      ? { pathname: '/assignment/[id]', params: { id: referenceId } }
+      : { pathname: '/profile/assignments' };
   }
 
   // Loại chưa hỗ trợ điều hướng riêng → về danh sách thông báo

@@ -52,6 +52,12 @@ public enum NotificationType {
     /** Hoàn thành lịch hẹn */
     APPOINTMENT_COMPLETED,
 
+    /** Buổi hẹn phát sinh tranh chấp */
+    APPOINTMENT_DISPUTED,
+
+    /** Quản trị viên đã phân xử tranh chấp buổi hẹn */
+    APPOINTMENT_DISPUTE_RESOLVED,
+
     /** Người dùng được xác nhận tham gia hoạt động và cộng Time Credit */
     COMMUNITY_CREDIT_AWARDED,
 
@@ -66,4 +72,25 @@ public enum NotificationType {
 
     /** Tổ chức đang theo dõi tạo hoạt động cộng đồng mới */
     COMMUNITY_NEW_ACTIVITY,
+
+    /** Mentor giao bài tập mới cho buổi học */
+    ASSIGNMENT_ASSIGNED,
+
+    /** Học viên nộp bài tập (hoặc nộp lại) */
+    ASSIGNMENT_SUBMITTED,
+
+    /** Mentor đã chấm điểm hoặc cập nhật lại điểm bài tập */
+    ASSIGNMENT_GRADED,
+
+    /** Mentor gia hạn hạn nộp hoặc cấp thêm lượt nộp bài */
+    ASSIGNMENT_DEADLINE_EXTENDED,
+
+    /** Nhắc bài tập sắp đến hạn nộp (trước 24h hoặc 2h) */
+    ASSIGNMENT_DUE_SOON,
+
+    /** Thông báo bài tập đã quá hạn nộp */
+    ASSIGNMENT_OVERDUE,
+
+    /** Thông báo toàn hệ thống do Quản trị viên gửi */
+    SYSTEM_BROADCAST,
 }

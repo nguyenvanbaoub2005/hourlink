@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius } from '@constants/Colors';
+import { Spacing, Radius } from '@constants/Colors';
+import { useTheme } from '@theme/ThemeContext';
+import type { ColorScheme } from '@theme/colors';
 import ReportApi, { ReportRequest } from '@api/report';
+import { safeGoBack } from '@utils/navigation';
 
 const REASONS = [
   { value: 'SPAM', label: 'Spam hoặc quảng cáo rác' },
@@ -16,6 +18,8 @@ const REASONS = [
 ];
 
 export default function CreateReportScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const router = useRouter();
   const { targetId, targetType } = useLocalSearchParams<{ targetId: string; targetType: string }>();
 
@@ -62,7 +66,7 @@ export default function CreateReportScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack(router, '/(tabs)/home')} style={styles.backBtn}>
           <Text style={styles.backText}>Đóng</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gửi Báo Cáo</Text>
@@ -90,7 +94,7 @@ export default function CreateReportScreen() {
         <TextInput
           style={[styles.input, styles.textArea]}
           placeholder="Hãy mô tả rõ hơn về vấn đề bạn gặp phải..."
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
           multiline
           numberOfLines={4}
           value={description}
@@ -101,7 +105,7 @@ export default function CreateReportScreen() {
         <TextInput
           style={styles.input}
           placeholder="https://..."
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
           value={evidenceUrls}
           onChangeText={setEvidenceUrls}
         />
@@ -115,7 +119,7 @@ export default function CreateReportScreen() {
           disabled={submitting}
         >
           {submitting ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.submitBtnText}>Gửi Báo Cáo</Text>
           )}
@@ -125,49 +129,49 @@ export default function CreateReportScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+const createStyles = (colors: ColorScheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgScreen },
   header: { 
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', 
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, 
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border 
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border 
   },
   backBtn: { width: 50 },
-  backText: { color: Colors.primary, fontSize: 16 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.textPrimary },
+  backText: { color: colors.primary, fontSize: 16 },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.textPrimary },
   
   content: { padding: Spacing.lg },
-  label: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary, marginBottom: Spacing.sm, marginTop: Spacing.sm },
+  label: { fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginBottom: Spacing.sm, marginTop: Spacing.sm },
   
   reasonWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: Spacing.md },
   reasonOption: { 
     paddingHorizontal: 12, paddingVertical: 8, 
-    borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border, 
-    backgroundColor: '#fff' 
+    borderRadius: Radius.md, borderWidth: 1, borderColor: colors.border, 
+    backgroundColor: colors.surfaceCard 
   },
-  reasonOptionActive: { borderColor: Colors.primary, backgroundColor: '#EFF6FF' },
-  reasonText: { color: Colors.textSecondary, fontSize: 14 },
-  reasonTextActive: { color: Colors.primary, fontWeight: '500' },
+  reasonOptionActive: { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(16,185,129,0.16)' : '#ECFDF5' },
+  reasonText: { color: colors.textSecondary, fontSize: 14 },
+  reasonTextActive: { color: colors.primary, fontWeight: '600' },
   
   input: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: Radius.md,
     padding: Spacing.md,
     fontSize: 15,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.lg
   },
   textArea: { height: 100, textAlignVertical: 'top' },
 
-  footer: { padding: Spacing.lg, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: Colors.border },
+  footer: { padding: Spacing.lg, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   submitBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: 14,
     borderRadius: Radius.lg,
     alignItems: 'center'
   },
-  submitBtnDisabled: { backgroundColor: '#93C5FD' },
-  submitBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' }
+  submitBtnDisabled: { opacity: 0.55 },
+  submitBtnText: { color: colors.onPrimary, fontSize: 16, fontWeight: 'bold' }
 });

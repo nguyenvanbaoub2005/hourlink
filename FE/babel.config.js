@@ -19,9 +19,15 @@ module.exports = function (api) {
             '@types': './src/types',
             '@utils': './src/utils',
             '@constants': './src/constants',
+            '@theme': './src/theme',
+            '@offline': './src/offline',
+            '@domain': './src/domain',
+            '@data': './src/data',
+            '@di': './src/di',
           },
         },
       ],
+      'react-native-reanimated/plugin',
     ],
   };
 };
