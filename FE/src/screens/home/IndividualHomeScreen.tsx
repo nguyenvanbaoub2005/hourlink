@@ -29,6 +29,10 @@ import {
   saveAppointmentsToLocal,
   getLocalAppointments,
 } from '../../offline';
+import {
+  filterActiveHelpRequestsForHome,
+  selectUpcomingAppointmentsForHome,
+} from '@utils/offlineCache';
 import type { AppointmentItem } from '@types';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -91,7 +95,7 @@ export default function IndividualHomeScreen({
     } else {
       // Fallback nạp từ bộ nhớ SQLite cục bộ khi offline
       const cached = await getLocalHelpRequests();
-      setMyRequests(cached);
+      setMyRequests(filterActiveHelpRequestsForHome(cached));
     }
 
     if (appointmentResult.status === 'fulfilled') {
@@ -101,9 +105,9 @@ export default function IndividualHomeScreen({
         saveAppointmentsToLocal(list).catch(() => {});
       }
     } else {
-      // Fallback nạp lịch hẹn từ bộ nhớ SQLite cục bộ khi offline
+      // Fallback nạp đúng 1 lịch hẹn sắp tới gần nhất từ SQLite (loại bỏ lịch sử cũ như "Dạy N3")
       const cached = await getLocalAppointments();
-      setUpcomingAppointments(cached);
+      setUpcomingAppointments(selectUpcomingAppointmentsForHome(cached, 1));
     }
 
     if (profileResult.status === 'fulfilled' && profileResult.value.data.data?.fullName) {

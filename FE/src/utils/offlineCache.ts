@@ -159,3 +159,71 @@ export function shouldFallbackToOfflineCache(
   if (isOffline) return true;
   return isNetworkError(error);
 }
+
+const UPCOMING_APPOINTMENT_STATUSES = new Set([
+  'PENDING',
+  'CONFIRMED',
+  'UPCOMING',
+  'RESCHEDULED',
+  'IN_PROGRESS',
+]);
+
+function parseAppointmentSortKey(item: {
+  appointmentDate?: string;
+  startTime?: string;
+}): number {
+  const datePart = (item.appointmentDate || '').trim();
+  const timePart = (item.startTime || '').trim().slice(0, 8);
+  if (!datePart) return 0;
+  const isoCandidate = timePart ? `${datePart}T${timePart.length === 5 ? `${timePart}:00` : timePart}` : `${datePart}T00:00:00`;
+  const parsed = Date.parse(isoCandidate);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Chọn tối đa `limit` lịch hẹn sắp tới/đang mở từ cache SQLite cho Trang chủ:
+ * - Loại bỏ lịch sử (COMPLETED, CANCELLED, DISPUTED) để không bị hiển thị nhầm lịch cũ
+ * - Khử trùng lặp theo `id`
+ * - Sắp xếp tăng dần theo ngày/giờ (sớm nhất trước)
+ */
+export function selectUpcomingAppointmentsForHome<
+  T extends { id?: string; status?: string; appointmentDate?: string; startTime?: string }
+>(items: ReadonlyArray<T>, limit = 1): T[] {
+  const safeLimit = Math.max(0, Math.floor(limit));
+  if (safeLimit === 0 || !Array.isArray(items) || items.length === 0) return [];
+
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (!item?.id) continue;
+    const status = String(item.status || '').toUpperCase();
+    if (!UPCOMING_APPOINTMENT_STATUSES.has(status)) continue;
+    map.set(String(item.id), item);
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => {
+      const ka = parseAppointmentSortKey(a);
+      const kb = parseAppointmentSortKey(b);
+      if (ka === 0 && kb === 0) return 0;
+      if (ka === 0) return 1;
+      if (kb === 0) return -1;
+      return ka - kb;
+    })
+    .slice(0, safeLimit);
+}
+
+/**
+ * Lọc danh sách yêu cầu hỗ trợ đang hoạt động từ cache (loại DELETED, khử trùng lặp).
+ */
+export function filterActiveHelpRequestsForHome<
+  T extends { id?: string; status?: string }
+>(items: ReadonlyArray<T>): T[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (!item?.id) continue;
+    if (String(item.status || '').toUpperCase() === 'DELETED') continue;
+    map.set(String(item.id), item);
+  }
+  return Array.from(map.values());
+}

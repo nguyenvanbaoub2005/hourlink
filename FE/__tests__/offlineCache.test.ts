@@ -7,10 +7,12 @@ import type { Wallet, WalletTransaction } from '../src/types';
 import {
   MAX_CACHED_WALLET_TRANSACTIONS,
   deriveOfflineDashboardSummary,
+  filterActiveHelpRequestsForHome,
   formatCacheUpdatedAtVi,
   makeAssignmentCacheKey,
   mergeWalletTransactionsForCache,
   parseTimestampMs,
+  selectUpcomingAppointmentsForHome,
   shouldFallbackToOfflineCache,
 } from '../src/utils/offlineCache';
 import {
@@ -204,6 +206,29 @@ describe('offlineCache helpers', () => {
     expect(shouldFallbackToOfflineCache({ code: 'ERR_NETWORK', request: {} }, false)).toBe(true);
     expect(shouldFallbackToOfflineCache({ response: { status: 403 } }, false)).toBe(false);
     expect(shouldFallbackToOfflineCache({ response: { status: 500 } }, false)).toBe(false);
+  });
+
+  it('selectUpcomingAppointmentsForHome lọc bỏ lịch sử Dạy N3 cũ, khử trùng lặp và chỉ lấy lịch sớm nhất', () => {
+    const items = [
+      { id: 'old-1', title: 'Hỗ trợ: Dạy N3', status: 'COMPLETED', appointmentDate: '2026-12-20', startTime: '20:00:00' },
+      { id: 'old-2', title: 'Hỗ trợ: Dạy N3', status: 'CANCELLED', appointmentDate: '2026-12-20', startTime: '14:00:00' },
+      { id: 'old-3', title: 'Hỗ trợ: Dạy N3', status: 'DISPUTED', appointmentDate: '2026-12-20', startTime: '00:00:00' },
+      { id: 'up-2', title: 'Học sau', status: 'CONFIRMED', appointmentDate: '2026-12-28', startTime: '19:00:00' },
+      { id: 'up-1', title: 'Spring Boot + Docker', status: 'CONFIRMED', appointmentDate: '2026-12-24', startTime: '19:00:00' },
+      { id: 'up-1', title: 'Spring Boot + Docker', status: 'CONFIRMED', appointmentDate: '2026-12-24', startTime: '19:00:00' },
+    ];
+    const selected = selectUpcomingAppointmentsForHome(items, 1);
+    expect(selected.map((x) => x.id)).toEqual(['up-1']);
+    expect(selectUpcomingAppointmentsForHome(items, 3).map((x) => x.id)).toEqual(['up-1', 'up-2']);
+  });
+
+  it('filterActiveHelpRequestsForHome loại bỏ DELETED và khử trùng lặp', () => {
+    const res = filterActiveHelpRequestsForHome([
+      { id: 'r1', status: 'SEARCHING' },
+      { id: 'r2', status: 'DELETED' },
+      { id: 'r1', status: 'ASSIGNED' },
+    ]);
+    expect(res).toEqual([{ id: 'r1', status: 'ASSIGNED' }]);
   });
 });
 
